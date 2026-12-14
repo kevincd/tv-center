@@ -18,6 +18,7 @@
   .card:focus, .card:hover { transform: scale(1.06) }
   .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
   .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .card .m { color: #aaa; font-size: 12px; padding-top: 0 }
   #more { display: block; margin: 0 auto 40px }
   #player { position: fixed; inset: 0; background: #000; display: none; z-index: 5; flex-direction: column }
   #player.open { display: flex }
@@ -67,6 +68,7 @@
 // Todo corre en el navegador de la TV: catálogo de dominio público de Internet Archive (API con CORS abierto).
 var kind = 'movies', page = 1, query = '', current = null
 var COLLECTIONS = { movies: 'feature_films', series: 'classic_tv' }
+var posters = {} // carátulas ya resueltas, solo en memoria (clave: título limpio)
 var $ = function (s) { return document.querySelector(s) }
 
 function search () {
@@ -103,6 +105,44 @@ function searchTorrents () {
   })
 }
 
+// Del nombre de un torrent saca "Título año": corta en la primera etiqueta de calidad/códec y quita el prefijo de la web.
+var JUNK = /^(?:2160p|1080p|720p|576p|480p|4k|uhd|bluray|blu-ray|brrip|bdrip|remux|bdremux|webrip|web-dl|webdl|hdrip|dvdrip|dvd|hdtv|hdcam|cam|ts|x264|x265|h264|h265|hevc|avc|av1|10bit|8bit|aac5|ac35|eac35|aac|ac3|eac3|ddp5|dd5|dts|truehd|hdma|atmos|proper|repack|extended|uncut|unrated|remastered|multi|dual|subbed|dubbed|latino|castellano|espanol|spanish|english|vose|hdr|sdr|dv|imax|complete|season|s\d{2}e\d{2}|s\d{2}|e\d{2})$/i
+function titleOf (name) {
+  var s = String(name).replace(/^\s*www\..*?\s-\s/i, ' ').replace(/\.[a-z0-9]{2,4}$/i, ' ')
+  var years = s.match(/\b(19\d\d|20\d\d)\b/g)
+  var year = years ? years[years.length - 1] : ''
+  s = s.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+  var tokens = s.split(/[^A-Za-z0-9À-ɏ-]+/).filter(function (w) { return w !== '' })
+  var kept = []
+  for (var i = 0; i < tokens.length; i++) {
+    if (i && (JUNK.test(tokens[i]) || tokens[i] === year)) break
+    kept.push(tokens[i])
+  }
+  return (kept.join(' ') + ' ' + year).trim()
+}
+// Carátula desde Wikipedia (API pública con CORS, sin clave). Se guarda solo la URL en memoria, la imagen la sirve Wikimedia.
+function posterFor (name) {
+  var t = titleOf(name)
+  if (!t) return Promise.resolve(null)
+  if (posters[t] !== undefined) return Promise.resolve(posters[t])
+  var ys = t.match(/\b(19\d\d|20\d\d)\b/g)
+  var year = ys ? ys[ys.length - 1] : ''
+  var url = 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=3&gsrsearch=' + encodeURIComponent(t) +
+    '&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=300&pilicense=any&format=json&origin=*'
+  return fetch(url).then(function (r) { return r.json() }).then(function (j) {
+    var pages = j.query && j.query.pages
+    var list = pages ? Object.keys(pages).map(function (k) { return pages[k] }) : []
+    list.sort(function (a, b) { return a.index - b.index })
+    var src = null
+    for (var i = 0; i < list.length && !src; i++) { // primera página que parezca película/serie y tenga imagen
+      var d = (list[i].description || '').toLowerCase()
+      if (list[i].thumbnail && (!d || /film|movie|series|television|\btv\b|pelicula|película|serie|anime/.test(d) || (year && d.indexOf(year) > -1))) src = list[i].thumbnail.source
+    }
+    posters[t] = src
+    return src
+  }).catch(function () { return null })
+}
+
 // Vídeos reproducibles del título; si hay originales MP4 se usan, si no las versiones derivadas de archive.org.
 function videoFiles (id) {
   return fetch('https://archive.org/metadata/' + id + '/files').then(function (r) { return r.json() }).then(function (j) {
@@ -118,11 +158,18 @@ function load (reset) {
     .then(function (items) {
       items.forEach(function (it) {
         var c = document.createElement('div')
-        c.className = 'card' + (kind === 'torrents' ? ' txt' : ''); c.tabIndex = 0
+        c.className = 'card'; c.tabIndex = 0
         if (kind === 'torrents') {
-          c.innerHTML = '<span class="name"></span><span class="meta"></span>'
-          c.querySelector('.name').textContent = it.title
-          c.querySelector('.meta').textContent = it.description
+          c.innerHTML = '<img loading="lazy" alt=""><div class="t"></div><div class="m"></div>'
+          c.querySelector('.t').textContent = titleOf(it.title) || it.title
+          c.querySelector('.m').textContent = it.description
+          posterFor(it.title).then(function (src) {
+            if (src) return c.querySelector('img').src = src
+            c.className = 'card txt' // sin carátula: tarjeta de texto como antes
+            c.innerHTML = '<span class="name"></span><span class="meta"></span>'
+            c.querySelector('.name').textContent = it.title
+            c.querySelector('.meta').textContent = it.description
+          })
           c.onclick = function () { openTorrent(it) }
         } else {
           c.innerHTML = '<img loading="lazy" alt=""><div></div>'
