@@ -1,12 +1,17 @@
 # TV Center
 
-TV-friendly torrent browser. Frontend only: a single `index.html` served by GitHub Pages
-from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no dependencies.
+TV-friendly torrent browser. Static frontend in `index.html`, served by GitHub Pages
+from `main` at https://kevincd.github.io/tv-center/. Anonymous profiles and lists use
+a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README.md`).
 
 ## Hard constraints
-- Everything lives in `index.html`: HTML + CSS + vanilla JS, ES5 style (`var`, function
-  expressions, no semicolons). Do not add frameworks, bundlers, npm deps or a build step.
-- Must keep working as a static file on GitHub Pages (HTTPS, no server).
+- Frontend lives in `index.html`: HTML + CSS + vanilla JS, ES5 style (`var`, function
+  expressions, no semicolons). No frontend frameworks, npm deps or build step.
+- The catalog must keep working statically on GitHub Pages even without the backend.
+  API functionality needs a deployed HTTPS Worker and `API_BASE` configured in the page.
+- Backend modules live in `backend/`: HTTP and validation in `worker.mjs`, all SQL in
+  `data.mjs`, schema in versioned migrations. No runtime deps; Wrangler is dev tooling.
+- Keep hosting on free plans. Never commit secrets, local databases or `.dev.vars`.
 - Target is a Tizen TV / remote control. Remote nav: arrows move focus across `.card`,
   Enter opens the torrent dialog, Escape / Back (keyCode `10009`) closes it. ArrowDown on
   the search box jumps to the first card; form controls inside `header` keep native keys.
@@ -53,6 +58,8 @@ from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no de
 - `fmtSize`, `magnetFor`, `getJSON`: helpers.
 
 ## Verify locally
+- Profiles/lists: follow `backend/README.md` to start Wrangler + local D1; frontend
+  localhost previews automatically call port 8787. Run `npm test` in `backend/`.
 - Serve: `python3 -m http.server` in this repo, open http://localhost:8000 (file:// also works).
 - Syntax check: extract the `<script>` body and `node --check` (or `new Function(body)`).
 - Visual check:
@@ -60,15 +67,20 @@ from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no de
   Network calls (sources + posters) need a few seconds; increase the budget if cards are empty.
   To preview a non-default source/query, make a temp copy and replace the final `load()` with
   e.g. `source='ybt';query='matrix';load()`.
-- There is no test framework or lint script in this repo.
+- Backend tests use Node's built-in test runner and SQLite; no frontend test framework.
 
 ## Deploy
 - Commit and push to `main` (`git push origin main`). GitHub Pages publishes from the repo root
   and the live site updates in ~30-60s. Verify with a cache-buster, e.g.
   `curl -s "https://kevincd.github.io/tv-center/?v=$RANDOM" | grep -q therarbg`.
 - Local edits are invisible on the live site until pushed.
+- Worker/D1 are deployed separately; a git push only publishes the static frontend.
+  See `backend/README.md` for D1 creation, migrations, secret and API URL configuration.
 
 ## Known limitations / next steps
+- Profiles are grouped by an HMAC of the request IP, not authenticated accounts.
+  People sharing a public IP share profiles; an IP change can hide previous profiles.
+  Lists are independent per profile and torrent infohash. Downloaded is a manual mark.
 - Torrents are listed and their magnet copied/opened only; nothing downloads in-app (a magnet
   needs an external BitTorrent client).
 - No pagination: each source returns one page (capped at 48 cards).
@@ -81,4 +93,4 @@ from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no de
 
 ## Working agreements
 - Smallest diff that fully works; mirror the existing style; no new abstractions or deps.
-- Keep the whole flow inside `index.html`.
+- Keep the frontend in `index.html` and storage details isolated in `backend/data.mjs`.

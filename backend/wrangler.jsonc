@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tv-center-api",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://kevincd.github.io,http://localhost:8000,http://127.0.0.1:8000"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tv-center",
+      "database_id": "68aeca45-7dd1-4429-b93d-787b081ad612",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

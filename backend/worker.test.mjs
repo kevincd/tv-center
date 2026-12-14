@@ -1,0 +1,148 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import worker from './worker.mjs'
+
+var migration = readFileSync(new URL('./migrations/0001_profiles.sql', import.meta.url), 'utf8')
+var origin = 'https://kevincd.github.io'
+var hash = 'a'.repeat(40)
+var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
+
+// Execute the production SQL against real SQLite; only adapt D1's result envelope.
+function d1(sqlite) {
+  return {
+    prepare(sql) {
+      var statement = sqlite.prepare(sql)
+      return {
+        bind(...args) {
+          return {
+            async all() { return { results: statement.all(...args) } },
+            async first() { return statement.get(...args) || null },
+            async run() { return statement.run(...args) }
+          }
+        }
+      }
+    }
+  }
+}
+
+function fixture(t) {
+  var directory = mkdtempSync(join(tmpdir(), 'tv-center-'))
+  var file = join(directory, 'profiles.sqlite')
+  var sqlite = new DatabaseSync(file)
+  sqlite.exec('PRAGMA foreign_keys = ON')
+  sqlite.exec(migration)
+  var env = { DB: d1(sqlite), IP_HASH_SECRET: 'test-secret-with-at-least-32-characters', ALLOWED_ORIGINS: origin }
+  t.after(function () { sqlite.close(); rmSync(directory, { recursive: true }) })
+  return {
+    env: env,
+    async request(path, method = 'GET', body, ip = '203.0.113.1', headers = {}) {
+      var request = new Request('https://api.example/api' + path, {
+        method: method,
+        headers: { Origin: origin, 'CF-Connecting-IP': ip, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      })
+      var response = await worker.fetch(request, env)
+      return { status: response.status, headers: response.headers, data: response.status === 204 ? null : await response.json() }
+    },
+    restart() {
+      sqlite.close()
+      sqlite = new DatabaseSync(file)
+      sqlite.exec('PRAGMA foreign_keys = ON')
+      env.DB = d1(sqlite)
+    },
+    householdKeys() { return sqlite.prepare('SELECT household_key FROM profiles').all().map(function (row) { return row.household_key }) }
+  }
+}
+
+test('create, save every list, restart, reopen and remove without affecting other lists', async function (t) {
+  var f = fixture(t)
+  var created = await f.request('/profiles', 'POST', { name: 'Usuario 1' })
+  assert.equal(created.status, 200)
+  var id = created.data.profile.id
+  var path = '/profiles/' + id + '/lists'
+  for (var list of ['favorites', 'downloaded', 'wishlist']) {
+    assert.equal((await f.request(path + '/' + list + '/' + hash, 'PUT', item)).status, 200)
+  }
+  assert.equal((await f.request(path + '/favorites/' + hash, 'PUT', item)).status, 200)
+  f.restart()
+  assert.equal((await f.request('/profiles')).data.profiles[0].id, id)
+  var saved = (await f.request(path)).data.lists
+  assert.equal(saved.favorites.length, 1)
+  assert.equal(saved.downloaded[0].magnet, item.magnet)
+  assert.equal(saved.wishlist[0].title, item.title)
+  assert.equal((await f.request(path + '/favorites/' + hash, 'DELETE')).status, 200)
+  assert.equal((await f.request(path + '/favorites/' + hash, 'DELETE')).status, 200)
+  saved = (await f.request(path)).data.lists
+  assert.equal(saved.favorites.length, 0)
+  assert.equal(saved.downloaded.length, 1)
+  assert.equal(saved.wishlist.length, 1)
+  assert.ok(f.householdKeys().every(function (key) { return /^[a-f0-9]{64}$/.test(key) && !key.includes('203.0.113') }))
+})
+
+test('profiles share one IP but lists stay separate; other IPs cannot read or modify them', async function (t) {
+  var f = fixture(t)
+  var a = (await f.request('/profiles', 'POST', { name: 'Uno' })).data.profile.id
+  var duplicate = (await f.request('/profiles', 'POST', { name: ' uno ' })).data.profile.id
+  assert.equal(duplicate, a)
+  var b = (await f.request('/profiles', 'POST', { name: 'Dos' })).data.profile.id
+  assert.equal((await f.request('/profiles')).data.profiles.length, 2)
+  var path = '/profiles/' + a + '/lists'
+  await f.request(path + '/favorites/' + hash, 'PUT', item)
+  assert.equal((await f.request('/profiles/' + b + '/lists')).data.lists.favorites.length, 0)
+  assert.deepEqual((await f.request('/profiles', 'GET', undefined, '203.0.113.2')).data.profiles, [])
+  for (var [suffix, method, body] of [['', 'GET'], ['/favorites/' + hash, 'PUT', item], ['/favorites/' + hash, 'DELETE']]) {
+    assert.equal((await f.request(path + suffix, method, body, '203.0.113.2')).status, 404)
+  }
+  assert.equal((await f.request(path)).data.lists.favorites.length, 1)
+})
+
+test('concurrent independent item writes do not replace the list', async function (t) {
+  var f = fixture(t)
+  var id = (await f.request('/profiles', 'POST', { name: 'Concurrent' })).data.profile.id
+  var path = '/profiles/' + id + '/lists'
+  var otherHash = 'b'.repeat(40)
+  var other = { ...item, id: otherHash, magnet: 'magnet:?xt=urn:btih:' + otherHash }
+  var results = await Promise.all([f.request(path + '/wishlist/' + hash, 'PUT', item), f.request(path + '/wishlist/' + otherHash, 'PUT', other)])
+  assert.ok(results.every(function (result) { return result.status === 200 }))
+  assert.equal((await f.request(path)).data.lists.wishlist.length, 2)
+})
+
+test('reject invalid bodies, mismatched magnets and oversized requests without losing saved items', async function (t) {
+  var f = fixture(t)
+  for (var name of ['', ' ', 'x'.repeat(41), 12, '\u0000']) {
+    assert.equal((await f.request('/profiles', 'POST', { name: name })).status, 400)
+  }
+  var id = (await f.request('/profiles', 'POST', { name: "O'Brien" })).data.profile.id
+  var path = '/profiles/' + id + '/lists/favorites/' + hash
+  await f.request(path, 'PUT', item)
+  for (var bad of [{ ...item, magnet: 'javascript:alert(1)' }, { ...item, magnet: 'magnet:?xt=urn:btih:' + 'b'.repeat(40) }, { ...item, title: '' }, { ...item, seeds: -1 }, { ...item, imdb: {} }, null]) {
+    assert.equal((await f.request(path, 'PUT', bad)).status, 400)
+  }
+  assert.equal((await f.request('/profiles', 'POST', { name: 'x'.repeat(9000) })).status, 413)
+  assert.equal((await f.request('/profiles', 'POST', { name: 'No' }, undefined, { 'Content-Type': 'text/plain' })).status, 415)
+  assert.equal((await f.request('/profiles/' + id + '/lists')).data.lists.favorites[0].title, item.title)
+  var malformed = await worker.fetch(new Request('https://api.example/api/profiles', { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.1', 'Content-Type': 'application/json' }, body: '{' }), f.env)
+  assert.equal(malformed.status, 400)
+})
+
+test('CORS, no caching, missing identity/secret and storage errors fail closed', async function (t) {
+  var f = fixture(t)
+  var preflight = await f.request('/profiles', 'OPTIONS')
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
+  assert.equal((await f.request('/profiles')).headers.get('Cache-Control'), 'no-store')
+  assert.equal((await f.request('/profiles', 'GET', undefined, undefined, { Origin: 'https://untrusted.example' })).status, 403)
+  var missingIP = await worker.fetch(new Request('https://api.example/api/profiles'), f.env)
+  assert.equal(missingIP.status, 503)
+  f.env.IP_HASH_SECRET = ''
+  assert.equal((await f.request('/profiles')).status, 503)
+  f.env.IP_HASH_SECRET = 'test-secret-with-at-least-32-characters'
+  f.env.DB = { prepare() { throw new Error('private database details') } }
+  var failed = await f.request('/profiles')
+  assert.equal(failed.status, 503)
+  assert.ok(!JSON.stringify(failed.data).includes('private database'))
+})

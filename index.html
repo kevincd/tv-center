@@ -29,11 +29,32 @@
   #tdlg input { width: 100%; max-width: none; font-size: 14px }
   #tdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   #tdlg a.btn { background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px; color: inherit; text-decoration: none }
+  button:disabled, select:disabled { opacity: .5; cursor: default }
+  #account-status { margin: 0; padding: 0 40px 12px; color: #aaa; font-size: 16px }
+  #tstatus, #pstatus { color: #aaa; font-size: 16px; min-height: 1.3em }
+  #tdlg button[aria-pressed="true"] { border-color: #e50914; background: #501016 }
+  #pdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
+  #pdlg.open { display: flex }
+  #pdlg form { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
+  #pdlg input { width: 100%; max-width: none }
+  #pdlg .row { display: flex; flex-wrap: wrap; gap: 12px }
 </style>
 </head>
 <body>
 <header>
   <h1>TV Center</h1>
+  <label>Usuario
+    <select id="profile" aria-label="Usuario" disabled><option value="">Sin perfil</option></select>
+  </label>
+  <button id="pnew" disabled>Nuevo usuario</button>
+  <label>Ver
+    <select id="view" aria-label="Catálogo o listas">
+      <option value="catalog">Catálogo</option>
+      <option value="favorites" disabled>Favoritos</option>
+      <option value="downloaded" disabled>Descargados</option>
+      <option value="wishlist" disabled>Lista de deseos</option>
+    </select>
+  </label>
   <input id="q" type="search" placeholder="Buscar torrents…" aria-label="Buscar">
   <label>Fuente
     <select id="source" aria-label="Fuente de datos">
@@ -61,12 +82,19 @@
     </select>
   </label>
 </header>
+<p id="account-status" role="status" aria-live="polite"></p>
 <main id="grid" aria-live="polite"></main>
-<section id="tdlg" role="dialog" aria-label="Torrent">
+<section id="tdlg" role="dialog" aria-modal="true" aria-label="Torrent">
   <div class="box">
     <strong id="tname"></strong>
     <span id="tmeta" class="meta"></span>
     <input id="tmagnet" readonly aria-label="Magnet">
+    <div class="row">
+      <button id="tfavorite" data-list="favorites" aria-pressed="false" disabled>Favorito</button>
+      <button id="tdownloaded" data-list="downloaded" aria-pressed="false" disabled>Descargado</button>
+      <button id="twishlist" data-list="wishlist" aria-pressed="false" disabled>Lista de deseos</button>
+    </div>
+    <span id="tstatus" role="status" aria-live="polite"></span>
     <div class="row">
       <button id="tcopy">Copiar magnet</button>
       <a id="topen" class="btn" href="#">Abrir magnet</a>
@@ -74,12 +102,150 @@
     </div>
   </div>
 </section>
+<section id="pdlg" role="dialog" aria-modal="true" aria-labelledby="pheading">
+  <form id="pform">
+    <strong id="pheading">Nuevo usuario anónimo</strong>
+    <label for="pname">Alias (sin contraseña)</label>
+    <input id="pname" maxlength="40" required autocomplete="off" placeholder="Usuario 1">
+    <span>Los dispositivos con la misma IP comparten los perfiles.</span>
+    <span id="pstatus" role="status" aria-live="polite"></span>
+    <div class="row">
+      <button id="psave" type="submit">Crear usuario</button>
+      <button id="pcancel" type="button">Cancelar</button>
+    </div>
+  </form>
+</section>
 <script>
 // Buscador de torrents, todo en el navegador de la TV: varias fuentes con CORS y carátulas de Cinemeta (TMDB) o Wikipedia.
 var source = 'rarbg', lang = 'es', minSeeds = 5, query = '', req = 0
 var posters = {} // carátulas ya resueltas, solo en memoria (clave: imdb o wiki|título)
 var $ = function (s) { return document.querySelector(s) }
 var enc = encodeURIComponent
+// Set the deployed workers.dev URL here. Local previews use Wrangler automatically.
+var API_BASE = 'https://tv-center-api.tv-center-api.workers.dev'
+var apiBase = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : API_BASE
+var profileId = '', lists = null, profileReq = 0, listBusy = false
+var currentTorrent = null, torrentFocus = null
+var listNames = { favorites: 'Favoritos', downloaded: 'Descargados', wishlist: 'Lista de deseos' }
+
+function api (path, method, body) {
+  return fetch(apiBase + path, {
+    method: method || 'GET',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-store'
+  }).then(function (r) {
+    return r.json().then(function (data) {
+      if (!r.ok) throw new Error(data.error || 'No se pudo completar la operación')
+      return data
+    })
+  }).catch(function (error) {
+    if (error instanceof TypeError) throw new Error('No se pudo conectar al servicio de usuarios. Inténtalo de nuevo.')
+    throw error
+  })
+}
+function rememberedProfile (value) {
+  try {
+    if (value !== undefined) localStorage.setItem('tv-center-profile:' + apiBase, value)
+    return localStorage.getItem('tv-center-profile:' + apiBase) || ''
+  } catch (_) { return '' }
+}
+function updateListsUI () {
+  Object.keys(listNames).forEach(function (name) {
+    var option = $('#view option[value="' + name + '"]')
+    option.disabled = !lists
+    option.textContent = listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')
+    var button = $('[data-list="' + name + '"]')
+    var present = lists && currentTorrent && lists[name].some(function (it) { return it.id.toLowerCase() === String(currentTorrent.id).toLowerCase() })
+    button.disabled = !lists || listBusy
+    button.setAttribute('aria-pressed', present ? 'true' : 'false')
+    button.textContent = (present ? 'Quitar de ' : 'Añadir a ') + listNames[name].toLowerCase()
+  })
+}
+function selectProfile (id) {
+  profileId = id
+  lists = null
+  var version = ++profileReq
+  rememberedProfile(id)
+  updateListsUI()
+  if ($('#view').value !== 'catalog') load()
+  if (!id) { $('#account-status').textContent = 'Crea un usuario para guardar tus listas.'; return Promise.resolve() }
+  $('#account-status').textContent = 'Cargando listas…'
+  return api('/api/profiles/' + enc(id) + '/lists').then(function (data) {
+    if (version !== profileReq) return
+    lists = data.lists
+    updateListsUI()
+    $('#account-status').textContent = 'Perfil anónimo por IP · Descargados se marca manualmente.'
+    if ($('#view').value !== 'catalog') load()
+  }).catch(function (error) {
+    if (version !== profileReq) return
+    $('#account-status').textContent = error.message
+    if ($('#view').value !== 'catalog') load()
+  })
+}
+function loadProfiles (preferred) {
+  $('#account-status').textContent = 'Cargando usuarios…'
+  return api('/api/profiles').then(function (data) {
+    var select = $('#profile')
+    select.innerHTML = ''
+    var empty = document.createElement('option')
+    empty.value = ''; empty.textContent = 'Selecciona usuario'
+    select.appendChild(empty)
+    data.profiles.forEach(function (profile) {
+      var option = document.createElement('option')
+      option.value = profile.id; option.textContent = profile.name
+      select.appendChild(option)
+    })
+    var wanted = preferred || rememberedProfile()
+    select.value = data.profiles.some(function (p) { return p.id === wanted }) ? wanted : (data.profiles[0] || {}).id || ''
+    select.disabled = false
+    $('#pnew').disabled = false
+    return selectProfile(select.value)
+  })
+}
+function closeProfile () { $('#pdlg').classList.remove('open'); $('#pnew').focus() }
+$('#pnew').onclick = function () {
+  $('#pstatus').textContent = ''; $('#pname').value = ''
+  $('#pdlg').classList.add('open'); $('#pname').focus()
+}
+$('#pcancel').onclick = closeProfile
+$('#pform').onsubmit = function (e) {
+  e.preventDefault()
+  if ($('#psave').disabled) return
+  var name = $('#pname').value.trim()
+  if (!name) { $('#pstatus').textContent = 'Escribe un alias'; return }
+  $('#psave').disabled = true
+  $('#pnew').disabled = true
+  $('#pstatus').textContent = 'Guardando…'
+  api('/api/profiles', 'POST', { name: name }).then(function (data) {
+    return loadProfiles(data.profile.id)
+  }).then(function () {
+    if ($('#pdlg').classList.contains('open')) closeProfile()
+  }).catch(function (error) {
+    $('#pstatus').textContent = error.message
+  }).then(function () { $('#psave').disabled = false; $('#pnew').disabled = false })
+}
+$('#profile').onchange = function () { selectProfile(this.value) }
+$('#view').onchange = load
+Object.keys(listNames).forEach(function (name) {
+  $('[data-list="' + name + '"]').onclick = function () {
+    if (!lists || !currentTorrent || listBusy) return
+    var item = currentTorrent, id = profileId, version = profileReq
+    var hash = String(item.id).toLowerCase()
+    var exists = lists[name].some(function (it) { return it.id.toLowerCase() === hash })
+    listBusy = true; updateListsUI()
+    $('#tstatus').textContent = 'Guardando…'
+    api('/api/profiles/' + enc(id) + '/lists/' + name + '/' + enc(hash), exists ? 'DELETE' : 'PUT', exists ? undefined : item).then(function () {
+      if (version !== profileReq) return
+      lists[name] = lists[name].filter(function (it) { return it.id.toLowerCase() !== hash })
+      if (!exists) lists[name].unshift(item)
+      if (currentTorrent === item) $('#tstatus').textContent = exists ? 'Quitado de la lista' : 'Guardado en la lista'
+      if ($('#view').value !== 'catalog') load()
+    }).catch(function (error) {
+      if (version === profileReq && currentTorrent === item) $('#tstatus').textContent = error.message
+    }).then(function () { listBusy = false; updateListsUI() })
+  }
+})
 
 function fmtSize (n) {
   var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0
@@ -213,10 +379,20 @@ function searchTorrents () {
 function load () {
   var grid = $('#grid'), id = ++req // descarta respuestas viejas si se cambia de filtro mientras carga
   grid.innerHTML = ''
+  if ($('#view').value !== 'catalog') {
+    if (!lists) { grid.textContent = 'Selecciona un usuario y espera a que se carguen sus listas.'; return }
+    renderItems(lists[$('#view').value], 'Esta lista está vacía')
+    return
+  }
   searchTorrents().then(function (items) {
     if (id !== req) return
-    if (!items.length) { grid.textContent = 'Sin resultados con estos filtros'; return }
-    items.forEach(function (it) {
+    renderItems(items, 'Sin resultados con estos filtros')
+  }).catch(function () { if (id === req) grid.textContent = 'No se pudo cargar la fuente. Prueba con otra o revisa la conexión.' })
+}
+function renderItems (items, emptyMessage) {
+  var grid = $('#grid')
+  if (!items.length) { grid.textContent = emptyMessage; return }
+  items.forEach(function (it) {
       var c = document.createElement('div')
       c.className = 'card'; c.tabIndex = 0
       c.innerHTML = '<img loading="lazy" alt=""><div class="t"></div><div class="m"></div>'
@@ -230,8 +406,7 @@ function load () {
       })
       c.onclick = function () { openTorrent(it) }
       grid.appendChild(c)
-    })
-  }).catch(function () { if (id === req) grid.textContent = 'No se pudo cargar la fuente. Prueba con otra o revisa la conexión.' })
+  })
 }
 
 function noPoster (c, it) { // sin carátula (o imagen rota): tarjeta de texto
@@ -241,15 +416,24 @@ function noPoster (c, it) { // sin carátula (o imagen rota): tarjeta de texto
   c.querySelector('.meta').textContent = it.description
 }
 function openTorrent (it) {
+  currentTorrent = it
+  torrentFocus = document.activeElement
   $('#tname').textContent = it.title
   $('#tmeta').textContent = it.description
   $('#tmagnet').value = it.magnet
   $('#topen').href = it.magnet
   $('#tcopy').textContent = 'Copiar magnet'
+  $('#tstatus').textContent = lists ? 'Descargado es una marca manual.' : 'Selecciona un usuario para guardar tus listas.'
+  updateListsUI()
   $('#tdlg').classList.add('open')
   $('#tcopy').focus()
 }
-function tclose () { $('#tdlg').classList.remove('open') }
+function tclose () {
+  $('#tdlg').classList.remove('open')
+  currentTorrent = null
+  if (torrentFocus && document.documentElement.contains(torrentFocus)) torrentFocus.focus()
+  else ($('.card') || $('#q')).focus()
+}
 $('#tclose').onclick = tclose
 $('#tcopy').onclick = function () {
   var el = $('#tmagnet'); el.select()
@@ -265,12 +449,21 @@ $('#q').onkeydown = function (e) { if (e.key === 'Enter') { clearTimeout(t); que
 
 // Navegación con el mando: flechas mueven el foco por la rejilla, Enter abre, Atrás (Tizen 10009) cierra.
 document.addEventListener('keydown', function (e) {
+  var dialog = $('#pdlg').classList.contains('open') ? $('#pdlg') : ($('#tdlg').classList.contains('open') ? $('#tdlg') : null)
   if (e.keyCode === 10009 || e.key === 'Escape') {
-    if ($('#tdlg').classList.contains('open')) { tclose(); e.preventDefault() }
+    if (dialog) { if (dialog.id === 'pdlg') closeProfile(); else tclose(); e.preventDefault() }
     return
   }
   var a = document.activeElement
-  if (e.key === 'Enter' && a.classList.contains('card')) return a.click()
+  if (dialog) {
+    var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, a[href]'))
+    var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.key]
+    if (a.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
+    if (e.key === 'Tab') step = e.shiftKey ? -1 : 1
+    if (step) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
+    return
+  }
+  if (e.key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }
   if (!a.classList.contains('card')) {
     if (e.key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } }
     return
@@ -285,6 +478,16 @@ document.addEventListener('keydown', function (e) {
 })
 
 load()
+if (apiBase) {
+  loadProfiles().catch(function (error) {
+    $('#account-status').textContent = error.message
+    $('#pnew').disabled = false
+    $('#pnew').textContent = 'Reintentar usuarios'
+    $('#pnew').onclick = function () { location.reload() }
+  })
+} else {
+  $('#account-status').textContent = 'Listas no disponibles: falta configurar la URL del backend.'
+}
 </script>
 </body>
 </html>
