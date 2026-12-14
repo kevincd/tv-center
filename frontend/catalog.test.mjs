@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fmtSize, keep, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+
+const realFetch = globalThis.fetch
+const hash = 'a'.repeat(40)
+test.afterEach(() => { globalThis.fetch = realFetch })
+
+function mockJSON(data) {
+  const calls = []
+  globalThis.fetch = url => { calls.push(new URL(url)); return Promise.resolve({ json: () => Promise.resolve(data) }) }
+  return calls
+}
+
+test('title cleanup, sizes and magnet construction preserve the torrent model', () => {
+  assert.equal(titleOf('The.Matrix.1999.1080p.BluRay.x264.Castellano.mkv'), 'The Matrix 1999')
+  assert.equal(fmtSize(1024 ** 3), '1.0 GB')
+  const magnet = new URL(magnetFor(hash, 'Movie & title'))
+  assert.equal(magnet.searchParams.get('xt'), 'urn:btih:' + hash)
+  assert.equal(magnet.searchParams.get('dn'), 'Movie & title')
+  assert.equal(magnet.searchParams.getAll('tr').length, 3)
+})
+
+test('all sources keep minimum seeds and the existing language marker rules', () => {
+  for (const source of ['rarbg', 'ybt', 'csv']) {
+    assert.equal(keep({ title: 'Movie Castellano', seeds: 4 }, { source, lang: 'all', minSeeds: 5 }), false)
+    assert.equal(keep({ title: 'Movie Castellano', seeds: 5 }, { source, lang: 'es', minSeeds: 5 }), true)
+    assert.equal(keep({ title: 'Movie Spanish Latino', seeds: 10 }, { source, lang: 'es', minSeeds: 5 }), false)
+    assert.equal(keep({ title: 'Movie English', seeds: 10 }, { source, lang: 'en', minSeeds: 5 }), true)
+  }
+  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'rarbg', lang: 'es', minSeeds: 5 }), true)
+  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'csv', lang: 'es', minSeeds: 5 }), false)
+})
+
+test('RarBg browses an empty query with server language/seeds and normalizes metadata', async () => {
+  const calls = mockJSON({ results: [{ infoHash: hash, name: 'Movie Castellano', magnet: 'magnet:test', seeders: 10, size: 1024, imdb: 'tt0133093' }] })
+  const items = await searchTorrents({ source: 'rarbg', lang: 'es', minSeeds: 5, query: '' })
+  assert.equal(calls[0].searchParams.get('q'), '')
+  assert.equal(calls[0].searchParams.get('language'), 'Spanish')
+  assert.equal(calls[0].searchParams.get('min_seeders'), '5')
+  assert.deepEqual(items[0], { id: hash, title: 'Movie Castellano', description: '1.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10, imdb: 'tt0133093' })
+})
+
+test('YourBittorrent uses the language fallback query and filters low-seed releases', async () => {
+  const calls = mockJSON({ results: [
+    { infohash: hash, name: 'Movie English', magnet: 'magnet:test', seeds: 10, size_bytes: 2048 },
+    { infohash: 'b'.repeat(40), name: 'Other English', seeds: 1 }
+  ] })
+  const items = await searchTorrents({ source: 'ybt', lang: 'en', minSeeds: 5, query: '' })
+  assert.equal(calls[0].searchParams.get('q'), 'english')
+  assert.deepEqual(items, [{ id: hash, title: 'Movie English', description: '2.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10 }])
+})
+
+test('CSV searches castellano/all fallbacks and builds magnets from infohash', async () => {
+  const calls = mockJSON({ torrents: [{ infohash: hash, name: 'Movie Castellano', seeders: 10, size_bytes: 1024 }] })
+  const items = await searchTorrents({ source: 'csv', lang: 'es', minSeeds: 5, query: '' })
+  assert.equal(calls[0].searchParams.get('q'), 'castellano')
+  assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
+  await searchTorrents({ source: 'csv', lang: 'all', minSeeds: 5, query: '' })
+  assert.equal(calls[1].searchParams.get('q'), '1080p')
+})
+
+test('poster resolution falls back to the selected Wikipedia language and caches the resolved URL', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(url)
+    const data = url.includes('wikipedia.org') ? { query: { pages: { one: { index: 1, description: 'película', thumbnail: { source: 'https://images.test/poster.jpg' } } } } } : { metas: [] }
+    return Promise.resolve({ json: () => Promise.resolve(data) })
+  }
+  const item = { id: hash, title: 'Unique Poster Movie 2020' }
+  assert.equal(await posterFor(item, 'es'), 'https://images.test/poster.jpg')
+  assert.ok(calls.some(url => url.startsWith('https://es.wikipedia.org/')))
+  const count = calls.length
+  assert.equal(await posterFor(item, 'es'), 'https://images.test/poster.jpg')
+  assert.equal(calls.length, count)
+})

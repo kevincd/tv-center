@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import vm from 'node:vm'
+import { mediaUrl } from './src/media.js'
+import { remoteKey } from './src/remote.js'
+
+function setup() {
+  const elements = {}
+  const cards = []
+  function element(id, tagName = 'BUTTON', card = false) {
+    const el = { id, tagName, classList: { contains: value => card && value === 'card' },
+      focus() { document.activeElement = el }, click() { el.clicked = true },
+      querySelectorAll: () => [elements['#vurl'], elements['#vclose'], elements['#player']] }
+    elements['#' + id] = el
+    if (card) cards.push(el)
+    return el
+  }
+  element('vurl', 'INPUT')
+  element('vclose')
+  element('player', 'VIDEO')
+  element('q', 'INPUT')
+  element('source', 'SELECT')
+  element('grid', 'MAIN')
+  for (let i = 0; i < 4; i++) element('card' + i, 'DIV', true)
+  const document = { activeElement: elements['#q'],
+    querySelector: selector => selector === '.card' ? cards[0] : elements[selector] || null,
+    querySelectorAll: () => cards }
+  globalThis.document = document
+  globalThis.getComputedStyle = () => ({ gridTemplateColumns: '200px 200px' })
+  return { elements, cards, element, document }
+}
+
+test.afterEach(() => { delete globalThis.document; delete globalThis.getComputedStyle })
+
+test('the production bundle parses and the entry loads relative, self-hosted assets', () => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
+  const rootEntry = new URL('../index.html', import.meta.url)
+  const published = readFileSync(rootEntry, 'utf8')
+  assert.match(published, /src="\.\/frontend\/assets\/app\.js"/)
+  assert.ok(readFileSync(new URL('./frontend/assets/app.js', rootEntry)).length)
+  assert.ok(readFileSync(new URL('./frontend/assets/app.css', rootEntry)).length)
+  assert.match(html, /src="\.\/assets\/app\.js"/)
+  assert.match(html, /href="\.\/assets\/app\.css"/)
+  assert.doesNotThrow(() => new vm.Script(readFileSync(new URL('./assets/app.js', import.meta.url), 'utf8')))
+})
+
+test('accepts local files and HTTPS stream URLs without changing query parameters', () => {
+  assert.equal(mediaUrl('/media/movie%20name.mp4', 'http://pi.test:8080/'), 'http://pi.test:8080/media/movie%20name.mp4')
+  assert.equal(mediaUrl('https://media.test/stream?index=2&play', 'https://site.test/tv-center/'), 'https://media.test/stream?index=2&play')
+})
+
+test('rejects empty values, magnets, scripts, data URLs and malformed URLs', () => {
+  for (const value of ['', '  ', 'magnet:?xt=urn:btih:abc', 'javascript:alert(1)', 'data:video/mp4,abc', 'http://[']) {
+    assert.throws(() => mediaUrl(value, 'http://pi.test:8080/'))
+  }
+})
+
+test('an HTTPS page rejects HTTP media and resolves relative HTTPS media', () => {
+  assert.throws(() => mediaUrl('http://192.168.1.50:8080/media/movie.mp4', 'https://site.test/tv-center/'), /HTTPS/)
+  assert.equal(mediaUrl('./movie.mp4', 'https://site.test/tv-center/'), 'https://site.test/tv-center/movie.mp4')
+})
+
+test('Tizen Back closes the topmost dialog', () => {
+  const { element } = setup()
+  element('vdlg')
+  element('tdlg')
+  let closed
+  let prevented = false
+  remoteKey({ keyCode: 10009, preventDefault() { prevented = true } }, id => { closed = id })
+  assert.equal(closed, 'vdlg')
+  assert.ok(prevented)
+})
+
+test('video arrows stay native while Tab wraps focus within the dialog', () => {
+  const { elements, element, document } = setup()
+  element('vdlg')
+  elements['#player'].focus()
+  remoteKey({ key: 'ArrowRight', preventDefault() { assert.fail('native media arrow was intercepted') } })
+  let prevented = false
+  remoteKey({ key: 'Tab', preventDefault() { prevented = true } })
+  assert.ok(prevented)
+  assert.equal(document.activeElement, elements['#vurl'])
+})
+
+test('search ArrowDown enters cards, Enter opens a card and grid arrows preserve columns', () => {
+  const { elements, cards, document } = setup()
+  const event = key => ({ key, preventDefault() {} })
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, cards[0])
+  remoteKey(event('Enter'))
+  assert.ok(cards[0].clicked)
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, cards[2])
+  remoteKey(event('ArrowUp'))
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, elements['#q'])
+})
+
+test('native header select keys are not intercepted', () => {
+  const { elements } = setup()
+  elements['#source'].focus()
+  remoteKey({ key: 'ArrowDown', preventDefault() { assert.fail('header control was intercepted') } })
+})

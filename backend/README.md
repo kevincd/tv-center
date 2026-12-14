@@ -1,7 +1,7 @@
 # TV Center API
 
 Cloudflare Workers + D1, using the Free plan. No runtime dependencies. Wrangler is
-development/deployment tooling only; the frontend still has no build or dependencies.
+development/deployment tooling only; the React frontend is built separately in `frontend/`.
 Use Node.js 24+ for local tooling and the SQLite-backed tests.
 
 ## Run locally
@@ -52,8 +52,9 @@ From `backend/`:
    npm run deploy
    ```
 
-4. Set `API_BASE` in `index.html` to the HTTPS `workers.dev` URL printed by deploy,
-   without a trailing slash. Publish that frontend change to GitHub Pages.
+4. Set `API_BASE` in `frontend/src/app.jsx` to the HTTPS `workers.dev` URL printed by deploy,
+   without a trailing slash. Run `npm run build --prefix frontend` at the repository root and publish
+   the source and generated `frontend/assets/` and root `index.html` changes to GitHub Pages.
 
 5. Open the published site, create two profiles, add a torrent to each list,
    switch users, reload and reopen the saved magnet. Select the same profiles on

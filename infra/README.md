@@ -1,7 +1,7 @@
 # Raspberry Pi media server
 
 TV Center plays video URLs in its own browser player. No TV app is required.
-This stack runs the same `index.html` on the Pi, serves complete media files
+This stack runs the same `frontend/index.html` and bundled React `frontend/assets/` on the Pi, serves complete media files
 through Nginx, and converts torrents into HTTP streams through TorrServer.
 Jellyfin and Plex are not needed for this flow.
 
@@ -11,6 +11,9 @@ Use Raspberry Pi OS Lite **64-bit** and an Ethernet connection. Install Docker
 Engine and the Compose plugin using the [official Debian instructions](https://docs.docker.com/engine/install/debian/)
 (the arm64 instructions apply to 64-bit Raspberry Pi OS).
 Both container images provide Linux ARM64 builds. No image build is needed.
+The repository includes built frontend assets; the Pi does not need Node.js.
+After editing frontend source, run `npm ci && npm run build` from `frontend/`
+before serving it or committing. See [the frontend guide](../frontend/README.md).
 
 Clone this repository on the Pi, mount your media disk, then run from `infra/`:
 
@@ -87,7 +90,7 @@ accepts the resulting HTTP URL, not a raw magnet or a torrent playlist.
 ## Verify and maintain
 
 ```sh
-node --test ../player.test.mjs
+node --test ../frontend/player.test.mjs ../frontend/catalog.test.mjs
 sudo docker compose config --quiet
 sudo docker compose exec web nginx -t
 curl -I http://192.168.1.50:8080/media/pelicula.mp4
