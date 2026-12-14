@@ -49,24 +49,44 @@ downloading the whole video first. Directory listing is disabled.
 
 ## Torrents while downloading
 
+Open a catalog card and choose **Descargar**. TV Center sends its magnet to
+TorrServer with `POST /torrents` (`action: add`, `save_to_db: true`), then opens
+**Descargas**. No profile or Worker is needed. The separate **Descargados** list
+remains a manual profile mark.
+
+**Ver → Descargas** lists the selected server's torrents, including ones saved
+in previous visits, and refreshes their state, cache size and speed every five
+seconds. Open a card to fetch its files, then select the movie or episode to
+play in the existing player. File indices come from TorrServer, not their position
+in the filtered video list. Back closes the player, then the download dialog.
+
+The local copy defaults to `/torrent`. After updating this configuration, reload
+Nginx (`docker compose exec web nginx -t && docker compose exec web nginx -s reload`)
+or recreate the web container. Nginx proxies only `/torrent/torrents` (POST) and
+`/torrent/stream` (GET); the rest of the administration UI stays unpublished.
+The POST endpoint exposes TorrServer's torrent actions to the trusted LAN.
+
+To use a different server, enter its base address in **Descargas → Servidor de
+descargas → Conectar / actualizar**, for example `https://stream.example.com`
+or the address of a compatible reverse proxy ending in `/torrent`. The address
+is remembered in this browser. GitHub Pages requires HTTPS and the remote server
+must allow CORS for that origin, including JSON POST preflights. The provided
+LAN stack does not expose a public HTTPS endpoint. The catalog still works when
+TorrServer is unavailable; connection errors appear in the download controls.
+
 TorrServer fetches torrent pieces and streams them over HTTP. It does not
-transcode video in this stack. The [upstream streaming endpoint](https://github.com/YouROK/TorrServer/blob/master/server/web/api/stream.go)
-accepts an encoded magnet in `link`, a **1-based** file `index`, and `play`:
+transcode or retain a permanent copy of the complete video. Saving a torrent
+preserves its entry and metadata once resolved; peers are needed to obtain
+metadata and video pieces. Cache bytes are not a completed-download percentage.
+A torrent without peers can remain pending or time out; use **Actualizar archivos**
+to retry. Closing playback ends its HTTP connection; TorrServer manages its cache.
+
+The [upstream streaming endpoint](https://github.com/YouROK/TorrServer/blob/master/server/web/api/stream.go)
+uses a torrent hash in `link`, the returned 1-based file `id` in `index`, and `play`:
 
 ```text
-/torrent/stream?link=MAGNET_URL_ENCODED&index=1&play
+/torrent/stream?link=TORRENT_HASH&index=2&play
 ```
-
-Paste that URL in the local player. For multi-file torrents, first open
-`/torrent/stream?link=MAGNET_URL_ENCODED&stat` in a browser and inspect
-`file_stats`: use the video's `id` as `index`, not the sample, subtitles or
-another episode. Buffering depends on available peers and bandwidth. Closing
-the player ends its HTTP connection; TorrServer manages the remaining cache
-and torrent lifetime. This is a streaming cache, not a completed-download library.
-
-The catalog's magnet buttons keep their existing behavior. They do not yet
-select a torrent file or generate a playback URL automatically. The new player
-accepts the resulting HTTP URL, not a raw magnet or a torrent playlist.
 
 ## Browser and network limits
 
@@ -90,7 +110,7 @@ accepts the resulting HTTP URL, not a raw magnet or a torrent playlist.
 ## Verify and maintain
 
 ```sh
-node --test ../frontend/player.test.mjs ../frontend/catalog.test.mjs
+npm test --prefix ../frontend
 sudo docker compose config --quiet
 sudo docker compose exec web nginx -t
 curl -I http://192.168.1.50:8080/media/pelicula.mp4

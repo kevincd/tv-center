@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --dev",
-    "test": "node --test player.test.mjs catalog.test.mjs"
+    "test": "node --test player.test.mjs catalog.test.mjs torrserver.test.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

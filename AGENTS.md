@@ -85,8 +85,8 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
 - Existing IP-era profile IDs and lists are preserved. The legacy `household_key`
   column is retained for compatibility, not access control; new profiles use `shared`.
   IP headers and secrets are no longer required. Duplicate aliases use short IDs in UI.
-- Torrents are listed and their magnet copied/opened only; nothing downloads in-app (a magnet
-  needs an external BitTorrent client).
+- Downloads use TorrServer through the local `/torrent` proxy or a browser-configured HTTPS/CORS server.
+  TorrServer saves torrent entries and streams a cache; it does not retain complete downloaded videos.
 - No pagination: each source returns one page (capped at 48 cards).
 - The same title can appear several times (one card per torrent, with its own size/seeds).
 - Language detection is name-based for YourBittorrent and torrents-csv, so releases without

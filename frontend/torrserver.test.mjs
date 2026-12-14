@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
+
+const hash = '0123456789abcdef0123456789abcdef01234567'
+const base = 'http://pi.test:8080/torrent'
+const magnet = 'magnet:?xt=urn:btih:' + hash + '&dn=Serie&tr=udp%3A%2F%2Ftracker.test'
+const originalFetch = globalThis.fetch
+
+test.afterEach(() => { globalThis.fetch = originalFetch })
+
+test('adds the exact magnet persistently, lists server downloads and reads returned file IDs', async () => {
+  const requests = []
+  const torrent = { hash, title: 'Serie', stat: 3, file_stats: [
+    { id: 1, path: 'cover.jpg' }, { id: 4, path: 'Serie/E02.MKV', length: 42 },
+    { id: 7, path: 'Serie/E01.mp4', length: 84 }, { id: 0, path: 'invalid.mp4' }
+  ] }
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    return { ok: true, json: async () => requests.length === 2 ? [torrent] : torrent }
+  }
+  const added = await torrRequest(base, 'add', { magnet, title: 'Serie' })
+  assert.deepEqual(JSON.parse(requests[0].options.body), { action: 'add', link: magnet, title: 'Serie', save_to_db: true })
+  assert.equal(requests[0].url, base + '/torrents')
+  assert.equal(requests[0].options.method, 'POST')
+  assert.deepEqual(await torrRequest(base, 'list'), [torrent])
+  const info = await torrRequest(base, 'stat', added)
+  assert.equal(requests[2].url, base + '/stream?link=' + hash + '&stat')
+  assert.equal(requests[2].options.method, 'GET')
+  assert.equal(requests[2].options.body, undefined)
+  assert.deepEqual(videoFiles(info).map(file => file.id), [4, 7])
+  assert.equal(torrentStream(base, info.hash, videoFiles(info)[0].id), base + '/stream?link=' + hash + '&index=4&play')
+})
+
+test('server configuration resolves the local proxy and rejects mixed content and credentials', () => {
+  assert.equal(torrServerUrl('/torrent/', 'http://pi.test:8080/'), base)
+  assert.equal(torrServerUrl('https://stream.test/', 'https://site.test/tv-center/'), 'https://stream.test')
+  for (const value of ['http://pi.test', 'magnet:?xt=x', 'javascript:alert(1)', 'https://user:secret@stream.test', 'https://stream.test/?key=x', 'https://stream.test/#x']) {
+    assert.throws(() => torrServerUrl(value, 'https://site.test/'))
+  }
+})
+
+test('empty server list and pending metadata are valid, malformed responses are not', async () => {
+  globalThis.fetch = async () => ({ ok: true, json: async () => null })
+  assert.deepEqual(await torrRequest(base, 'list'), [])
+  assert.deepEqual(videoFiles({ hash }), [])
+  for (const data of [{}, [{ hash: 'bad' }], { hash, file_stats: {} }]) {
+    globalThis.fetch = async () => ({ ok: true, json: async () => data })
+    await assert.rejects(torrRequest(base, Array.isArray(data) ? 'list' : 'add', { magnet }))
+  }
+})
+
+test('reports HTTP, network and JSON errors and validates magnet and file boundaries', async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 503 })
+  await assert.rejects(torrRequest(base, 'list'), /HTTP 503/)
+  globalThis.fetch = async () => { throw new TypeError('network') }
+  await assert.rejects(torrRequest(base, 'list'), /dirección en Descargas/)
+  globalThis.fetch = async () => ({ ok: true, json: async () => { throw new SyntaxError('HTML') } })
+  await assert.rejects(torrRequest(base, 'list'), /dirección en Descargas/)
+  await assert.rejects(torrRequest(base, 'add', { magnet: 'https://file.test' }), /magnet válido/)
+  await assert.rejects(torrRequest(base, 'stat', { hash: '../settings' }), /torrent no válido/)
+  for (const id of [0, -1, 1.5, '2']) assert.throws(() => torrentStream(base, hash, id))
+})

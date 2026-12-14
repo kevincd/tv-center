@@ -1,7 +1,7 @@
 # TV Center
 
 Small React frontend for a TV torrent catalog, shared profiles/lists and video
-URL playback. React and React DOM are the only runtime packages; esbuild produces
+URL playback and TorrServer downloads. React and React DOM are the only runtime packages; esbuild produces
 static files. No router, UI framework, CDN runtime or frontend server is required.
 
 ## Develop and verify
@@ -24,6 +24,7 @@ backend. For profiles and lists, start Wrangler using [the backend guide](../bac
 - `src/app.jsx`: React UI and request lifecycle; dialogs own focus and video cleanup.
 - `src/catalog.js`: torrent sources, filters, titles and in-memory poster cache.
 - `src/media.js`, `src/remote.js`: URL validation and remote navigation.
+- `src/torrserver.js`: magnet submission, saved downloads, file metadata and stream URLs.
 - `src/styles.css`: existing Spanish dark theme.
 - `index.html`, `assets/`: frontend entry and generated production JS/CSS.
 - `build.mjs`: bundles assets and generates the repository-root entry for GitHub Pages.
@@ -47,3 +48,16 @@ Worker deployment remains separate.
 
 Existing profile IDs, lists, API requests and the `tv-center-profile:<API URL>`
 localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
+
+## Downloads
+
+Choose **Descargar** in a torrent dialog, or **Ver → Descargas** to reopen
+TorrServer's saved torrents. Select a video file or episode to play it.
+Downloads are shared by everyone using that TorrServer, independently of profiles.
+The **Descargados** profile list remains a manual mark.
+
+The Pi uses the same-origin `/torrent` proxy. For GitHub Pages, configure an
+HTTPS TorrServer/proxy base URL in Descargas; it must support CORS for the site.
+The server address is stored as `tv-center-torrserver` in this browser.
+TorrServer provides a streaming cache, not permanent complete downloads or
+transcoding. See [the server guide](../infra/README.md) for setup and limits.

@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { posterFor, searchTorrents, titleOf } from './catalog.js'
+import { fmtSize, posterFor, searchTorrents, titleOf } from './catalog.js'
 import { mediaUrl } from './media.js'
 import { remoteKey } from './remote.js'
+import { torrRequest, torrServerUrl, torrentStream, videoFiles } from './torrserver.js'
 import './styles.css'
 
 // Set the deployed workers.dev URL here. Local previews use Wrangler automatically.
@@ -62,10 +63,11 @@ function TorrentCard ({ item, lang, onOpen }) {
   </div>
 }
 
-function TorrentDialog ({ item, lists, busy, onToggle, onClose }) {
+function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClose }) {
+  var [downloading, setDownloading] = useState(false)
   var [copied, setCopied] = useState(false)
   var [status, setStatus] = useState('')
-  useDialogFocus('#tcopy', '.card, #q')
+  useDialogFocus('#tdownload', '.card, #q')
   function copyMagnet () {
     var input = document.getElementById('tmagnet')
     input.select()
@@ -87,9 +89,93 @@ function TorrentDialog ({ item, lists, busy, onToggle, onClose }) {
       })}</div>
       <span id="tstatus" role="status" aria-live="polite">{status || (lists ? 'Descargado es una marca manual.' : 'Selecciona un usuario para guardar tus listas.')}</span>
       <div className="row">
+        <button id="tdownload" disabled={downloading} onClick={function () {
+          setDownloading(true)
+          setStatus('Enviando torrent…')
+          onDownload(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
+        }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>
         <a id="topen" className="btn" href={item.magnet}>Abrir magnet</a>
         <button id="tclose" onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  </section>
+}
+
+function Downloads ({ base, onServer, onOpen }) {
+  var [value, setValue] = useState(base), [items, setItems] = useState([]), [status, setStatus] = useState('Cargando descargas…')
+  var [refresh, setRefresh] = useState(0)
+  useEffect(function () {
+    var active = true, timer
+    setItems([])
+    setStatus('Cargando descargas…')
+    function load () {
+      torrRequest(base, 'list').then(function (data) {
+        if (!active) return
+        setItems(data)
+        setStatus(data.length ? '' : 'Todavía no hay descargas. Abre un torrent del catálogo y pulsa Descargar.')
+      }).catch(function (error) { if (active) setStatus(error.message) }).then(function () {
+        if (active) timer = setTimeout(load, 5000)
+      })
+    }
+    load()
+    return function () { active = false; clearTimeout(timer) }
+  }, [base, refresh])
+  return <>
+    <form id="downloads-config" onSubmit={function (e) {
+      e.preventDefault()
+      try {
+        var next = torrServerUrl(value, location.href)
+        localStorage.setItem('tv-center-torrserver', next)
+        onServer(next)
+        setRefresh(function (n) { return n + 1 })
+      } catch (error) { setStatus(error.message) }
+    }}>
+      <label htmlFor="tserver">Servidor de descargas</label>
+      <input id="tserver" value={value} required onChange={function (e) { setValue(e.target.value) }} />
+      <button type="submit">Conectar / actualizar</button>
+      <p>TorrServer guarda los torrents y reproduce mientras descarga. Su caché no es una copia permanente del vídeo.</p>
+      <p role="status">{status}</p>
+    </form>
+    <main id="grid">{items.map(function (item) {
+      return <div key={item.hash} className="card txt" tabIndex={0} role="button" onClick={function () { onOpen(item) }}>
+        <span className="name">{item.title || item.name || item.hash}</span>
+        <span className="meta">{downloadStatus(item)}</span>
+      </div>
+    })}</main>
+  </>
+}
+function downloadStatus (item) {
+  var states = ['Añadido', 'Buscando archivos…', 'Preparando vídeo…', 'Disponible para reproducir', 'Inactivo', 'Guardado']
+  return (states[item.stat] || 'Esperando estado') + ' · Caché: ' + fmtSize(item.preloaded_bytes || 0) + ' · ' + fmtSize(item.download_speed || 0) + '/s'
+}
+function DownloadDialog ({ base, item, onPlay, onClose }) {
+  var [info, setInfo] = useState(item), [status, setStatus] = useState('Buscando archivos…'), [refresh, setRefresh] = useState(0)
+  useDialogFocus('#dclose', '.card, #view')
+  useEffect(function () {
+    var active = true, timer
+    function load () {
+      torrRequest(base, 'stat', item).then(function (data) {
+        if (!active) return
+        setInfo(data)
+        setStatus(videoFiles(data).length ? '' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
+        timer = setTimeout(load, 5000)
+      }).catch(function (error) { if (active) setStatus(error.message) })
+    }
+    load()
+    return function () { active = false; clearTimeout(timer) }
+  }, [base, item.hash, refresh])
+  return <section id="tdlg" className="open" role="dialog" aria-modal="true" aria-label="Descarga">
+    <div className="box">
+      <strong>{info.title || info.name || info.hash}</strong>
+      <span className="meta">{downloadStatus(info)}</span>
+      <span role="status">{status}</span>
+      <div className="download-files">{videoFiles(info).map(function (file) {
+        return <button key={file.id} onClick={function () { onPlay(torrentStream(base, info.hash, file.id)) }}>{file.path} · {fmtSize(file.length || 0)}</button>
+      })}</div>
+      <div className="row">
+        <button onClick={function () { setStatus('Buscando archivos…'); setRefresh(function (n) { return n + 1 }) }}>Actualizar archivos</button>
+        <button id="dclose" onClick={onClose}>Cerrar</button>
       </div>
     </div>
   </section>
@@ -173,6 +259,10 @@ function App () {
   var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('es'), [minSeeds, setMinSeeds] = useState(5)
   var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
+  var [server, setServer] = useState(function () {
+    try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
+  })
+  var [download, setDownload] = useState(null)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
@@ -268,14 +358,14 @@ function App () {
       remoteKey(event, function (id) {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
-        else setTorrent(null)
+        else { setTorrent(null); setDownload(null) }
       })
     }
     document.addEventListener('keydown', onKey)
     return function () { document.removeEventListener('keydown', onKey) }
   }, [])
 
-  var visible = view === 'catalog' ? items : lists ? lists[view] : []
+  var visible = view === 'catalog' ? items : lists && lists[view] ? lists[view] : []
   var gridStatus = view === 'catalog' ? searchStatus : lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   return <>
     <header>
@@ -294,6 +384,7 @@ function App () {
       }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</button>
       <label>Ver <select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
         <option value="catalog">Catálogo</option>
+        <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
       </select></label>
       <input id="q" type="search" placeholder="Buscar torrents…" aria-label="Buscar" value={draft} onChange={function (e) { setDraft(e.target.value) }} onKeyDown={function (e) {
@@ -310,10 +401,17 @@ function App () {
       </select></label>
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
-    <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
+    {view === 'downloads' ? <Downloads base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
       return <TorrentCard key={item.id} item={item} lang={lang} onOpen={setTorrent} />
-    }) : gridStatus}</main>
-    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onClose={function () { setTorrent(null) }} />}
+    }) : gridStatus}</main>}
+    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
+      return torrRequest(server, 'add', item).then(function (result) {
+        setTorrent(null)
+        setView('downloads')
+        setDownload(result)
+      })
+    }} onClose={function () { setTorrent(null) }} />}
+    {download && <DownloadDialog key={server + download.hash} base={server} item={download} onPlay={function (url) { setPlayer({ url: url }) }} onClose={function () { setDownload(null) }} />}
     {profileOpen && <ProfileDialog onSave={function (name) {
       return api('/api/profiles', 'POST', { name: name }).then(function (data) { return loadProfiles(data.profile.id) })
     }} onClose={function () { setProfileOpen(false) }} />}
