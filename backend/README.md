@@ -10,23 +10,21 @@ From `backend/`:
 
 ```sh
 npm ci
-cp .dev.vars.example .dev.vars
 npm run migrate:local
 npm run dev
 ```
 
 In another terminal, serve the repository root with `python3 -m http.server 8000`
 and open **http://localhost:8000**. The frontend automatically uses
-`http://localhost:8787` when previewed on localhost. Wrangler supplies the local IP
-header and persists local D1 data in the ignored `.wrangler/` directory.
+`http://localhost:8787` when previewed on localhost. Wrangler persists local D1
+data in the ignored `.wrangler/` directory. No IP header or secret is required.
 `file://` still supports the catalog, but use HTTP for the account API and CORS.
 
 ## Deploy for free
 
 Current deployment: `https://tv-center-api.tv-center-api.workers.dev`, D1 database
 `tv-center`. The repository configuration includes its database ID. For this
-account, reuse that database and keep the existing production secret; do not
-repeat creation or rotate the secret on routine code deployments.
+account, reuse that database; do not repeat creation on routine deployments.
 
 Create a Cloudflare account on **Workers Free**. No purchased domain is needed.
 Do not enable the Paid plan for this application. The current free quotas include
@@ -54,23 +52,12 @@ From `backend/`:
    npm run deploy
    ```
 
-4. Generate a random secret of at least 32 characters, for example with
-   `openssl rand -hex 32`, and paste it into Wrangler's secret prompt:
-
-   ```sh
-   npm exec wrangler secret put IP_HASH_SECRET
-   ```
-
-   Back up this secret privately and keep it stable: changing it changes the
-   household lookup keys and makes existing profiles inaccessible. The Worker
-   refuses account operations until the secret is configured. Never put it in
-   the frontend, `wrangler.jsonc`, git, or GitHub Pages.
-
-5. Set `API_BASE` in `index.html` to the HTTPS `workers.dev` URL printed by deploy,
+4. Set `API_BASE` in `index.html` to the HTTPS `workers.dev` URL printed by deploy,
    without a trailing slash. Publish that frontend change to GitHub Pages.
 
-6. Open the published site, create two profiles, add a torrent to each list,
-   switch users, reload and reopen the saved magnet. Test again on the TV.
+5. Open the published site, create two profiles, add a torrent to each list,
+   switch users, reload and reopen the saved magnet. Select the same profiles on
+   the TV, mobile and another network to verify shared access.
 
 The production CORS origin is `https://kevincd.github.io` (origins have no path).
 Adjust `ALLOWED_ORIGINS` if the frontend domain changes. Future code deployments
@@ -85,7 +72,7 @@ request bodies are limited to 8 KiB. No cookies or account passwords are used.
 
 | Method | Path | Body / response |
 | --- | --- | --- |
-| GET | `/api/profiles` | `{ profiles: [{ id, name }] }` for the request IP |
+| GET | `/api/profiles` | `{ profiles: [{ id, name }] }` shared across all devices and networks |
 | POST | `/api/profiles` | `{ name }` → `{ profile: { id, name } }`; retrying the same alias returns the existing profile |
 | GET | `/api/profiles/:id/lists` | `{ lists: { favorites: [], downloaded: [], wishlist: [] } }` |
 | PUT | `/api/profiles/:id/lists/:list/:infohash` | Torrent metadata; adds/updates one entry idempotently |
@@ -97,23 +84,28 @@ An infohash is a 40-character hexadecimal or 32-character base32 BTIH. The magne
 torrent release, not all editions of a movie. Saved lists do not depend on the
 current catalog's language/seeds filters or availability of the search source.
 
-`worker.mjs` handles HTTP, validation and household access.
+`worker.mjs` handles HTTP, validation and profile existence checks.
 `data.mjs` is the only module that knows D1 and SQL. Replace that module when
 changing storage while retaining its small repository contract.
 
-## Identity limitations
+## Shared profiles
 
-Cloudflare's trusted `CF-Connecting-IP` is converted to an HMAC-SHA256 with the
-private secret. The application stores the HMAC, not the raw IP. The selected
-profile ID is remembered in localStorage only as a selection preference; the
-server always verifies that it belongs to the current IP.
+All visitors see the same profiles, regardless of IP, device or network. Anyone
+who can access the application can select any profile and read or change its
+lists without a password. CORS is not authentication. Each profile still has its
+own independent lists; shared visibility does not merge profiles or their data.
+The selected profile ID is remembered in localStorage as a device-local preference.
 
-This is pseudonymous household grouping, not secure personal accounts. People
-sharing a public IP (including carrier NAT) can access the same profiles.
-Changing IP, VPN use or different IPv6 addresses can reveal a different profile
-group. There is no cross-IP recovery or linking in this first version. Cloudflare
-still processes network information; avoiding raw IP storage in D1 does not make
-the connection anonymous to the hosting provider.
+The Worker no longer reads or hashes IP addresses and does not require
+`IP_HASH_SECRET`. Existing IP-scoped profiles and lists keep their IDs and data.
+The legacy `household_key` column remains for schema compatibility, but is never
+used to filter access; new profiles use a fixed `shared` value. No data migration
+is needed. The old production secret may remain unused for rollback compatibility.
+
+If profiles from different former IP groups share an alias, both remain separate
+and the selector appends a short profile ID to distinguish them. Creating an
+existing alias returns the oldest matching profile instead of adding a duplicate.
+Changes made on another device are loaded when selecting a profile or reloading.
 
 Downloaded is manually marked. The app does not download files or inspect the
 external BitTorrent client's progress.
@@ -127,6 +119,6 @@ npm exec wrangler deploy -- --dry-run
 
 The Node test suite invokes the real Worker handler and repository against SQLite
 with the actual migration (only the D1 result envelope is adapted). It covers
-restart persistence, duplicate aliases, independent lists, IP/profile isolation,
-concurrent entry writes, request validation, CORS and unavailable storage.
+restart persistence, global access across IPs, independent profile lists, legacy
+data preservation, duplicate aliases, concurrent writes, validation and CORS.
 It does not replace a real Cloudflare deployment or Tizen hardware check.

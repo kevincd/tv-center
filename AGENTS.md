@@ -75,12 +75,15 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   `curl -s "https://kevincd.github.io/tv-center/?v=$RANDOM" | grep -q therarbg`.
 - Local edits are invisible on the live site until pushed.
 - Worker/D1 are deployed separately; a git push only publishes the static frontend.
-  See `backend/README.md` for D1 creation, migrations, secret and API URL configuration.
+  See `backend/README.md` for D1 creation, migrations and API URL configuration.
 
 ## Known limitations / next steps
-- Profiles are grouped by an HMAC of the request IP, not authenticated accounts.
-  People sharing a public IP share profiles; an IP change can hide previous profiles.
-  Lists are independent per profile and torrent infohash. Downloaded is a manual mark.
+- Profiles are globally shared without authentication, across devices and networks.
+  Any visitor can select a profile and change its lists. Lists remain independent
+  per profile and torrent infohash. Downloaded is a manual mark.
+- Existing IP-era profile IDs and lists are preserved. The legacy `household_key`
+  column is retained for compatibility, not access control; new profiles use `shared`.
+  IP headers and secrets are no longer required. Duplicate aliases use short IDs in UI.
 - Torrents are listed and their magnet copied/opened only; nothing downloads in-app (a magnet
   needs an external BitTorrent client).
 - No pagination: each source returns one page (capped at 48 cards).

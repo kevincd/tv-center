@@ -1,17 +1,18 @@
 // Only this module knows D1 and the storage schema.
 export function repository(db) {
   return {
-    async profiles(household) {
-      var result = await db.prepare('SELECT id, name FROM profiles WHERE household_key = ? ORDER BY created_at, id').bind(household).all()
+    async profiles() {
+      var result = await db.prepare('SELECT id, name FROM profiles ORDER BY created_at, id').all()
       return result.results
     },
-    async createProfile(household, name) {
+    async createProfile(name) {
       var id = crypto.randomUUID()
-      await db.prepare('INSERT INTO profiles (id, household_key, name) VALUES (?, ?, ?) ON CONFLICT (household_key, name) DO NOTHING').bind(id, household, name).run()
-      return db.prepare('SELECT id, name FROM profiles WHERE household_key = ? AND name = ?').bind(household, name).first()
+      // Retain the legacy column so existing profile IDs and lists need no migration.
+      await db.prepare("INSERT INTO profiles (id, household_key, name) SELECT ?, 'shared', ? WHERE NOT EXISTS (SELECT 1 FROM profiles WHERE name = ?) ON CONFLICT (household_key, name) DO NOTHING").bind(id, name, name).run()
+      return db.prepare('SELECT id, name FROM profiles WHERE name = ? ORDER BY created_at, id LIMIT 1').bind(name).first()
     },
-    async profile(household, id) {
-      return db.prepare('SELECT id, name FROM profiles WHERE household_key = ? AND id = ?').bind(household, id).first()
+    async profile(id) {
+      return db.prepare('SELECT id, name FROM profiles WHERE id = ?').bind(id).first()
     },
     async lists(profile) {
       var result = await db.prepare('SELECT list, item_json FROM list_items WHERE profile_id = ? ORDER BY created_at DESC, item_id').bind(profile).all()

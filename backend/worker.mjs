@@ -44,31 +44,21 @@ function itemInput(value, id) {
   return { id: id, title: value.title.trim(), description: value.description, magnet: value.magnet, seeds: value.seeds, imdb: value.imdb || null }
 }
 
-async function householdKey(request, env) {
-  var ip = request.headers.get('CF-Connecting-IP')
-  if (!ip || !env.IP_HASH_SECRET || env.IP_HASH_SECRET.length < 32) fail(503, 'El servicio de perfiles no está configurado')
-  var encoder = new TextEncoder()
-  var key = await crypto.subtle.importKey('raw', encoder.encode(env.IP_HASH_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  var signature = await crypto.subtle.sign('HMAC', key, encoder.encode(ip))
-  return Array.from(new Uint8Array(signature), function (b) { return b.toString(16).padStart(2, '0') }).join('')
-}
-
 async function route(request, env) {
   var path = new URL(request.url).pathname
-  var household = await householdKey(request, env)
   var data = repository(env.DB)
   if (path === '/api/profiles') {
-    if (request.method === 'GET') return { profiles: await data.profiles(household) }
+    if (request.method === 'GET') return { profiles: await data.profiles() }
     if (request.method === 'POST') {
       var input = await bodyJSON(request)
       if (!text(input.name, 40)) fail(400, 'El alias debe tener entre 1 y 40 caracteres')
-      return { profile: await data.createProfile(household, input.name.trim()) }
+      return { profile: await data.createProfile(input.name.trim()) }
     }
     fail(405, 'Método no permitido')
   }
   var match = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/lists(?:\/(favorites|downloaded|wishlist)\/([a-f0-9]{40}|[a-z2-7]{32}))?$/i)
   if (!match) fail(404, 'Ruta no encontrada')
-  if (!await data.profile(household, match[1])) fail(404, 'Perfil no encontrado para esta conexión')
+  if (!await data.profile(match[1])) fail(404, 'Perfil no encontrado')
   if (!match[2] && request.method === 'GET') return { lists: await data.lists(match[1]) }
   if (match[2] && request.method === 'PUT') {
     await data.save(match[1], match[2], itemInput(await bodyJSON(request), match[3].toLowerCase()))

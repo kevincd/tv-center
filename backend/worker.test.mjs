@@ -16,14 +16,12 @@ function d1(sqlite) {
   return {
     prepare(sql) {
       var statement = sqlite.prepare(sql)
+      var args = []
       return {
-        bind(...args) {
-          return {
-            async all() { return { results: statement.all(...args) } },
-            async first() { return statement.get(...args) || null },
-            async run() { return statement.run(...args) }
-          }
-        }
+        bind(...values) { args = values; return this },
+        async all() { return { results: statement.all(...args) } },
+        async first() { return statement.get(...args) || null },
+        async run() { return statement.run(...args) }
       }
     }
   }
@@ -35,7 +33,7 @@ function fixture(t) {
   var sqlite = new DatabaseSync(file)
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec(migration)
-  var env = { DB: d1(sqlite), IP_HASH_SECRET: 'test-secret-with-at-least-32-characters', ALLOWED_ORIGINS: origin }
+  var env = { DB: d1(sqlite), ALLOWED_ORIGINS: origin }
   t.after(function () { sqlite.close(); rmSync(directory, { recursive: true }) })
   return {
     env: env,
@@ -54,7 +52,12 @@ function fixture(t) {
       sqlite.exec('PRAGMA foreign_keys = ON')
       env.DB = d1(sqlite)
     },
-    householdKeys() { return sqlite.prepare('SELECT household_key FROM profiles').all().map(function (row) { return row.household_key }) }
+    legacyProfile(household, name) {
+      var id = crypto.randomUUID()
+      sqlite.prepare('INSERT INTO profiles (id, household_key, name) VALUES (?, ?, ?)').run(id, household, name)
+      sqlite.prepare('INSERT INTO list_items (profile_id, list, item_id, item_json) VALUES (?, ?, ?, ?)').run(id, 'favorites', hash, JSON.stringify(item))
+      return id
+    }
   }
 }
 
@@ -80,24 +83,46 @@ test('create, save every list, restart, reopen and remove without affecting othe
   assert.equal(saved.favorites.length, 0)
   assert.equal(saved.downloaded.length, 1)
   assert.equal(saved.wishlist.length, 1)
-  assert.ok(f.householdKeys().every(function (key) { return /^[a-f0-9]{64}$/.test(key) && !key.includes('203.0.113') }))
 })
 
-test('profiles share one IP but lists stay separate; other IPs cannot read or modify them', async function (t) {
+test('all IPs see the same profiles and can update their lists; lists stay separate per profile', async function (t) {
   var f = fixture(t)
   var a = (await f.request('/profiles', 'POST', { name: 'Uno' })).data.profile.id
-  var duplicate = (await f.request('/profiles', 'POST', { name: ' uno ' })).data.profile.id
+  var duplicate = (await f.request('/profiles', 'POST', { name: ' uno ' }, '203.0.113.2')).data.profile.id
   assert.equal(duplicate, a)
   var b = (await f.request('/profiles', 'POST', { name: 'Dos' })).data.profile.id
   assert.equal((await f.request('/profiles')).data.profiles.length, 2)
   var path = '/profiles/' + a + '/lists'
-  await f.request(path + '/favorites/' + hash, 'PUT', item)
-  assert.equal((await f.request('/profiles/' + b + '/lists')).data.lists.favorites.length, 0)
-  assert.deepEqual((await f.request('/profiles', 'GET', undefined, '203.0.113.2')).data.profiles, [])
-  for (var [suffix, method, body] of [['', 'GET'], ['/favorites/' + hash, 'PUT', item], ['/favorites/' + hash, 'DELETE']]) {
-    assert.equal((await f.request(path + suffix, method, body, '203.0.113.2')).status, 404)
+  assert.deepEqual((await f.request('/profiles', 'GET', undefined, '203.0.113.2')).data.profiles, (await f.request('/profiles')).data.profiles)
+  for (var list of ['favorites', 'downloaded', 'wishlist']) {
+    assert.equal((await f.request(path + '/' + list + '/' + hash, 'PUT', item, '203.0.113.2')).status, 200)
+    assert.equal((await f.request(path)).data.lists[list].length, 1)
+    assert.equal((await f.request('/profiles/' + b + '/lists')).data.lists[list].length, 0)
+    assert.equal((await f.request(path + '/' + list + '/' + hash, 'DELETE', undefined, '203.0.113.3')).status, 200)
+    assert.equal((await f.request(path)).data.lists[list].length, 0)
   }
-  assert.equal((await f.request(path)).data.lists.favorites.length, 1)
+  assert.equal((await f.request('/profiles/' + crypto.randomUUID() + '/lists')).status, 404)
+})
+
+test('legacy IP-scoped profiles, duplicate aliases and saved items survive unchanged', async function (t) {
+  var f = fixture(t)
+  var a = f.legacyProfile('old-household-one', 'Casa')
+  var b = f.legacyProfile('old-household-two', 'Casa')
+  f.restart()
+  var profiles = (await f.request('/profiles', 'GET', undefined, '203.0.113.99')).data.profiles
+  assert.deepEqual(new Set(profiles.map(function (p) { return p.id })), new Set([a, b]))
+  assert.ok(profiles.every(function (p) { return p.name === 'Casa' }))
+  for (var id of [a, b]) {
+    assert.equal((await f.request('/profiles/' + id + '/lists')).data.lists.favorites[0].magnet, item.magnet)
+  }
+  var repeated = await f.request('/profiles', 'POST', { name: 'casa' })
+  assert.ok([a, b].includes(repeated.data.profile.id))
+  assert.equal((await f.request('/profiles')).data.profiles.length, 2)
+  var concurrent = await Promise.all([
+    f.request('/profiles', 'POST', { name: 'Nuevo' }),
+    f.request('/profiles', 'POST', { name: 'Nuevo' }, '203.0.113.2')
+  ])
+  assert.equal(concurrent[0].data.profile.id, concurrent[1].data.profile.id)
 })
 
 test('concurrent independent item writes do not replace the list', async function (t) {
@@ -129,7 +154,7 @@ test('reject invalid bodies, mismatched magnets and oversized requests without l
   assert.equal(malformed.status, 400)
 })
 
-test('CORS, no caching, missing identity/secret and storage errors fail closed', async function (t) {
+test('CORS and storage failures are handled; IP headers and secrets are no longer required', async function (t) {
   var f = fixture(t)
   var preflight = await f.request('/profiles', 'OPTIONS')
   assert.equal(preflight.status, 204)
@@ -137,10 +162,7 @@ test('CORS, no caching, missing identity/secret and storage errors fail closed',
   assert.equal((await f.request('/profiles')).headers.get('Cache-Control'), 'no-store')
   assert.equal((await f.request('/profiles', 'GET', undefined, undefined, { Origin: 'https://untrusted.example' })).status, 403)
   var missingIP = await worker.fetch(new Request('https://api.example/api/profiles'), f.env)
-  assert.equal(missingIP.status, 503)
-  f.env.IP_HASH_SECRET = ''
-  assert.equal((await f.request('/profiles')).status, 503)
-  f.env.IP_HASH_SECRET = 'test-secret-with-at-least-32-characters'
+  assert.equal(missingIP.status, 200)
   f.env.DB = { prepare() { throw new Error('private database details') } }
   var failed = await f.request('/profiles')
   assert.equal(failed.status, 503)

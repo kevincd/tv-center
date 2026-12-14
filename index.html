@@ -107,7 +107,7 @@
     <strong id="pheading">Nuevo usuario anónimo</strong>
     <label for="pname">Alias (sin contraseña)</label>
     <input id="pname" maxlength="40" required autocomplete="off" placeholder="Usuario 1">
-    <span>Los dispositivos con la misma IP comparten los perfiles.</span>
+    <span>Los perfiles y sus listas son compartidos desde cualquier dispositivo o red, sin contraseña.</span>
     <span id="pstatus" role="status" aria-live="polite"></span>
     <div class="row">
       <button id="psave" type="submit">Crear usuario</button>
@@ -175,7 +175,7 @@ function selectProfile (id) {
     if (version !== profileReq) return
     lists = data.lists
     updateListsUI()
-    $('#account-status').textContent = 'Perfil anónimo por IP · Descargados se marca manualmente.'
+    $('#account-status').textContent = 'Perfiles compartidos entre dispositivos y redes · Descargados se marca manualmente.'
     if ($('#view').value !== 'catalog') load()
   }).catch(function (error) {
     if (version !== profileReq) return
@@ -193,7 +193,8 @@ function loadProfiles (preferred) {
     select.appendChild(empty)
     data.profiles.forEach(function (profile) {
       var option = document.createElement('option')
-      option.value = profile.id; option.textContent = profile.name
+      var duplicate = data.profiles.some(function (p) { return p.id !== profile.id && p.name.toLowerCase() === profile.name.toLowerCase() })
+      option.value = profile.id; option.textContent = profile.name + (duplicate ? ' · ' + profile.id.slice(0, 8) : '')
       select.appendChild(option)
     })
     var wanted = preferred || rememberedProfile()
