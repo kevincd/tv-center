@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Center</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #141414; color: #eee; font: 20px system-ui, sans-serif }
+  header { display: flex; gap: 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: #141414ee; z-index: 2 }
+  h1 { color: #e50914; margin: 0 24px 0 0; font-size: 32px }
+  button, input { font: inherit; color: inherit; background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px }
+  button.on { background: #e50914; border-color: #e50914 }
+  input { flex: 1; max-width: 500px }
+  :focus { outline: 4px solid #fff; outline-offset: 2px }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
+  .card { background: #222; border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform .15s }
+  .card:focus, .card:hover { transform: scale(1.06) }
+  .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
+  .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #more { display: block; margin: 0 auto 40px }
+  #player { position: fixed; inset: 0; background: #000; display: none; z-index: 5; flex-direction: column }
+  #player.open { display: flex }
+  #player video { flex: 1; width: 100%; min-height: 0 }
+  #info { padding: 16px 40px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
+  #info p { flex-basis: 100%; margin: 0; color: #aaa; font-size: 16px }
+  #status { color: #aaa }
+</style>
+</head>
+<body>
+<header>
+  <h1>TV Center</h1>
+  <button data-kind="movies" class="on">Películas</button>
+  <button data-kind="series">Series</button>
+  <input id="q" type="search" placeholder="Buscar…" aria-label="Buscar">
+</header>
+<main id="grid" aria-live="polite"></main>
+<button id="more">Cargar más</button>
+<section id="player" role="dialog" aria-label="Reproductor">
+  <video id="video" controls autoplay></video>
+  <div id="info"><button id="close">◀ Volver</button><select id="eps" aria-label="Episodio" hidden></select><strong id="ptitle"></strong><span id="status"></span><p id="pdesc"></p></div>
+</section>
+<script>
+// Todo corre en el navegador de la TV: catálogo de dominio público de Internet Archive (API con CORS abierto).
+var kind = 'movies', page = 1, query = '', current = null
+var COLLECTIONS = { movies: 'feature_films', series: 'classic_tv' }
+var $ = function (s) { return document.querySelector(s) }
+
+function search () {
+  var q = 'collection:' + COLLECTIONS[kind] + ' AND mediatype:movies AND format:(MPEG4)'
+  var clean = query.replace(/[^\wÀ-ɏ ]/g, ' ').trim() // evita romper la sintaxis Lucene
+  if (clean) q += ' AND title:(' + clean + ')'
+  var url = 'https://archive.org/advancedsearch.php?output=json&rows=48&page=' + page + '&q=' + encodeURIComponent(q) +
+    '&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description' + (clean ? '' : '&sort[]=downloads+desc')
+  return fetch(url).then(function (r) { return r.json() }).then(function (j) {
+    return j.response.docs.map(function (d) {
+      var desc = Array.isArray(d.description) ? d.description[0] : d.description
+      return { id: d.identifier, title: d.title, year: d.year, description: String(desc || '').replace(/<[^>]*>/g, '').slice(0, 400) }
+    })
+  })
+}
+
+// Vídeos reproducibles del título; si hay originales MP4 se usan, si no las versiones derivadas de archive.org.
+function videoFiles (id) {
+  return fetch('https://archive.org/metadata/' + id + '/files').then(function (r) { return r.json() }).then(function (j) {
+    var mp4 = (j.result || []).filter(function (f) { return /\.(mp4|m4v)$/i.test(f.name) })
+    var orig = mp4.filter(function (f) { return f.source === 'original' })
+    return (orig.length ? orig : mp4).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }) })
+  })
+}
+
+function load (reset) {
+  if (reset) { page = 1; $('#grid').innerHTML = '' }
+  search()
+    .then(function (items) {
+      items.forEach(function (it) {
+        var c = document.createElement('div')
+        c.className = 'card'; c.tabIndex = 0
+        c.innerHTML = '<img loading="lazy" alt=""><div></div>'
+        c.querySelector('img').src = 'https://archive.org/services/img/' + it.id
+        c.querySelector('div').textContent = it.title + (it.year ? ' (' + it.year + ')' : '')
+        c.onclick = function () { play(it) }
+        $('#grid').appendChild(c)
+      })
+      if (reset && $('#grid').firstChild) $('#grid').firstChild.focus()
+      $('#more').hidden = items.length < 48
+    })
+}
+
+function play (it) {
+  current = it
+  $('#ptitle').textContent = it.title; $('#pdesc').textContent = it.description
+  $('#status').textContent = 'Cargando…'
+  $('#player').classList.add('open'); $('#close').focus()
+  videoFiles(it.id).then(function (files) {
+    if (!files.length) throw new Error()
+    var sel = $('#eps'); sel.innerHTML = ''
+    files.forEach(function (f) { var o = document.createElement('option'); o.value = f.name; o.textContent = f.name.replace(/\.\w+$/, ''); sel.appendChild(o) })
+    sel.hidden = files.length < 2
+    setEp(files[0].name)
+  }).catch(function () { $('#status').textContent = 'No se pudo cargar este título' })
+}
+function setEp (name) {
+  $('#video').src = 'https://archive.org/download/' + current.id + '/' + name.split('/').map(encodeURIComponent).join('/')
+  $('#status').textContent = ''
+}
+$('#eps').onchange = function () { setEp(this.value) }
+
+function close () { $('#video').pause(); $('#video').removeAttribute('src'); $('#video').load(); $('#player').classList.remove('open') }
+$('#close').onclick = close
+$('#more').onclick = function () { page++; load(false) }
+document.querySelectorAll('[data-kind]').forEach(function (b) {
+  b.onclick = function () {
+    kind = b.dataset.kind
+    document.querySelectorAll('[data-kind]').forEach(function (x) { x.classList.toggle('on', x === b) })
+    load(true)
+  }
+})
+var t; $('#q').oninput = function () { clearTimeout(t); t = setTimeout(function () { query = $('#q').value.trim(); load(true) }, 500) }
+
+// Navegación con el mando: flechas mueven el foco por la rejilla, Enter abre, Atrás (Tizen 10009) cierra.
+document.addEventListener('keydown', function (e) {
+  if (e.keyCode === 10009 || e.key === 'Escape') { if ($('#player').classList.contains('open')) { close(); e.preventDefault() } return }
+  var a = document.activeElement
+  if (e.key === 'Enter' && a.classList.contains('card')) return a.click()
+  if (!a.classList.contains('card')) { if (e.key === 'ArrowDown' && a.closest('header')) { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } } return }
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.card')), i = cards.indexOf(a)
+  var cols = getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length
+  var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[e.key]
+  if (n === undefined) return
+  e.preventDefault()
+  if (n < 0) return $('#q').focus()
+  if (cards[n]) cards[n].focus(); else if (e.key === 'ArrowDown') $('#more').focus()
+})
+load(true)
+</script>
+</body>
+</html>
