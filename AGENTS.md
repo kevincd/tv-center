@@ -1,6 +1,6 @@
 # TV Center
 
-TV-friendly entertainment center. Frontend only: a single `index.html` served by GitHub Pages
+TV-friendly torrent browser. Frontend only: a single `index.html` served by GitHub Pages
 from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no dependencies.
 
 ## Hard constraints
@@ -8,56 +8,75 @@ from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no de
   expressions, no semicolons). Do not add frameworks, bundlers, npm deps or a build step.
 - Must keep working as a static file on GitHub Pages (HTTPS, no server).
 - Target is a Tizen TV / remote control. Remote nav: arrows move focus across `.card`,
-  Enter opens, Escape / Back (keyCode `10009`) closes overlays. Any new interactive UI must
-  keep this working. New clickable cards must have class `card`.
+  Enter opens the torrent dialog, Escape / Back (keyCode `10009`) closes it. ArrowDown on
+  the search box jumps to the first card; form controls inside `header` keep native keys.
+  Any new interactive UI must keep this working. New clickable cards must have class `card`.
 - UI is in Spanish with a dark, Netflix-like theme.
 
+## Search model
+- One torrent search. State: `source` (`rarbg` | `ybt` | `csv`), `lang` (`es` | `en` | `all`),
+  `minSeeds` (number), `query` (text). Controls: `#source`, `#lang`, `#seeds`, `#q`.
+- Defaults: The RarBg, Español, seeds >= 5. Filtering applies to every source: minimum
+  seeds always; language by name markers (`ES`, `EN`) except The RarBg, which filters
+  language and seeds server-side.
+- Empty query: The RarBg browses top seeded titles of the selected language; the other
+  sources search `latino` (es), `english` (en) or `1080p` (all), since they require `q`.
+
 ## Data sources (all client-side; must be CORS-enabled)
-- Movies: Internet Archive `collection:feature_films` via `advancedsearch.php`; playable files
-  resolved through the `metadata/<id>/files` API.
-- Series: Internet Archive `collection:classic_tv`.
-- Torrents: `https://torrents-csv.com/service/search?q=<term>&size=48` (returns real torrents
-  with `infohash`, `name`, `size_bytes`, `seeders`; sends `access-control-allow-origin: *`).
-  Magnet is built from the infohash plus public trackers.
-- Torrent posters: Wikipedia API (`en.wikipedia.org/w/api.php`, `generator=search` +
-  `prop=pageimages`, CORS, no API key). Only the image URL is kept, in an in-memory cache
-  (`posters`); nothing is stored and the image is hotlinked from upload.wikimedia.org.
-- Do NOT use apibay.org from the browser: it returns JSON but sends no CORS headers, so fetch
-  is blocked on GitHub Pages.
+- The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&q=&language=Spanish&min_seeders=N`
+  (`Access-Control-Allow-Origin: *`). Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`.
+  No key; rate limit 30 req/min. Values for `language`: `Spanish`, `English`, ...
+- YourBittorrent: `https://yourbittorrent.com/api/search.json?q=<term>&sort=seeds&limit=50`
+  (CORS `*`, no key). Returns `infohash`, `magnet`, `seeds`, `size_bytes`. Requires `q`.
+- torrents-csv: `https://torrents-csv.com/service/search?q=<term>&size=48` (CORS `*`).
+  Returns `infohash`, `name`, `size_bytes`, `seeders` (25 results max). Magnet is built from
+  the infohash plus public trackers (`magnetFor`).
+- Posters: Cinemeta (Stremio addon, CORS `*`, no key) `https://v3-cinemeta.strem.io/`:
+  `meta/movie|series/<imdb>.json` when the source gives an `imdb` id, otherwise
+  `catalog/movie|series/top/search=<title>.json`. Image URLs come from
+  `images.metahub.space` (TMDB art). Fallback: Wikipedia `generator=search` + `prop=pageimages`
+  on `es.`/`en.wikipedia.org`. Only the resolved URL is kept, in an in-memory cache (`posters`).
+- Do NOT use: knaben API (no CORS), apibay.org (no CORS), yts.mx (no CORS), solidtorrents /
+  bitsearch (redirects, unreachable), public CORS proxies (all rate-limited or key-gated).
 
 ## Code map (`index.html`, `<script>`)
-- `kind`: `movies` | `series` | `torrents`. Header buttons use `data-kind`.
-- `search()`: branch by kind; `torrents` delegates to `searchTorrents()`.
-- `load(reset)`: fetches, renders grid, focuses first card; card markup branches per kind.
-- `titleOf(name)`: turns a torrent filename into "Title year" (cuts at the first quality tag).
-- `posterFor(name)`: resolves the poster URL via Wikipedia; torrent cards fall back to the old
-  text card (`.txt`) when no film/series article with an image is found.
-- `play(it)`: Archive playback; `openTorrent(it)`: torrent dialog (magnet copy/open).
-- `fmtSize`, `magnetFor`, `searchTorrents`: torrent helpers.
-- `#tdlg`: torrent dialog overlay; `#player`: video player overlay.
+- `searchRarbg`, `searchYbt`, `searchCsv`: one per source, normalize to
+  `{ id, title, description, magnet, seeds, imdb? }`.
+- `searchTorrents()`: picks the source function, filters with `keep()` and caps at 48.
+- `keep(it)`: minimum seeds + language marker filter (skipped for The RarBg).
+- `load()`: clears the grid, renders cards, ignores stale responses via the `req` counter.
+- `titleOf(name)`: torrent filename -> "Title year" (cuts at the first quality tag).
+- `posterFor(it)`: Cinemeta by imdb or title, then Wikipedia; caches the result.
+  `wikiPoster` is the Wikipedia fallback, `noPoster` renders the old text-only card.
+- `openTorrent(it)` / `#tdlg`: torrent dialog (magnet copy/open).
+- `fmtSize`, `magnetFor`, `getJSON`: helpers.
 
 ## Verify locally
 - Serve: `python3 -m http.server` in this repo, open http://localhost:8000 (file:// also works).
-- Syntax check: extract the `<script>` body and `new Function(body)` (or `node --check`).
-- Visual check: `google-chrome --headless=new --window-size=1280,800 --virtual-time-budget=10000 --screenshot=out.png file:///abs/index.html`
-  (to preview a non-default tab, make a temp copy with `kind` preset and the button `.on`).
+- Syntax check: extract the `<script>` body and `node --check` (or `new Function(body)`).
+- Visual check:
+  `google-chrome --headless=new --window-size=1400,1000 --virtual-time-budget=30000 --screenshot=out.png file:///abs/index.html`
+  Network calls (sources + posters) need a few seconds; increase the budget if cards are empty.
+  To preview a non-default source/query, make a temp copy and replace the final `load()` with
+  e.g. `source='ybt';query='matrix';load()`.
 - There is no test framework or lint script in this repo.
 
 ## Deploy
 - Commit and push to `main` (`git push origin main`). GitHub Pages publishes from the repo root
   and the live site updates in ~30-60s. Verify with a cache-buster, e.g.
-  `curl -s "https://kevincd.github.io/tv-center/?v=$RANDOM" | grep -q torrents-csv`.
+  `curl -s "https://kevincd.github.io/tv-center/?v=$RANDOM" | grep -q therarbg`.
 - Local edits are invisible on the live site until pushed.
 
 ## Known limitations / next steps
-- Torrents tab shows a real listing + magnet copy/open only; it does not download in-app (a
-  magnet needs an external BitTorrent client).
-- No pagination for torrents; "Cargar más" is hidden in that tab.
-- The torrent source is not yet linked to catalog entries (e.g. "find a torrent for this title").
-- Torrent posters come from Wikipedia: a wrong match is possible for ambiguous names, and the
-  poster is the article lead image (non-free "fair use" files), not an official poster API.
-- torrents-csv is a public DHT index and may return copyrighted content; that is the source's
-  content and the user's responsibility.
+- Torrents are listed and their magnet copied/opened only; nothing downloads in-app (a magnet
+  needs an external BitTorrent client).
+- No pagination: each source returns one page (capped at 48 cards).
+- The same title can appear several times (one card per torrent, with its own size/seeds).
+- Language detection is name-based for YourBittorrent and torrents-csv, so releases without
+  language tags are hidden by the Spanish/English filter (choose "Cualquiera" to see them).
+- Posters are matched by IMDb id or by title+year; ambiguous names can show another title's art
+  (Cinemeta image or Wikipedia article lead image).
+- These are public torrent indexes; the content is the source's and the user's responsibility.
 
 ## Working agreements
 - Smallest diff that fully works; mirror the existing style; no new abstractions or deps.

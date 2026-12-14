@@ -7,11 +7,11 @@
 <style>
   * { box-sizing: border-box }
   body { margin: 0; background: #141414; color: #eee; font: 20px system-ui, sans-serif }
-  header { display: flex; gap: 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: #141414ee; z-index: 2 }
-  h1 { color: #e50914; margin: 0 24px 0 0; font-size: 32px }
-  button, input { font: inherit; color: inherit; background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px }
-  button.on { background: #e50914; border-color: #e50914 }
-  input { flex: 1; max-width: 500px }
+  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: #141414ee; z-index: 2 }
+  h1 { color: #e50914; margin: 0 12px 0 0; font-size: 32px }
+  button, input, select { font: inherit; color: inherit; background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px }
+  label { display: flex; align-items: center; gap: 8px; color: #aaa; font-size: 16px }
+  input { flex: 1; min-width: 200px; max-width: 420px }
   :focus { outline: 4px solid #fff; outline-offset: 2px }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
   .card { background: #222; border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform .15s }
@@ -19,13 +19,6 @@
   .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
   .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .card .m { color: #aaa; font-size: 12px; padding-top: 0 }
-  #more { display: block; margin: 0 auto 40px }
-  #player { position: fixed; inset: 0; background: #000; display: none; z-index: 5; flex-direction: column }
-  #player.open { display: flex }
-  #player video { flex: 1; width: 100%; min-height: 0 }
-  #info { padding: 16px 40px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
-  #info p { flex-basis: 100%; margin: 0; color: #aaa; font-size: 16px }
-  #status { color: #aaa }
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: #aaa; font-size: 13px; margin-top: 8px }
@@ -41,17 +34,34 @@
 <body>
 <header>
   <h1>TV Center</h1>
-  <button data-kind="movies" class="on">Películas</button>
-  <button data-kind="series">Series</button>
-  <button data-kind="torrents">Torrents</button>
-  <input id="q" type="search" placeholder="Buscar…" aria-label="Buscar">
+  <input id="q" type="search" placeholder="Buscar torrents…" aria-label="Buscar">
+  <label>Fuente
+    <select id="source" aria-label="Fuente de datos">
+      <option value="rarbg" selected>The RarBg</option>
+      <option value="ybt">YourBittorrent</option>
+      <option value="csv">torrents-csv</option>
+    </select>
+  </label>
+  <label>Idioma
+    <select id="lang" aria-label="Idioma">
+      <option value="es" selected>Español</option>
+      <option value="en">Inglés</option>
+      <option value="all">Cualquiera</option>
+    </select>
+  </label>
+  <label>Seeds ≥
+    <select id="seeds" aria-label="Seeds mínimos">
+      <option value="0">0</option>
+      <option value="1">1</option>
+      <option value="5" selected>5</option>
+      <option value="10">10</option>
+      <option value="25">25</option>
+      <option value="50">50</option>
+      <option value="100">100</option>
+    </select>
+  </label>
 </header>
 <main id="grid" aria-live="polite"></main>
-<button id="more">Cargar más</button>
-<section id="player" role="dialog" aria-label="Reproductor">
-  <video id="video" controls autoplay></video>
-  <div id="info"><button id="close">◀ Volver</button><select id="eps" aria-label="Episodio" hidden></select><strong id="ptitle"></strong><span id="status"></span><p id="pdesc"></p></div>
-</section>
 <section id="tdlg" role="dialog" aria-label="Torrent">
   <div class="box">
     <strong id="tname"></strong>
@@ -65,28 +75,12 @@
   </div>
 </section>
 <script>
-// Todo corre en el navegador de la TV: catálogo de dominio público de Internet Archive (API con CORS abierto).
-var kind = 'movies', page = 1, query = '', current = null
-var COLLECTIONS = { movies: 'feature_films', series: 'classic_tv' }
-var posters = {} // carátulas ya resueltas, solo en memoria (clave: título limpio)
+// Buscador de torrents, todo en el navegador de la TV: varias fuentes con CORS y carátulas de Cinemeta (TMDB) o Wikipedia.
+var source = 'rarbg', lang = 'es', minSeeds = 5, query = '', req = 0
+var posters = {} // carátulas ya resueltas, solo en memoria (clave: imdb o wiki|título)
 var $ = function (s) { return document.querySelector(s) }
+var enc = encodeURIComponent
 
-function search () {
-  if (kind === 'torrents') return searchTorrents()
-  var q = 'collection:' + COLLECTIONS[kind] + ' AND mediatype:movies AND format:(MPEG4)'
-  var clean = query.replace(/[^\wÀ-ɏ ]/g, ' ').trim() // evita romper la sintaxis Lucene
-  if (clean) q += ' AND title:(' + clean + ')'
-  var url = 'https://archive.org/advancedsearch.php?output=json&rows=48&page=' + page + '&q=' + encodeURIComponent(q) +
-    '&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description' + (clean ? '' : '&sort[]=downloads+desc')
-  return fetch(url).then(function (r) { return r.json() }).then(function (j) {
-    return j.response.docs.map(function (d) {
-      var desc = Array.isArray(d.description) ? d.description[0] : d.description
-      return { id: d.identifier, title: d.title, year: d.year, description: String(desc || '').replace(/<[^>]*>/g, '').slice(0, 400) }
-    })
-  })
-}
-
-// Rastreador de magnet links: torrents-csv.com es un índice abierto con CORS, se consulta desde el navegador de la TV.
 function fmtSize (n) {
   var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
@@ -94,15 +88,47 @@ function fmtSize (n) {
 }
 function magnetFor (hash, name) {
   var trs = ['udp://tracker.opentrackr.org:1337/announce', 'udp://open.demonii.com:1337/announce', 'udp://tracker.openbittorrent.com:6969/announce']
-  return 'magnet:?xt=urn:btih:' + hash + '&dn=' + encodeURIComponent(name) + trs.map(function (t) { return '&tr=' + encodeURIComponent(t) }).join('')
+  return 'magnet:?xt=urn:btih:' + hash + '&dn=' + enc(name) + trs.map(function (t) { return '&tr=' + enc(t) }).join('')
 }
-function searchTorrents () {
-  var url = 'https://torrents-csv.com/service/search?size=48&q=' + encodeURIComponent(query || '1080p')
-  return fetch(url).then(function (r) { return r.json() }).then(function (j) {
-    return (j.torrents || []).map(function (t) {
-      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes) + ' · ' + t.seeders + ' seeds', magnet: magnetFor(t.infohash, t.name) }
+function getJSON (url) { return fetch(url).then(function (r) { return r.json() }) }
+
+// Fuentes de datos: normalizan a { id, title, description, magnet, seeds, imdb? }
+function searchRarbg (q) { // CORS abierto; filtra idioma y seeds en el servidor
+  var u = 'https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
+  if (lang !== 'all') u += '&language=' + (lang === 'es' ? 'Spanish' : 'English')
+  if (minSeeds) u += '&min_seeders=' + minSeeds
+  return getJSON(u).then(function (d) {
+    return (d.results || []).map(function (t) {
+      var s = t.seeders || 0
+      return { id: t.infoHash, title: t.name, description: fmtSize(t.size || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, imdb: t.imdb }
     })
   })
+}
+function searchYbt (q) { // CORS abierto; sin filtro de idioma en el servidor
+  var u = 'https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=' + enc(q)
+  return getJSON(u).then(function (d) {
+    return (d.results || []).map(function (t) {
+      var s = t.seeds || 0
+      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s }
+    })
+  })
+}
+function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
+  var u = 'https://torrents-csv.com/service/search?size=48&q=' + enc(q)
+  return getJSON(u).then(function (d) {
+    return (d.torrents || []).map(function (t) {
+      var s = t.seeders || 0
+      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: magnetFor(t.infohash, t.name), seeds: s }
+    })
+  })
+}
+
+// Idioma por marcas en el nombre (The RarBg ya filtró en el servidor).
+var ES = /\b(espa[nñ]ol|spanish|castellano|latino|latina|esp|spa|vose)\b/i
+var EN = /\b(english|ingl[eé]s|ingles|eng)\b/i
+function keep (it) {
+  if (it.seeds < minSeeds) return false
+  return source === 'rarbg' || lang === 'all' || (lang === 'es' ? ES : EN).test(it.title)
 }
 
 // Del nombre de un torrent saca "Título año": corta en la primera etiqueta de calidad/códec y quita el prefijo de la web.
@@ -120,14 +146,33 @@ function titleOf (name) {
   }
   return (kept.join(' ') + ' ' + year).trim()
 }
-// Carátula desde Wikipedia (API pública con CORS, sin clave). Se guarda solo la URL en memoria, la imagen la sirve Wikimedia.
-function posterFor (name) {
+// Carátula: Cinemeta (imágenes de TMDB, sin clave) y, si no hay, Wikipedia. Solo se guarda la URL en memoria.
+var CM = 'https://v3-cinemeta.strem.io/'
+function cinemetaPoster (it) {
+  var t = titleOf(it.title)
+  var year = (t.match(/\b(19\d\d|20\d\d)\b/g) || []).pop() || ''
+  var pick = function (j) {
+    if (j.meta) return j.meta.poster || null
+    var ok = (j.metas || []).filter(function (m) { return m.poster })
+    var m = ok.filter(function (x) { return year && x.releaseInfo === year })[0] || ok[0]
+    return m ? m.poster : null
+  }
+  var urls = it.imdb
+    ? ['meta/movie/' + it.imdb + '.json', 'meta/series/' + it.imdb + '.json']
+    : ['catalog/movie/top/search=' + enc(t) + '.json', 'catalog/series/top/search=' + enc(t) + '.json']
+  return urls.reduce(function (p, u) {
+    return p.then(function (src) {
+      if (src) return src
+      return getJSON(CM + u).then(pick).catch(function () { return null })
+    })
+  }, Promise.resolve(null))
+}
+function wikiPoster (name) {
   var t = titleOf(name)
-  if (!t) return Promise.resolve(null)
-  if (posters[t] !== undefined) return Promise.resolve(posters[t])
+  var wiki = lang === 'es' ? 'es' : 'en'
   var ys = t.match(/\b(19\d\d|20\d\d)\b/g)
   var year = ys ? ys[ys.length - 1] : ''
-  var url = 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=3&gsrsearch=' + encodeURIComponent(t) +
+  var url = 'https://' + wiki + '.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=3&gsrsearch=' + enc(t) +
     '&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=300&pilicense=any&format=json&origin=*'
   return fetch(url).then(function (r) { return r.json() }).then(function (j) {
     var pages = j.query && j.query.pages
@@ -136,76 +181,60 @@ function posterFor (name) {
     var src = null
     for (var i = 0; i < list.length && !src; i++) { // primera página que parezca película/serie y tenga imagen
       var d = (list[i].description || '').toLowerCase()
-      if (list[i].thumbnail && (!d || /film|movie|series|television|\btv\b|pelicula|película|serie|anime/.test(d) || (year && d.indexOf(year) > -1))) src = list[i].thumbnail.source
+      if (list[i].thumbnail && (!d || /film|movie|series|television|\btv\b|cinematograf|pel[ií]cula|serie|anime/.test(d) || (year && d.indexOf(year) > -1))) src = list[i].thumbnail.source
     }
-    posters[t] = src
     return src
-  }).catch(function () { return null })
+  })
 }
-
-// Vídeos reproducibles del título; si hay originales MP4 se usan, si no las versiones derivadas de archive.org.
-function videoFiles (id) {
-  return fetch('https://archive.org/metadata/' + id + '/files').then(function (r) { return r.json() }).then(function (j) {
-    var mp4 = (j.result || []).filter(function (f) { return /\.(mp4|m4v)$/i.test(f.name) })
-    var orig = mp4.filter(function (f) { return f.source === 'original' })
-    return (orig.length ? orig : mp4).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }) })
+function posterFor (it) {
+  var key = it.imdb || (lang === 'es' ? 'es|' : 'en|') + titleOf(it.title)
+  if (posters[key] !== undefined) return Promise.resolve(posters[key])
+  return cinemetaPoster(it).catch(function () { return null }).then(function (src) {
+    return src || wikiPoster(it.title).catch(function () { return null })
+  }).then(function (src) {
+    posters[key] = src
+    return src
   })
 }
 
-function load (reset) {
-  if (reset) { page = 1; $('#grid').innerHTML = '' }
-  search()
-    .then(function (items) {
-      items.forEach(function (it) {
-        var c = document.createElement('div')
-        c.className = 'card'; c.tabIndex = 0
-        if (kind === 'torrents') {
-          c.innerHTML = '<img loading="lazy" alt=""><div class="t"></div><div class="m"></div>'
-          c.querySelector('.t').textContent = titleOf(it.title) || it.title
-          c.querySelector('.m').textContent = it.description
-          posterFor(it.title).then(function (src) {
-            if (src) return c.querySelector('img').src = src
-            c.className = 'card txt' // sin carátula: tarjeta de texto como antes
-            c.innerHTML = '<span class="name"></span><span class="meta"></span>'
-            c.querySelector('.name').textContent = it.title
-            c.querySelector('.meta').textContent = it.description
-          })
-          c.onclick = function () { openTorrent(it) }
-        } else {
-          c.innerHTML = '<img loading="lazy" alt=""><div></div>'
-          c.querySelector('img').src = 'https://archive.org/services/img/' + it.id
-          c.querySelector('div').textContent = it.title + (it.year ? ' (' + it.year + ')' : '')
-          c.onclick = function () { play(it) }
-        }
-        $('#grid').appendChild(c)
+function searchTorrents () {
+  var q = query || (lang === 'en' ? 'english' : lang === 'es' ? 'latino' : '1080p')
+  var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source]
+  return fn(source === 'rarbg' ? query : q).then(function (items) {
+    return items.filter(keep).slice(0, 48)
+  })
+}
+
+function load () {
+  var grid = $('#grid'), id = ++req // descarta respuestas viejas si se cambia de filtro mientras carga
+  grid.innerHTML = ''
+  searchTorrents().then(function (items) {
+    if (id !== req) return
+    if (!items.length) { grid.textContent = 'Sin resultados con estos filtros'; return }
+    items.forEach(function (it) {
+      var c = document.createElement('div')
+      c.className = 'card'; c.tabIndex = 0
+      c.innerHTML = '<img loading="lazy" alt=""><div class="t"></div><div class="m"></div>'
+      c.querySelector('.t').textContent = titleOf(it.title) || it.title
+      c.querySelector('.m').textContent = it.description
+      posterFor(it).then(function (src) {
+        if (!src) return noPoster(c, it)
+        var img = c.querySelector('img')
+        img.onerror = function () { noPoster(c, it) }
+        img.src = src
       })
-      if (reset && $('#grid').firstChild) $('#grid').firstChild.focus()
-      $('#more').hidden = kind === 'torrents' || items.length < 48
+      c.onclick = function () { openTorrent(it) }
+      grid.appendChild(c)
     })
-    .catch(function () { if (kind === 'torrents') $('#grid').textContent = 'No se pudo cargar la fuente de torrents' })
+  }).catch(function () { if (id === req) grid.textContent = 'No se pudo cargar la fuente. Prueba con otra o revisa la conexión.' })
 }
 
-function play (it) {
-  current = it
-  $('#ptitle').textContent = it.title; $('#pdesc').textContent = it.description
-  $('#status').textContent = 'Cargando…'
-  $('#player').classList.add('open'); $('#close').focus()
-  videoFiles(it.id).then(function (files) {
-    if (!files.length) throw new Error()
-    var sel = $('#eps'); sel.innerHTML = ''
-    files.forEach(function (f) { var o = document.createElement('option'); o.value = f.name; o.textContent = f.name.replace(/\.\w+$/, ''); sel.appendChild(o) })
-    sel.hidden = files.length < 2
-    setEp(files[0].name)
-  }).catch(function () { $('#status').textContent = 'No se pudo cargar este título' })
+function noPoster (c, it) { // sin carátula (o imagen rota): tarjeta de texto
+  c.className = 'card txt'
+  c.innerHTML = '<span class="name"></span><span class="meta"></span>'
+  c.querySelector('.name').textContent = it.title
+  c.querySelector('.meta').textContent = it.description
 }
-function setEp (name) {
-  $('#video').src = 'https://archive.org/download/' + current.id + '/' + name.split('/').map(encodeURIComponent).join('/')
-  $('#status').textContent = ''
-}
-$('#eps').onchange = function () { setEp(this.value) }
-
-function close () { $('#video').pause(); $('#video').removeAttribute('src'); $('#video').load(); $('#player').classList.remove('open') }
-$('#close').onclick = close
 function openTorrent (it) {
   $('#tname').textContent = it.title
   $('#tmeta').textContent = it.description
@@ -223,35 +252,34 @@ $('#tcopy').onclick = function () {
   else document.execCommand('copy')
   this.textContent = 'Copiado'
 }
-$('#more').onclick = function () { page++; load(false) }
-document.querySelectorAll('[data-kind]').forEach(function (b) {
-  b.onclick = function () {
-    kind = b.dataset.kind
-    document.querySelectorAll('[data-kind]').forEach(function (x) { x.classList.toggle('on', x === b) })
-    load(true)
-  }
-})
-var t; $('#q').oninput = function () { clearTimeout(t); t = setTimeout(function () { query = $('#q').value.trim(); load(true) }, 500) }
+$('#source').onchange = function () { source = this.value; load() }
+$('#lang').onchange = function () { lang = this.value; load() }
+$('#seeds').onchange = function () { minSeeds = +this.value; load() }
+var t; $('#q').oninput = function () { clearTimeout(t); t = setTimeout(function () { query = $('#q').value.trim(); load() }, 500) }
+$('#q').onkeydown = function (e) { if (e.key === 'Enter') { clearTimeout(t); query = this.value.trim(); load() } }
 
 // Navegación con el mando: flechas mueven el foco por la rejilla, Enter abre, Atrás (Tizen 10009) cierra.
 document.addEventListener('keydown', function (e) {
   if (e.keyCode === 10009 || e.key === 'Escape') {
     if ($('#tdlg').classList.contains('open')) { tclose(); e.preventDefault() }
-    else if ($('#player').classList.contains('open')) { close(); e.preventDefault() }
     return
   }
   var a = document.activeElement
   if (e.key === 'Enter' && a.classList.contains('card')) return a.click()
-  if (!a.classList.contains('card')) { if (e.key === 'ArrowDown' && a.closest('header')) { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } } return }
+  if (!a.classList.contains('card')) {
+    if (e.key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } }
+    return
+  }
   var cards = Array.prototype.slice.call(document.querySelectorAll('.card')), i = cards.indexOf(a)
   var cols = getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length
   var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[e.key]
   if (n === undefined) return
   e.preventDefault()
   if (n < 0) return $('#q').focus()
-  if (cards[n]) cards[n].focus(); else if (e.key === 'ArrowDown') $('#more').focus()
+  if (cards[n]) cards[n].focus()
 })
-load(true)
+
+load()
 </script>
 </body>
 </html>
