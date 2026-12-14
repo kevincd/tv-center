@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fmtSize, posterFor, searchTorrents, titleOf } from './catalog.js'
-import { mediaUrl } from './media.js'
+import { mediaUrl, webtorUrl } from './media.js'
 import { remoteKey } from './remote.js'
 import { torrRequest, torrServerUrl, torrentStream, videoFiles } from './torrserver.js'
 import './styles.css'
@@ -53,13 +53,14 @@ function TorrentCard ({ item, lang, onOpen }) {
     posterFor(item, lang).then(function (url) { if (active) setPoster(url) })
     return function () { active = false }
   }, [item.id, item.title, item.imdb, lang])
-  return <div className={'card' + (poster === null ? ' txt' : '')} tabIndex={0} role="button" onClick={function () { onOpen(item) }}>
+  return <div className={'card' + (poster === null ? ' txt' : '')} tabIndex={0} role="link" title="Abrir en Webtor" onClick={function () { location.assign(webtorUrl(item.magnet)) }}>
     {poster === null ? <>
       <span className="name">{item.title}</span><span className="meta">{item.description}</span>
     </> : <>
       <img loading="lazy" alt="" src={poster || undefined} onError={function () { setPoster(null) }} />
       <div className="t">{titleOf(item.title) || item.title}</div><div className="m">{item.description}</div>
     </>}
+    <button className="card-options" onClick={function (e) { e.stopPropagation(); onOpen(item) }} aria-label={'Opciones de ' + item.title}>Opciones</button>
   </div>
 }
 
@@ -95,7 +96,7 @@ function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClose }) {
           onDownload(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
         }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>
-        <a id="topen" className="btn" href={item.magnet}>Abrir magnet</a>
+        <a id="topen" className="btn" href={webtorUrl(item.magnet)}>Abrir en Webtor</a>
         <button id="tclose" onClick={onClose}>Cerrar</button>
       </div>
     </div>

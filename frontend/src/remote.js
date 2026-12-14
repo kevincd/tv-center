@@ -15,6 +15,14 @@ export function remoteKey (e, closeDialog) {
     if (step) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
     return
   }
+  if (a.classList.contains('card-options')) {
+    var card = a.closest('.card')
+    if (e.key === 'ArrowLeft') { e.preventDefault(); card.focus(); return }
+    if (/^Arrow/.test(e.key)) a = card
+  } else if (e.key === 'ArrowRight' && a.classList.contains('card')) {
+    var options = a.querySelector('.card-options')
+    if (options) { e.preventDefault(); options.focus(); return }
+  }
   if (e.key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }
   if (!a.classList.contains('card')) {
     if (e.key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } }

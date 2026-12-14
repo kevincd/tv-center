@@ -51,7 +51,11 @@ localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
 
 ## Downloads
 
-Choose **Descargar** in a torrent dialog, or **Ver → Descargas** to reopen
+Click a catalog or profile-list card (or press Enter) to open Webtor with the
+complete magnet link. Use **Options** (**Opciones** in the UI) for lists and TorrServer;
+on the remote, Right enters Options and Left returns to the card.
+
+Choose **Descargar** in the Options dialog, or **Ver → Descargas** to reopen
 TorrServer's saved torrents. Select a video file or episode to play it.
 Downloads are shared by everyone using that TorrServer, independently of profiles.
 The **Descargados** profile list remains a manual mark.

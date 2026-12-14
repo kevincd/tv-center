@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { mediaUrl } from './src/media.js'
+import { mediaUrl, webtorUrl } from './src/media.js'
 import { remoteKey } from './src/remote.js'
 
 function setup() {
@@ -11,6 +11,7 @@ function setup() {
   function element(id, tagName = 'BUTTON', card = false) {
     const el = { id, tagName, classList: { contains: value => card && value === 'card' },
       focus() { document.activeElement = el }, click() { el.clicked = true },
+      querySelector: () => null,
       querySelectorAll: () => [elements['#vurl'], elements['#vclose'], elements['#player']] }
     elements['#' + id] = el
     if (card) cards.push(el)
@@ -101,4 +102,31 @@ test('native header select keys are not intercepted', () => {
   const { elements } = setup()
   elements['#source'].focus()
   remoteKey({ key: 'ArrowDown', preventDefault() { assert.fail('header control was intercepted') } })
+})
+
+
+test('Webtor receives the complete magnet as a single URL parameter', () => {
+  const magnet = 'magnet:?xt=urn:btih:' + 'a'.repeat(40) + '&dn=Película%20%26%20TV&tr=udp%3A%2F%2Ftracker.test%3A80&tr=https%3A%2F%2Ftracker.test%2Fannounce%3Fx%3D1%26y%3D2'
+  const url = new URL(webtorUrl(magnet))
+  assert.equal(url.origin + url.pathname, 'https://webtor.io/ext/magnet')
+  assert.deepEqual([...url.searchParams], [['url', magnet]])
+})
+
+test('remote enters card options, activates them natively and returns to the grid', () => {
+  const { cards, element, document } = setup()
+  const options = element('options')
+  options.classList.contains = value => value === 'card-options'
+  options.closest = () => cards[0]
+  cards[0].querySelector = () => options
+  const event = key => ({ key, preventDefault() {} })
+  cards[0].focus()
+  remoteKey(event('ArrowRight'))
+  assert.equal(document.activeElement, options)
+  remoteKey({ key: 'Enter', preventDefault() { assert.fail('native button activation was intercepted') } })
+  assert.equal(cards[0].clicked, undefined)
+  remoteKey(event('ArrowLeft'))
+  assert.equal(document.activeElement, cards[0])
+  options.focus()
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, cards[2])
 })

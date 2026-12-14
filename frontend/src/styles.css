@@ -8,6 +8,7 @@
   :focus { outline: 4px solid #fff; outline-offset: 2px }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
   .card { background: #222; border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform .15s }
+  .card-options { margin: 8px; padding: 8px; font-size: 14px }
   .card:focus, .card:hover { transform: scale(1.06) }
   .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
   .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
