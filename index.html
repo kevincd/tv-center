@@ -44,7 +44,7 @@
   </label>
   <label>Idioma
     <select id="lang" aria-label="Idioma">
-      <option value="es" selected>Español</option>
+      <option value="es" selected>Español (España)</option>
       <option value="en">Inglés</option>
       <option value="all">Cualquiera</option>
     </select>
@@ -124,11 +124,16 @@ function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
 }
 
 // Idioma por marcas en el nombre (The RarBg ya filtró en el servidor).
-var ES = /\b(espa[nñ]ol|spanish|castellano|latino|latina|esp|spa|vose)\b/i
+var ES = /\b(castellano|spain|espa[nñ]a)\b/i // español de España explícito
+var ESANY = /\b(espa[nñ]ol|spanish|esp|spa|vose)\b/i
+var LAT = /\b(latino|latina)\b/i
 var EN = /\b(english|ingl[eé]s|ingles|eng)\b/i
 function keep (it) {
   if (it.seeds < minSeeds) return false
-  return source === 'rarbg' || lang === 'all' || (lang === 'es' ? ES : EN).test(it.title)
+  if (lang === 'all') return true
+  if (lang === 'en') return EN.test(it.title)
+  if (source === 'rarbg') return !LAT.test(it.title) // RarBg ya filtró idioma en el servidor
+  return ES.test(it.title) || (ESANY.test(it.title) && !LAT.test(it.title))
 }
 
 // Del nombre de un torrent saca "Título año": corta en la primera etiqueta de calidad/códec y quita el prefijo de la web.
@@ -198,7 +203,7 @@ function posterFor (it) {
 }
 
 function searchTorrents () {
-  var q = query || (lang === 'en' ? 'english' : lang === 'es' ? 'latino' : '1080p')
+  var q = query || (lang === 'en' ? 'english' : lang === 'es' ? 'castellano' : '1080p')
   var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source]
   return fn(source === 'rarbg' ? query : q).then(function (items) {
     return items.filter(keep).slice(0, 48)

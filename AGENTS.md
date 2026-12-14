@@ -16,11 +16,12 @@ from `main` at https://kevincd.github.io/tv-center/. No backend, no build, no de
 ## Search model
 - One torrent search. State: `source` (`rarbg` | `ybt` | `csv`), `lang` (`es` | `en` | `all`),
   `minSeeds` (number), `query` (text). Controls: `#source`, `#lang`, `#seeds`, `#q`.
-- Defaults: The RarBg, Español, seeds >= 5. Filtering applies to every source: minimum
-  seeds always; language by name markers (`ES`, `EN`) except The RarBg, which filters
-  language and seeds server-side.
+- Defaults: The RarBg, Español (España), seeds >= 5. Filtering applies to every source:
+  minimum seeds always; language by name markers except The RarBg, which filters language
+  and seeds server-side. Castellano/España markers are preferred for `es`; `latino` /
+  `latina` titles are dropped.
 - Empty query: The RarBg browses top seeded titles of the selected language; the other
-  sources search `latino` (es), `english` (en) or `1080p` (all), since they require `q`.
+  sources search `castellano` (es), `english` (en) or `1080p` (all), since they require `q`.
 
 ## Data sources (all client-side; must be CORS-enabled)
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&q=&language=Spanish&min_seeders=N`
