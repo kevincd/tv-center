@@ -38,11 +38,19 @@
   #pdlg form { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
   #pdlg input { width: 100%; max-width: none }
   #pdlg .row { display: flex; flex-wrap: wrap; gap: 12px }
+  #vdlg { position: fixed; inset: 0; background: #000e; display: none; z-index: 7; align-items: center; justify-content: center; padding: 24px }
+  #vdlg.open { display: flex }
+  #vform { background: #1c1c1c; border-radius: 8px; padding: 20px; width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 12px }
+  #vurl { width: 100%; max-width: none }
+  #player { width: 100%; max-height: 60vh; background: #000 }
+  #vstatus { min-height: 1.3em; font-size: 16px; color: #aaa }
+  #vform .row { display: flex; gap: 12px; flex-wrap: wrap }
 </style>
 </head>
 <body>
 <header>
   <h1>TV Center</h1>
+  <button id="vopen">Reproducir URL</button>
   <label>Usuario
     <select id="profile" aria-label="Usuario" disabled><option value="">Sin perfil</option></select>
   </label>
@@ -115,6 +123,19 @@
     </div>
   </form>
 </section>
+<section id="vdlg" role="dialog" aria-modal="true" aria-labelledby="vheading">
+  <form id="vform">
+    <strong id="vheading">Reproducir vídeo</strong>
+    <label for="vurl">URL del vídeo o del stream</label>
+    <input id="vurl" required autocomplete="off" placeholder="https://… o /media/pelicula.mp4">
+    <div class="row">
+      <button type="submit">Reproducir</button>
+      <button id="vclose" type="button">Cerrar</button>
+    </div>
+    <video id="player" controls playsinline preload="metadata" tabindex="0" aria-label="Reproductor de vídeo"></video>
+    <span id="vstatus" role="status" aria-live="polite"></span>
+  </form>
+</section>
 <script>
 // Buscador de torrents, todo en el navegador de la TV: varias fuentes con CORS y carátulas de Cinemeta (TMDB) o Wikipedia.
 var source = 'rarbg', lang = 'es', minSeeds = 5, query = '', req = 0
@@ -126,7 +147,58 @@ var API_BASE = 'https://tv-center-api.tv-center-api.workers.dev'
 var apiBase = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : API_BASE
 var profileId = '', lists = null, profileReq = 0, listBusy = false
 var currentTorrent = null, torrentFocus = null
+var playerFocus = null, playbackReq = 0
 var listNames = { favorites: 'Favoritos', downloaded: 'Descargados', wishlist: 'Lista de deseos' }
+
+function playUrl (value) {
+  var url
+  try { url = new URL(value.trim(), location.href) } catch (_) {
+    $('#vstatus').textContent = 'Escribe una URL de vídeo válida.'
+    return
+  }
+  if (!value.trim() || !/^https?:$/.test(url.protocol)) {
+    $('#vstatus').textContent = 'Usa una URL HTTP o HTTPS de vídeo. Un magnet necesita un servidor de streaming.'
+    return
+  }
+  if (location.protocol === 'https:' && url.protocol === 'http:') {
+    $('#vstatus').textContent = 'Esta web HTTPS necesita vídeo por HTTPS. Para contenido local, abre la web desde la Raspberry.'
+    return
+  }
+  var video = $('#player'), version = ++playbackReq
+  $('#vstatus').textContent = 'Cargando vídeo…'
+  video.src = url.href
+  video.focus()
+  var result = video.play()
+  if (result && result.catch) result.catch(function (error) {
+    if (version !== playbackReq) return
+    $('#vstatus').textContent = error.name === 'NotAllowedError' ? 'Pulsa Reproducir en los controles del vídeo.' : 'No se pudo reproducir. Revisa la URL y los formatos compatibles con tu TV.'
+  })
+}
+function openPlayer (value) {
+  playerFocus = document.activeElement
+  $('#vurl').value = value || ''
+  $('#vstatus').textContent = ''
+  $('#vdlg').classList.add('open')
+  if (value) playUrl(value)
+  else $('#vurl').focus()
+}
+function closePlayer () {
+  playbackReq++
+  var video = $('#player')
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+  $('#vdlg').classList.remove('open')
+  if (playerFocus && document.documentElement.contains(playerFocus)) playerFocus.focus()
+  else $('#vopen').focus()
+}
+$('#vopen').onclick = function () { openPlayer() }
+$('#vclose').onclick = closePlayer
+$('#vform').onsubmit = function (e) { e.preventDefault(); playUrl($('#vurl').value) }
+$('#player').onplaying = function () { $('#vstatus').textContent = '' }
+$('#player').onerror = function () {
+  if (this.getAttribute('src')) $('#vstatus').textContent = 'No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.'
+}
 
 function api (path, method, body) {
   return fetch(apiBase + path, {
@@ -450,16 +522,17 @@ $('#q').onkeydown = function (e) { if (e.key === 'Enter') { clearTimeout(t); que
 
 // Navegación con el mando: flechas mueven el foco por la rejilla, Enter abre, Atrás (Tizen 10009) cierra.
 document.addEventListener('keydown', function (e) {
-  var dialog = $('#pdlg').classList.contains('open') ? $('#pdlg') : ($('#tdlg').classList.contains('open') ? $('#tdlg') : null)
+  var dialog = $('#vdlg').classList.contains('open') ? $('#vdlg') : ($('#pdlg').classList.contains('open') ? $('#pdlg') : ($('#tdlg').classList.contains('open') ? $('#tdlg') : null))
   if (e.keyCode === 10009 || e.key === 'Escape') {
-    if (dialog) { if (dialog.id === 'pdlg') closeProfile(); else tclose(); e.preventDefault() }
+    if (dialog) { if (dialog.id === 'vdlg') closePlayer(); else if (dialog.id === 'pdlg') closeProfile(); else tclose(); e.preventDefault() }
     return
   }
   var a = document.activeElement
   if (dialog) {
-    var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, a[href]'))
+    var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, a[href], video'))
     var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.key]
     if (a.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
+    if (a.tagName === 'VIDEO' && e.key !== 'Tab') return
     if (e.key === 'Tab') step = e.shiftKey ? -1 : 1
     if (step) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
     return
@@ -479,6 +552,8 @@ document.addEventListener('keydown', function (e) {
 })
 
 load()
+var initialVideo = new URL(location.href).searchParams.get('play')
+if (initialVideo) openPlayer(initialVideo)
 if (apiBase) {
   loadProfiles().catch(function (error) {
     $('#account-status').textContent = error.message

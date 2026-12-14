@@ -1,0 +1,32 @@
+name: tv-center
+
+services:
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "${PI_IP:?Set PI_IP in .env}:8080:80"
+    volumes:
+      - ../index.html:/usr/share/nginx/html/index.html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - type: bind
+        source: ${MEDIA_DIR:?Set MEDIA_DIR in .env}
+        target: /media
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      - torrserver
+    logging:
+      driver: local
+
+  torrserver:
+    image: ghcr.io/yourok/torrserver:latest
+    restart: unless-stopped
+    volumes:
+      - torrserver:/opt/ts
+    logging:
+      driver: local
+
+volumes:
+  torrserver:
