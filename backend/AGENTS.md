@@ -40,9 +40,22 @@ decisions and rollback: `ADR.md`.
   The profile must exist (404 otherwise).
 - `itemInput` validation: `title` ≤ 500, `magnet` ≤ 4000 and a `magnet:` URL whose `xt` equals
   `urn:btih:<hash>`, `description` string ≤ 300, `seeds` safe integer ≥ 0, `imdb` `tt\d{5,12}` or null.
-  Only these fields are stored.
+  Optional library details (omitted by older clients, stored only when present): `poster` HTTPS URL ≤ 1000,
+  `name` ≤ 300, `year` 1900-2100, `size` bytes (safe integer ≥ 0), `source` ≤ 40, `lang` ≤ 40.
+  Any other field is dropped. `lists()` adds `savedAt` (the row's `created_at`, kept on re-save).
 - Business rule: entries keep title and magnet so they can be opened when a source no longer returns them.
   "Descargados" is a manual mark.
+
+## Progress (watch time)
+- `GET /api/profiles/:uuid/progress` → `{ progress: [{ id, file, path, position, duration, finished, updatedAt }] }`,
+  newest first.
+- `PUT /api/profiles/:uuid/progress/:hash/:file` (`:hash` 40-hex, stored lowercase; `:file` TorrServer file id ≥ 1)
+  with `{ path, position, duration }` → `{ ok: true }`; upsert per (profile, torrent, file), refreshes `updated_at`.
+  Other methods 405 (no delete yet). Profile must exist (404).
+- `progressInput`: `path` 1-500 chars; `position`/`duration` numbers in seconds, 0 < duration ≤ 360000,
+  0 ≤ position ≤ duration. `finished` is computed here: position ≥ 90 % of duration.
+- Business rules: progress belongs to the profile, not to a list, so it survives removing the title from a list
+  and also exists for titles in no list. One entry per file, so each episode keeps its own position.
 
 ## Sources (custom torrent sources)
 - `GET /api/sources` → `{ sources: [{ id, name, url, results, hash, title, seeds, size }] }` by creation.
@@ -69,13 +82,16 @@ decisions and rollback: `ADR.md`.
 
 ## Data and schema (`data.mjs`, `migrations/`)
 - `repository(db)`: `profiles()`, `createProfile(name)`, `profile(id)`, `lists(profileId)`,
-  `save(profileId, list, item)`, `remove(profileId, list, id)`, `sources()`, `createSource(config)` (null when the
+  `save(profileId, list, item)`, `remove(profileId, list, id)`, `progress(profileId)`,
+  `saveProgress(profileId, hash, file, entry)`, `sources()`, `createSource(config)` (null when the
   name is taken), `removeSource(id)`. Ids are `crypto.randomUUID()`.
 - `0001_profiles.sql`:
   - `profiles(id PK, household_key, name NOCASE, created_at)` with `UNIQUE(household_key, name)`.
   - `list_items(profile_id FK CASCADE, list CHECK IN (favorites, downloaded, wishlist), item_id, item_json, created_at)`,
     PK `(profile_id, list, item_id)`.
 - `0002_sources.sql`: `sources(id PK, name UNIQUE NOCASE, config_json, created_at)`.
+- `0003_progress.sql`: `progress(profile_id FK CASCADE, item_id, file_id, path, position REAL, duration REAL,
+  finished 0/1, updated_at)`, PK `(profile_id, item_id, file_id)`.
 - Items and source configs are stored as JSON text; the Worker validates before storing.
 - Schema changes: add a new numbered migration (never edit an applied one), add it to the `migration`
   array in `worker.test.mjs`, then `npm run migrate:local` / `migrate:remote`. Prefer additive changes:

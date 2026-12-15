@@ -80,6 +80,8 @@ request bodies are limited to 8 KiB. No cookies or account passwords are used.
 | GET | `/api/profiles/:id/lists` | `{ lists: { favorites: [], downloaded: [], wishlist: [] } }` |
 | PUT | `/api/profiles/:id/lists/:list/:infohash` | Torrent metadata; adds/updates one entry idempotently |
 | DELETE | `/api/profiles/:id/lists/:list/:infohash` | Removes one entry idempotently |
+| GET | `/api/profiles/:id/progress` | `{ progress: [{ id, file, path, position, duration, finished, updatedAt }] }` newest first |
+| PUT | `/api/profiles/:id/progress/:infohash/:file` | `{ path, position, duration }` in seconds; upserts one file's watch time |
 | GET | `/api/rarbg?q=…` | The RarBg search proxied when the browser's DNS blocks it; only `category`, `sort`, `limit`, `q`, `language`, `min_seeders` are forwarded |
 | GET | `/api/sources` | `{ sources: [{ id, name, url, results, hash, title, seeds, size }] }` global custom sources |
 | POST | `/api/sources` | Source config (HTTPS `url` with `{q}`, field paths) → `{ source }`; 409 on duplicate name or over 50 sources |

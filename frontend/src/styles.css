@@ -13,6 +13,8 @@
   .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
   .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .card .m { color: #aaa; font-size: 12px; padding-top: 0 }
+  .card .progress { display: block; height: 4px; background: #ffffff33 }
+  .card .progress span { display: block; height: 100%; background: #e50914 }
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: #aaa; font-size: 13px; margin-top: 8px }

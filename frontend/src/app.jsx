@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
-import { searchTorrents } from './catalog.js'
+import { libraryItem, searchTorrents } from './catalog.js'
 import { remoteKey } from './remote.js'
 import { torrRequest, torrServerUrl } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
@@ -28,6 +28,7 @@ function App () {
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
+  var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
   var [profileOpen, setProfileOpen] = useState(false), [listBusy, setListBusy] = useState(false)
   var profileReq = useRef(0), listLock = useRef(false)
@@ -60,7 +61,11 @@ function App () {
     var version = ++profileReq.current
     setProfileId(id)
     setLists(null)
+    setProgress([])
     rememberedProfile(id)
+    if (id) api('/api/profiles/' + enc(id) + '/progress').then(function (data) {
+      if (version === profileReq.current) setProgress(data.progress)
+    }).catch(function () {}) // optional: older Workers have no progress route
     if (!id) { setAccountStatus('Crea un usuario para guardar tus listas.'); return Promise.resolve() }
     setAccountStatus('Cargando listas…')
     return api('/api/profiles/' + enc(id) + '/lists').then(function (data) {
@@ -101,7 +106,10 @@ function App () {
     var exists = lists[name].some(function (it) { return it.id.toLowerCase() === hash })
     listLock.current = true
     setListBusy(true)
-    return api('/api/profiles/' + enc(id) + '/lists/' + name + '/' + enc(hash), exists ? 'DELETE' : 'PUT', exists ? undefined : item).then(function () {
+    return (exists ? Promise.resolve(item) : libraryItem(item, { source: source, lang: lang, wiki: wikiOf(lang) })).then(function (entry) {
+      item = entry
+      return api('/api/profiles/' + enc(id) + '/lists/' + name + '/' + enc(hash), exists ? 'DELETE' : 'PUT', exists ? undefined : item)
+    }).then(function () {
       if (version !== profileReq.current) return ''
       setLists(function (current) {
         if (!current || version !== profileReq.current) return current
@@ -121,6 +129,22 @@ function App () {
       listLock.current = false; setListBusy(false)
       throw error
     })
+  }
+
+  function wikiOf (key) { return (languages[key] || {}).wiki || 'en' }
+  function progressOf (id, file) {
+    id = String(id).toLowerCase()
+    return progress.filter(function (p) { return p.id === id && (file === undefined || p.file === file) })[0]
+  }
+  function saveProgress (target, position, duration) {
+    var id = profileId, version = profileReq.current
+    if (!id) return
+    var entry = { id: target.hash, file: target.file, path: target.path, position: position, duration: duration, finished: position >= duration * 0.9, updatedAt: new Date().toISOString() }
+    setProgress(function (list) {
+      if (version !== profileReq.current) return list
+      return [entry].concat(list.filter(function (p) { return p.id !== entry.id || p.file !== entry.file }))
+    })
+    api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration }).catch(function () {})
   }
 
   useEffect(function () {
@@ -176,7 +200,7 @@ function App () {
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
-      return <TorrentCard key={item.id} item={item} wiki={(languages[lang] || {}).wiki || 'en'} onOpen={setTorrent} />
+      return <TorrentCard key={item.id} item={item} wiki={wikiOf(lang)} progress={progressOf(item.id)} onOpen={setTorrent} />
     }) : gridStatus}</main>}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(function (result) {
@@ -185,7 +209,10 @@ function App () {
         setDownload(result)
       })
     }} onClose={function () { setTorrent(null) }} />}
-    {download && <DownloadDialog key={server + download.hash} base={server} item={download} onPlay={function (url) { setPlayer({ url: url }) }} onRemove={function () {
+    {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
+      var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path } })
+    }} onRemove={function () {
       setDownload(null)
       setRemoved(function (n) { return n + 1 }) // remount reloads the list now instead of on the next 5s poll
     }} onClose={function () { setDownload(null) }} />}
@@ -200,7 +227,7 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog initialUrl={player.url} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog initialUrl={player.url} start={player.start} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

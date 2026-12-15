@@ -54,6 +54,22 @@ calls The RarBg directly and only on failure repeats the query through
 a 60 s edge cache. Unblocked networks and Pages without the backend are unchanged;
 blocked users share the upstream's 30 req/min limit through Cloudflare egress.
 
+## Library details and watch progress
+
+At the user's request, list entries store more library detail and each profile keeps watch progress in D1.
+List entries stay one JSON row per item: the Worker accepts optional `poster` (HTTPS), `name`, `year`, `size`,
+`source` and `lang`, and `lists()` exposes the row's `created_at` as `savedAt`. No list schema change is needed.
+
+Progress is a new table (`0003_progress.sql`) keyed by profile, torrent infohash and TorrServer file id, so
+episodes of one torrent keep separate positions and progress is independent of list membership. The client
+sends `{ path, position, duration }` while playing from Descargas; the Worker validates it and computes
+`finished` at 90 %. Only our player reports progress: Webtor and external players cannot. Writes happen on
+pause, end, close and every 30 s, well inside the D1 free write quota for a household.
+
+The change is additive: older clients ignore the new fields and route, and the new client ignores a missing
+progress route. Deploy order: `migrate:remote`, Worker, then frontend. Rollback: revert the code; the extra
+fields are ignored by older code and the `progress` table can stay unused.
+
 ## Alternatives
 
 - JSON files: no persistent filesystem in Workers; free ephemeral servers risk loss.

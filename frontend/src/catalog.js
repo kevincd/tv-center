@@ -23,7 +23,7 @@ function searchRarbg (q, options) {
   }).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeders || 0
-      return { id: t.infoHash, title: t.name, description: fmtSize(t.size || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, imdb: t.imdb }
+      return { id: t.infoHash, title: t.name, description: fmtSize(t.size || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, size: t.size || 0, imdb: t.imdb }
     })
   })
 }
@@ -32,7 +32,7 @@ function searchYbt (q) { // CORS abierto; sin filtro de idioma en el servidor
   return getJSON(u).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeds || 0
-      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s }
+      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, size: t.size_bytes || 0 }
     })
   })
 }
@@ -41,7 +41,7 @@ function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
   return getJSON(u).then(function (d) {
     return (d.torrents || []).map(function (t) {
       var s = t.seeders || 0
-      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: magnetFor(t.infohash, t.name), seeds: s }
+      return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: magnetFor(t.infohash, t.name), seeds: s, size: t.size_bytes || 0 }
     })
   })
 }
@@ -58,7 +58,7 @@ function searchCustom (q, options) {
       var hash = String(field(t, s.hash) || '').toLowerCase(), name = field(t, s.title)
       var seeds = Math.max(0, Math.floor(+field(t, s.seeds) || 0)), size = s.size ? +field(t, s.size) || 0 : 0
       if (!/^[a-f0-9]{40}$/.test(hash) || typeof name !== 'string' || !name.trim()) return null
-      return { id: hash, title: name, description: (size ? fmtSize(size) + ' · ' : '') + seeds + ' seeds', magnet: magnetFor(hash, name), seeds: seeds }
+      return { id: hash, title: name, description: (size ? fmtSize(size) + ' · ' : '') + seeds + ' seeds', magnet: magnetFor(hash, name), seeds: seeds, size: Math.max(0, Math.floor(size)) }
     }).filter(Boolean)
   })
 }
@@ -130,6 +130,7 @@ function wikiPoster (name, wiki) {
   })
 }
 function posterFor (it, wiki) {
+  if (it.poster) return Promise.resolve(it.poster) // saved in a profile list
   var key = it.imdb || wiki + '|' + titleOf(it.title)
   if (posters[key] !== undefined) return Promise.resolve(posters[key])
   return cinemetaPoster(it).catch(function () { return null }).then(function (src) {
@@ -137,6 +138,17 @@ function posterFor (it, wiki) {
   }).then(function (src) {
     posters[key] = src
     return src
+  })
+}
+
+// Entry saved in a profile list: the torrent plus its resolved poster, clean name, year, source and language.
+function libraryItem (it, options) {
+  return posterFor(it, options.wiki).then(function (poster) {
+    var name = titleOf(it.title), year = name.match(/ ((?:19|20)\d\d)$/)
+    var entry = Object.assign({ source: options.source, lang: options.lang }, it, { name: (year ? name.slice(0, -5) : name).slice(0, 300) || it.title.slice(0, 300) })
+    if (year) entry.year = +year[1]
+    if (poster && /^https:\/\//.test(poster)) entry.poster = poster
+    return entry
   })
 }
 
@@ -149,4 +161,4 @@ function searchTorrents (options) {
   })
 }
 
-export { fmtSize, magnetFor, keep, titleOf, posterFor, searchTorrents }
+export { fmtSize, magnetFor, keep, titleOf, posterFor, libraryItem, searchTorrents }

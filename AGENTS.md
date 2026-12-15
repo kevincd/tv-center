@@ -13,6 +13,7 @@ the files your change affects (table below); open source files only for the deta
 | The change affects | Read |
 |---|---|
 | Search, filters, sources, posters, cards | `frontend/AGENTS.md` → Catalog search, Posters |
+| Library details, watch progress, resume | `frontend/AGENTS.md` → Profiles and lists, Player; `backend/AGENTS.md` → Lists, Progress |
 | Profiles or lists (UI) | `frontend/AGENTS.md` → Profiles and lists; plus `backend/AGENTS.md` if the API changes |
 | Custom sources | `frontend/AGENTS.md` → Custom sources; `backend/AGENTS.md` → Sources |
 | Downloads / TorrServer | `frontend/AGENTS.md` → Downloads; `infra/AGENTS.md` if a new TorrServer endpoint is used |
@@ -37,9 +38,13 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 - Generated files are never hand-edited: `frontend/assets/*` and root `index.html`.
 
 ## Cross-stack contracts (changing one is a contract change: update every side)
-- **Torrent item** `{ id: infohash, title, description: 'size · N seeds', magnet, seeds, imdb? }`:
-  produced by `frontend/src/catalog.js`, stored as JSON in D1 lists, validated by `itemInput` in
-  `backend/worker.mjs`, sent to TorrServer as `magnet` + `title`.
+- **Torrent item** `{ id: infohash, title, description: 'size · N seeds', magnet, seeds, size, imdb? }`:
+  produced by `frontend/src/catalog.js`, sent to TorrServer as `magnet` + `title`. Saved in a list it becomes a
+  **library entry**: plus optional `poster` (HTTPS), `name`, `year`, `source`, `lang` (`libraryItem` in
+  `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in D1; the API adds `savedAt`.
+- **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt }` per profile, torrent and
+  TorrServer file id: `PUT/GET /api/profiles/:id/progress` (Worker), `progress` table, `saveProgress` /
+  `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.
 - **Languages** `backend/languages.mjs`: `{ <RarBg language key>: { label, query, wiki, prefer?, include?, exclude? } }`.

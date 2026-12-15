@@ -98,8 +98,9 @@ from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
 
 ## Profiles and lists
 Files: `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
-list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` in `app.jsx`.
-Backend side: `backend/AGENTS.md` → Profiles, Lists.
+list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` / `saveProgress` /
+`progressOf` in `app.jsx`, `libraryItem` in `src/catalog.js`, progress bar in `components/TorrentCard.jsx`.
+Backend side: `backend/AGENTS.md` → Profiles, Lists, Progress. Tests: `catalog.test.mjs` (`libraryItem`).
 
 Business rules:
 - Anonymous, password-less profiles shared by every device and network. Three independent lists per
@@ -109,14 +110,27 @@ Business rules:
 - Duplicate aliases (legacy data) show the first 8 chars of the id in `#profile`.
 - `#view` shows a list instead of the catalog; list options are disabled until `lists` loads and show counts.
 - Without `API_BASE` the status reads `Listas no disponibles…` and the catalog still works.
+- Library: adding a title stores the torrent plus its resolved poster, clean name and year, size, the source
+  and language it was found with, and the save date. List cards show the saved poster and name without
+  resolving them again.
+- Watch progress is saved per profile and TorrServer file while playing from Descargas (needs a selected
+  profile). Cards (catalog and lists) show a red bar with the latest file's progress ("Visto N%", full when
+  finished); DownloadDialog file buttons show "Visto N%" / "Visto". Opening an unfinished file resumes 5 s
+  before the saved position.
 
 Implementation details:
 - `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
   errors become `No se pudo conectar al servicio de usuarios…`.
 - `selectProfile` bumps `profileReq` so late responses for another profile are ignored.
-- `toggleList(name)` compares hashes in lowercase, sends `PUT` (whole item) or `DELETE`
+- `toggleList(name)` compares hashes in lowercase; when adding it first builds the entry with
+  `libraryItem(item, { source, lang, wiki })` (existing fields win, so re-saving a list item keeps its source;
+  `posterFor` returns `item.poster` directly when present). Then it sends `PUT` (whole entry) or `DELETE`
   `/api/profiles/:id/lists/:name/:hash`, then updates `lists` locally (new items first). `listLock` +
   `listBusy` disable the buttons during a request.
+- `progress` state (newest first) loads with the profile (`GET …/progress`, errors ignored for older Workers) and
+  is reset when the profile changes. `progressOf(hash, file?)` = latest entry. `saveProgress(target, position,
+  duration)` updates the state optimistically and `PUT`s in the background (errors ignored); nothing is saved
+  without a profile.
 - `ProfileDialog` → `POST /api/profiles { name }` (max 40), then `loadProfiles(newId)`.
   If profile loading fails, `#pnew` turns into "Reintentar usuarios".
 
@@ -152,6 +166,7 @@ Implementation details:
   - `stat`: `GET /stream?link=<hash>&stat` → torrent with `file_stats`.
   - `rem`: `POST /torrents { action: 'rem', hash }`; empty response.
   - Timeouts: 15 s, 90 s for `stat`. Every returned hash must be 40-hex. Errors are Spanish messages.
+- `DownloadDialog` props add `progress(fileId)` and call `onPlay(url, file)` so App knows the file being played.
 - `videoFiles(torrent)`: `file_stats` with integer `id ≥ 1` and a video extension. `torrentStream(base, hash, id)`
   → `/stream?link=<hash>&index=<id>&play` (`id` is TorrServer's 1-based file id, not the list position).
 - `downloadStatus` maps `stat` 0-5 to Spanish states plus cache size and speed.
@@ -160,6 +175,11 @@ Implementation details:
 ## Player
 Files: `src/media.js` (`mediaUrl`, `webtorUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tests: `player.test.mjs`.
 - "Reproducir URL" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
+- Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`.
+  App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
+  are not tracked, and typing another URL in the dialog stops tracking.
+- Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 30 s
+  of `timeupdate`. The 30 s timer starts when playback starts, so position 0 is never saved before the resume seek.
 - `mediaUrl`: HTTP/HTTPS only (no magnet, data or script URLs); relative URLs resolve against the page
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not

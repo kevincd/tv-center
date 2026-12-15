@@ -2,17 +2,30 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 import { mediaUrl } from '../media.js'
 
-export function PlayerDialog ({ initialUrl, onClose }) {
+// start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
+export function PlayerDialog ({ initialUrl, start, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [status, setStatus] = useState('')
-  var videoRef = useRef(null), request = useRef(0)
+  var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
+  function report () {
+    var video = videoRef.current
+    if (!onProgress || !tracked.current || !video || !(video.duration > 0) || !isFinite(video.duration)) return
+    lastReport.current = Date.now()
+    onProgress(Math.min(video.currentTime, video.duration), video.duration)
+  }
   useDialogFocus('#vurl', '#vopen')
   function play (value) {
     var url
     try { url = mediaUrl(value, location.href) } catch (error) { setStatus(error.message); return }
     var video = videoRef.current, version = ++request.current
+    report()
+    tracked.current = value === initialUrl
+    lastReport.current = Date.now() // first periodic save after 30 s, never before the resume seek
     setStatus('Cargando vídeo…')
     video.src = url
+    if (tracked.current && start > 0) video.addEventListener('loadedmetadata', function () {
+      if (version === request.current && start < video.duration) video.currentTime = start
+    }, { once: true })
     video.focus()
     var result = video.play()
     if (result && result.catch) result.catch(function (error) {
@@ -24,6 +37,7 @@ export function PlayerDialog ({ initialUrl, onClose }) {
     var video = videoRef.current
     if (initialUrl) play(initialUrl)
     return function () {
+      report()
       request.current++
       video.pause()
       video.removeAttribute('src')
@@ -37,7 +51,8 @@ export function PlayerDialog ({ initialUrl, onClose }) {
       <input id="vurl" required autoComplete="off" placeholder="https://… o /media/pelicula.mp4" value={value} onChange={function (e) { setValue(e.target.value) }} />
       <div className="row"><button type="submit">Reproducir</button><button id="vclose" type="button" onClick={onClose}>Cerrar</button></div>
       <video id="player" ref={videoRef} controls playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
-        onPlaying={function () { setStatus('') }} onError={function () {
+        onPlaying={function () { setStatus('') }} onPause={report} onEnded={report}
+        onTimeUpdate={function () { if (Date.now() - lastReport.current >= 30000) report() }} onError={function () {
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
       <span id="vstatus" role="status" aria-live="polite">{status}</span>

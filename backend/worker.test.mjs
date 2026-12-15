@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
@@ -213,4 +213,39 @@ test('languages are served without the database and are read-only', async functi
   assert.deepEqual(Object.keys(res.data.languages), ['Spanish', 'English', 'Russian'])
   assert.equal(res.data.languages.Spanish.label, 'Español (España)')
   assert.equal((await f.request('/languages', 'POST', {})).status, 405)
+})
+
+test('list items keep optional library details and report when they were saved', async function (t) {
+  var f = fixture(t)
+  var id = (await f.request('/profiles', 'POST', { name: 'Biblioteca' })).data.profile.id
+  var path = '/profiles/' + id + '/lists/favorites/' + hash
+  var rich = { ...item, poster: 'https://images.example/p.jpg', name: 'Example', year: 2025, size: 1073741824, source: 'rarbg', lang: 'Spanish', extra: 'dropped' }
+  assert.equal((await f.request(path, 'PUT', rich)).status, 200)
+  var saved = (await f.request('/profiles/' + id + '/lists')).data.lists.favorites[0]
+  var { savedAt, ...stored } = saved, { extra, ...expected } = rich
+  assert.deepEqual(stored, { ...expected, imdb: null })
+  assert.match(savedAt, /^\d{4}-\d\d-\d\dT/)
+  for (var bad of [{ poster: 'http://images.example/p.jpg' }, { year: 1800 }, { size: -1 }, { name: '' }, { source: 'x'.repeat(41) }]) {
+    assert.equal((await f.request(path, 'PUT', { ...item, ...bad })).status, 400)
+  }
+})
+
+test('progress is saved per profile, torrent and file, updated in place and marked finished at 90%', async function (t) {
+  var f = fixture(t)
+  var a = (await f.request('/profiles', 'POST', { name: 'Uno' })).data.profile.id
+  var b = (await f.request('/profiles', 'POST', { name: 'Dos' })).data.profile.id
+  var path = '/profiles/' + a + '/progress'
+  assert.equal((await f.request(path + '/' + hash.toUpperCase() + '/2', 'PUT', { path: 'S01E02.mkv', position: 300, duration: 1800 })).status, 200)
+  assert.equal((await f.request(path + '/' + hash + '/1', 'PUT', { path: 'S01E01.mkv', position: 1700, duration: 1800 })).status, 200)
+  assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'S01E02.mkv', position: 600, duration: 1800 })).status, 200)
+  f.restart()
+  var list = (await f.request(path)).data.progress
+  assert.deepEqual(list.map(function (p) { return [p.id, p.file, p.position, p.finished] }), [[hash, 2, 600, false], [hash, 1, 1700, true]])
+  assert.equal((await f.request('/profiles/' + b + '/progress')).data.progress.length, 0)
+  for (var bad of [{ path: 'x', position: 10, duration: 0 }, { path: 'x', position: 20, duration: 10 }, { path: '', position: 1, duration: 10 }, { path: 'x', position: -1, duration: 10 }, { path: 'x', position: '1', duration: 10 }]) {
+    assert.equal((await f.request(path + '/' + hash + '/1', 'PUT', bad)).status, 400)
+  }
+  assert.equal((await f.request(path + '/' + hash + '/0', 'PUT', { path: 'x', position: 1, duration: 10 })).status, 400)
+  assert.equal((await f.request(path + '/' + hash + '/1', 'DELETE')).status, 405)
+  assert.equal((await f.request('/profiles/' + crypto.randomUUID() + '/progress')).status, 404)
 })

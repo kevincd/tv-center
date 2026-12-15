@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fmtSize, keep, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { fmtSize, keep, libraryItem, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
 import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
@@ -40,7 +40,7 @@ test('RarBg browses an empty query with server language/seeds and normalizes met
   assert.equal(calls[0].searchParams.get('q'), '')
   assert.equal(calls[0].searchParams.get('language'), 'Spanish')
   assert.equal(calls[0].searchParams.get('min_seeders'), '5')
-  assert.deepEqual(items[0], { id: hash, title: 'Movie Castellano', description: '1.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10, imdb: 'tt0133093' })
+  assert.deepEqual(items[0], { id: hash, title: 'Movie Castellano', description: '1.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10, size: 1024, imdb: 'tt0133093' })
 })
 
 test('YourBittorrent uses the language fallback query and filters low-seed releases', async () => {
@@ -50,7 +50,7 @@ test('YourBittorrent uses the language fallback query and filters low-seed relea
   ] })
   const items = await searchTorrents({ source: 'ybt', lang: 'English', languages, minSeeds: 5, query: '' })
   assert.equal(calls[0].searchParams.get('q'), 'english')
-  assert.deepEqual(items, [{ id: hash, title: 'Movie English', description: '2.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10 }])
+  assert.deepEqual(items, [{ id: hash, title: 'Movie English', description: '2.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10, size: 2048 }])
 })
 
 test('CSV searches castellano/all fallbacks and builds magnets from infohash', async () => {
@@ -146,4 +146,19 @@ test('a language added to the table drives the query, markers and RarBg paramete
   assert.equal(calls[0].searchParams.get('q'), 'french')
   await searchTorrents({ ...options, source: 'rarbg', query: '' })
   assert.equal(calls[1].searchParams.get('language'), 'French')
+})
+
+test('library entries keep the torrent and add poster, clean name, year, source and language', async () => {
+  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve(url.includes('cinemeta') ? { meta: { poster: 'https://images.metahub.space/p.jpg' } } : {}) })
+  const it = { id: hash, title: 'The.Matrix.1999.1080p.BluRay.Castellano', description: '1.0 GB · 9 seeds', magnet: 'magnet:test', seeds: 9, size: 1024 ** 3, imdb: 'tt0133093' }
+  const entry = await libraryItem(it, { source: 'rarbg', lang: 'Spanish', wiki: 'es' })
+  assert.deepEqual(entry, { ...it, source: 'rarbg', lang: 'Spanish', name: 'The Matrix', year: 1999, poster: 'https://images.metahub.space/p.jpg' })
+  const saved = { ...entry, source: 'ybt', poster: 'https://saved.example/p.jpg' }
+  globalThis.fetch = () => { throw new Error('a saved poster must not be resolved again') }
+  assert.equal((await libraryItem(saved, { source: 'csv', lang: 'all', wiki: 'en' })).source, 'ybt')
+  assert.equal(await posterFor(saved, 'en'), 'https://saved.example/p.jpg')
+  globalThis.fetch = () => Promise.resolve({ json: () => Promise.resolve({}) })
+  const plain = await libraryItem({ id: 'c'.repeat(40), title: 'Untitled Thing', magnet: 'magnet:x', seeds: 1 }, { source: 'csv', lang: 'all', wiki: 'en' })
+  assert.equal(plain.name, 'Untitled Thing')
+  assert.equal('poster' in plain || 'year' in plain, false)
 })

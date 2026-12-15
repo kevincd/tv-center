@@ -15,9 +15,9 @@ export function repository(db) {
       return db.prepare('SELECT id, name FROM profiles WHERE id = ?').bind(id).first()
     },
     async lists(profile) {
-      var result = await db.prepare('SELECT list, item_json FROM list_items WHERE profile_id = ? ORDER BY created_at DESC, item_id').bind(profile).all()
+      var result = await db.prepare('SELECT list, item_json, created_at FROM list_items WHERE profile_id = ? ORDER BY created_at DESC, item_id').bind(profile).all()
       var lists = { favorites: [], downloaded: [], wishlist: [] }
-      result.results.forEach(function (row) { lists[row.list].push(JSON.parse(row.item_json)) })
+      result.results.forEach(function (row) { lists[row.list].push(Object.assign(JSON.parse(row.item_json), { savedAt: row.created_at })) })
       return lists
     },
     async save(profile, list, item) {
@@ -25,6 +25,15 @@ export function repository(db) {
     },
     async remove(profile, list, id) {
       await db.prepare('DELETE FROM list_items WHERE profile_id = ? AND list = ? AND item_id = ?').bind(profile, list, id).run()
+    },
+    async progress(profile) {
+      var result = await db.prepare('SELECT item_id, file_id, path, position, duration, finished, updated_at FROM progress WHERE profile_id = ? ORDER BY updated_at DESC, item_id, file_id').bind(profile).all()
+      return result.results.map(function (row) {
+        return { id: row.item_id, file: row.file_id, path: row.path, position: row.position, duration: row.duration, finished: !!row.finished, updatedAt: row.updated_at }
+      })
+    },
+    async saveProgress(profile, id, file, entry) {
+      await db.prepare("INSERT INTO progress (profile_id, item_id, file_id, path, position, duration, finished) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, item_id, file_id) DO UPDATE SET path = excluded.path, position = excluded.position, duration = excluded.duration, finished = excluded.finished, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(profile, id, file, entry.path, entry.position, entry.duration, entry.finished ? 1 : 0).run()
     },
     async sources() {
       var result = await db.prepare('SELECT id, config_json FROM sources ORDER BY created_at, id').all()

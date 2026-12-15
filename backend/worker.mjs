@@ -42,7 +42,24 @@ function itemInput(value, id) {
   if (typeof value.description !== 'string' || value.description.length > 300) fail(400, 'Descripción no válida')
   if (!Number.isSafeInteger(value.seeds) || value.seeds < 0) fail(400, 'Seeds no válidos')
   if (value.imdb != null && !/^tt\d{5,12}$/.test(value.imdb)) fail(400, 'IMDb no válido')
-  return { id: id, title: value.title.trim(), description: value.description, magnet: value.magnet, seeds: value.seeds, imdb: value.imdb || null }
+  // Optional library details; older clients omit them.
+  if (value.poster != null && !(text(value.poster, 1000) && /^https:\/\//.test(value.poster))) fail(400, 'Carátula no válida')
+  if (value.name != null && !text(value.name, 300)) fail(400, 'Nombre no válido')
+  if (value.year != null && !(Number.isInteger(value.year) && value.year >= 1900 && value.year <= 2100)) fail(400, 'Año no válido')
+  if (value.size != null && !(Number.isSafeInteger(value.size) && value.size >= 0)) fail(400, 'Tamaño no válido')
+  if (value.source != null && !text(value.source, 40)) fail(400, 'Fuente no válida')
+  if (value.lang != null && !text(value.lang, 40)) fail(400, 'Idioma no válido')
+  var out = { id: id, title: value.title.trim(), description: value.description, magnet: value.magnet, seeds: value.seeds, imdb: value.imdb || null }
+  ;['poster', 'name', 'year', 'size', 'source', 'lang'].forEach(function (key) { if (value[key] != null) out[key] = value[key] })
+  return out
+}
+
+var MAX_SECONDS = 360000 // 100 h
+function progressInput(value) {
+  if (!text(value.path, 500)) fail(400, 'Archivo no válido')
+  if (![value.position, value.duration].every(function (n) { return typeof n === 'number' && n >= 0 && n <= MAX_SECONDS })) fail(400, 'Tiempo no válido')
+  if (value.duration === 0 || value.position > value.duration) fail(400, 'Tiempo no válido')
+  return { path: value.path, position: value.position, duration: value.duration, finished: value.position >= value.duration * 0.9 }
 }
 
 var FIELD = /^[\w.-]{1,100}$/
@@ -105,6 +122,18 @@ async function route(request, env) {
     if (request.method !== 'DELETE') fail(405, 'Método no permitido')
     await data.removeSource(sourceMatch[1].toLowerCase())
     return { ok: true }
+  }
+  var progressMatch = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/progress(?:\/([a-f0-9]{40})\/(\d{1,5}))?$/i)
+  if (progressMatch) {
+    if (!await data.profile(progressMatch[1])) fail(404, 'Perfil no encontrado')
+    if (!progressMatch[2] && request.method === 'GET') return { progress: await data.progress(progressMatch[1]) }
+    if (progressMatch[2] && request.method === 'PUT') {
+      var file = +progressMatch[3]
+      if (file < 1) fail(400, 'Archivo no válido')
+      await data.saveProgress(progressMatch[1], progressMatch[2].toLowerCase(), file, progressInput(await bodyJSON(request)))
+      return { ok: true }
+    }
+    fail(405, 'Método no permitido')
   }
   var match = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/lists(?:\/(favorites|downloaded|wishlist)\/([a-f0-9]{40}|[a-z2-7]{32}))?$/i)
   if (!match) fail(404, 'Ruta no encontrada')

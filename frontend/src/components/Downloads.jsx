@@ -50,7 +50,7 @@ function downloadStatus (item) {
   var states = ['Añadido', 'Buscando archivos…', 'Preparando vídeo…', 'Disponible para reproducir', 'Inactivo', 'Guardado']
   return (states[item.stat] || 'Esperando estado') + ' · Caché: ' + fmtSize(item.preloaded_bytes || 0) + ' · ' + fmtSize(item.download_speed || 0) + '/s'
 }
-export function DownloadDialog ({ base, item, onPlay, onRemove, onClose }) {
+export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClose }) {
   var [info, setInfo] = useState(item), [status, setStatus] = useState('Buscando archivos…'), [refresh, setRefresh] = useState(0)
   var [removing, setRemoving] = useState(false)
   useDialogFocus('#dclose', '.card, #view')
@@ -73,7 +73,9 @@ export function DownloadDialog ({ base, item, onPlay, onRemove, onClose }) {
       <span className="meta">{downloadStatus(info)}</span>
       <span role="status">{status}</span>
       <div className="download-files">{videoFiles(info).map(function (file) {
-        return <button key={file.id} onClick={function () { onPlay(torrentStream(base, info.hash, file.id)) }}>{file.path} · {fmtSize(file.length || 0)}</button>
+        var seen = progress(file.id)
+        return <button key={file.id} onClick={function () { onPlay(torrentStream(base, info.hash, file.id), file) }}>{file.path} · {fmtSize(file.length || 0)}
+          {seen ? ' · ' + (seen.finished ? 'Visto' : 'Visto ' + Math.round(100 * seen.position / seen.duration) + '%') : ''}</button>
       })}</div>
       <div className="row">
         <button onClick={function () { setStatus('Buscando archivos…'); setRefresh(function (n) { return n + 1 }) }}>Actualizar archivos</button>
