@@ -10,6 +10,7 @@ import './styles.css'
 var API_BASE = 'https://tv-center-api.tv-center-api.workers.dev'
 var apiBase = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : API_BASE
 var enc = encodeURIComponent
+if (/Tizen|SMART-TV|Web0S/.test(navigator.userAgent)) document.documentElement.classList.add('tv')
 var listNames = { favorites: 'Favoritos', downloaded: 'Descargados', wishlist: 'Lista de deseos' }
 
 function api (path, method, body) {
@@ -395,7 +396,7 @@ function App () {
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
       </select></label>
       <label>Idioma <select id="lang" aria-label="Idioma" value={lang} onChange={function (e) { setLang(e.target.value) }}>
-        <option value="es">Español (España)</option><option value="en">Inglés</option><option value="all">Cualquiera</option>
+        <option value="es">Español (España)</option><option value="en">Inglés</option><option value="ru">Ruso</option><option value="all">Cualquiera</option>
       </select></label>
       <label>Seeds ≥ <select id="seeds" aria-label="Seeds mínimos" value={minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}

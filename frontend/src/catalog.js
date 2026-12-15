@@ -15,7 +15,7 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
   var u = 'https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
-  if (lang !== 'all') u += '&language=' + (lang === 'es' ? 'Spanish' : 'English')
+  if (lang !== 'all') u += '&language=' + { es: 'Spanish', en: 'English', ru: 'Russian' }[lang]
   if (minSeeds) u += '&min_seeders=' + minSeeds
   return getJSON(u).then(function (d) {
     return (d.results || []).map(function (t) {
@@ -48,11 +48,13 @@ var ES = /\b(castellano|spain|espa[nñ]a)\b/i // español de España explícito
 var ESANY = /\b(espa[nñ]ol|spanish|esp|spa|vose)\b/i
 var LAT = /\b(latino|latina)\b/i
 var EN = /\b(english|ingl[eé]s|ingles|eng)\b/i
+var RU = /\b(rus|russian)\b|[А-Яа-яЁё]/i // ruso: marca o título en cirílico
 function keep (it, options) {
   var source = options.source, lang = options.lang, minSeeds = options.minSeeds
   if (it.seeds < minSeeds) return false
   if (lang === 'all') return true
   if (lang === 'en') return EN.test(it.title)
+  if (lang === 'ru') return source === 'rarbg' || RU.test(it.title) // RarBg ya filtró idioma en el servidor
   if (source === 'rarbg') return !LAT.test(it.title) // RarBg ya filtró idioma en el servidor
   return ES.test(it.title) || (ESANY.test(it.title) && !LAT.test(it.title))
 }
@@ -63,8 +65,9 @@ function titleOf (name) {
   var s = String(name).replace(/^\s*www\..*?\s-\s/i, ' ').replace(/\.[a-z0-9]{2,4}$/i, ' ')
   var years = s.match(/\b(19\d\d|20\d\d)\b/g)
   var year = years ? years[years.length - 1] : ''
+  s = s.replace(/\[[^\]]*\b(19|20)\d\d\b.*$/, ' ') // "Título [año, país, calidad] Dub…": el título va antes
   s = s.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-  var tokens = s.split(/[^A-Za-z0-9À-ɏ-]+/).filter(function (w) { return w !== '' })
+  var tokens = s.split(/[^A-Za-z0-9À-ɏЀ-ӿ-]+/).filter(function (w) { return w !== '' })
   var kept = []
   for (var i = 0; i < tokens.length; i++) {
     if (i && (JUNK.test(tokens[i]) || tokens[i] === year)) break
@@ -95,7 +98,7 @@ function cinemetaPoster (it) {
 }
 function wikiPoster (name, lang) {
   var t = titleOf(name)
-  var wiki = lang === 'es' ? 'es' : 'en'
+  var wiki = lang === 'es' || lang === 'ru' ? lang : 'en'
   var ys = t.match(/\b(19\d\d|20\d\d)\b/g)
   var year = ys ? ys[ys.length - 1] : ''
   var url = 'https://' + wiki + '.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=3&gsrsearch=' + enc(t) +
@@ -107,13 +110,13 @@ function wikiPoster (name, lang) {
     var src = null
     for (var i = 0; i < list.length && !src; i++) { // primera página que parezca película/serie y tenga imagen
       var d = (list[i].description || '').toLowerCase()
-      if (list[i].thumbnail && (!d || /film|movie|series|television|\btv\b|cinematograf|pel[ií]cula|serie|anime/.test(d) || (year && d.indexOf(year) > -1))) src = list[i].thumbnail.source
+      if (list[i].thumbnail && (!d || /film|movie|series|television|\btv\b|cinematograf|pel[ií]cula|serie|anime|фильм|сериал/.test(d) || (year && d.indexOf(year) > -1))) src = list[i].thumbnail.source
     }
     return src
   })
 }
 function posterFor (it, lang) {
-  var key = it.imdb || (lang === 'es' ? 'es|' : 'en|') + titleOf(it.title)
+  var key = it.imdb || (lang === 'es' || lang === 'ru' ? lang : 'en') + '|' + titleOf(it.title)
   if (posters[key] !== undefined) return Promise.resolve(posters[key])
   return cinemetaPoster(it).catch(function () { return null }).then(function (src) {
     return src || wikiPoster(it.title, lang).catch(function () { return null })
@@ -125,7 +128,7 @@ function posterFor (it, lang) {
 
 function searchTorrents (options) {
   var source = options.source, lang = options.lang, query = options.query
-  var q = query || (lang === 'en' ? 'english' : lang === 'es' ? 'castellano' : '1080p')
+  var q = query || { en: 'english', es: 'castellano', ru: 'rus' }[lang] || '1080p'
   var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source]
   return fn(source === 'rarbg' ? query : q, options).then(function (items) {
     return items.filter(function (it) { return keep(it, options) }).slice(0, 48)

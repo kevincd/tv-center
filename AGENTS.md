@@ -21,16 +21,19 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   the search box jumps to the first card; form controls inside `header` keep native keys.
   Any new interactive UI must keep this working. New clickable cards must have class `card`.
 - UI is in Spanish with a dark, Netflix-like theme.
+- Responsive: phones (`max-width: 600px`) get a compact, non-sticky header; TV browsers (Tizen/webOS
+  user agent) get `html.tv` for a 10-foot layout. Check 390, 1366 and 1920 px (TV UA) after UI changes.
 
 ## Search model
-- One torrent search. State: `source` (`rarbg` | `ybt` | `csv`), `lang` (`es` | `en` | `all`),
+- One torrent search. State: `source` (`rarbg` | `ybt` | `csv`), `lang` (`es` | `en` | `ru` | `all`),
   `minSeeds` (number), `query` (text). Controls: `#source`, `#lang`, `#seeds`, `#q`.
 - Defaults: The RarBg, Español (España), seeds >= 5. Filtering applies to every source:
   minimum seeds always; language by name markers except The RarBg, which filters language
   and seeds server-side. Castellano/España markers are preferred for `es`; `latino` /
-  `latina` titles are dropped.
+  `latina` titles are dropped. `ru` (Russian audio) uses `language=Russian` on The RarBg
+  and `RUS`/`Russian`/Cyrillic name markers elsewhere; posters fall back to `ru.wikipedia.org`.
 - Empty query: The RarBg browses top seeded titles of the selected language; the other
-  sources search `castellano` (es), `english` (en) or `1080p` (all), since they require `q`.
+  sources search `castellano` (es), `english` (en), `rus` (ru) or `1080p` (all), since they require `q`.
 
 ## Data sources (all client-side; must be CORS-enabled)
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&q=&language=Spanish&min_seeders=N`
@@ -45,7 +48,7 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   `meta/movie|series/<imdb>.json` when the source gives an `imdb` id, otherwise
   `catalog/movie|series/top/search=<title>.json`. Image URLs come from
   `images.metahub.space` (TMDB art). Fallback: Wikipedia `generator=search` + `prop=pageimages`
-  on `es.`/`en.wikipedia.org`. Only the resolved URL is kept, in an in-memory cache (`posters`).
+  on `es.`/`en.`/`ru.wikipedia.org`. Only the resolved URL is kept, in an in-memory cache (`posters`).
 - Do NOT use: knaben API (no CORS), apibay.org (no CORS), yts.mx (no CORS), solidtorrents /
   bitsearch (redirects, unreachable), public CORS proxies (all rate-limited or key-gated).
 
@@ -90,7 +93,7 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
 - No pagination: each source returns one page (capped at 48 cards).
 - The same title can appear several times (one card per torrent, with its own size/seeds).
 - Language detection is name-based for YourBittorrent and torrents-csv, so releases without
-  language tags are hidden by the Spanish/English filter (choose "Cualquiera" to see them).
+  language tags are hidden by the Spanish/English/Russian filter (choose "Cualquiera" to see them).
 - Posters are matched by IMDb id or by title+year; ambiguous names can show another title's art
   (Cinemeta image or Wikipedia article lead image).
 - These are public torrent indexes; the content is the source's and the user's responsibility.

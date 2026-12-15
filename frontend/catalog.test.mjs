@@ -74,3 +74,31 @@ test('poster resolution falls back to the selected Wikipedia language and caches
   assert.equal(await posterFor(item, 'es'), 'https://images.test/poster.jpg')
   assert.equal(calls.length, count)
 })
+
+test('Russian filters RarBg on the server and other sources by RUS or Cyrillic markers', async () => {
+  const calls = mockJSON({ results: [{ infoHash: hash, name: 'Whalefall [2026, WEB-DL 1080p] Dub', magnet: 'magnet:test', seeders: 10, size: 1024 }] })
+  assert.equal((await searchTorrents({ source: 'rarbg', lang: 'ru', minSeeds: 5, query: '' })).length, 1)
+  assert.equal(calls[0].searchParams.get('language'), 'Russian')
+  const ybt = mockJSON({ results: [
+    { infohash: hash, name: 'Слово пацана S01 WEB-DL', seeds: 10 },
+    { infohash: 'b'.repeat(40), name: 'Movie.2026.1080p.RUS.ENG', seeds: 10 },
+    { infohash: 'c'.repeat(40), name: 'Movie.2026.1080p.Castellano', seeds: 10 },
+    { infohash: 'd'.repeat(40), name: 'Trust 2026 1080p', seeds: 10 }
+  ] })
+  const items = await searchTorrents({ source: 'ybt', lang: 'ru', minSeeds: 5, query: '' })
+  assert.equal(ybt[0].searchParams.get('q'), 'rus')
+  assert.deepEqual(items.map(it => it.id), [hash, 'b'.repeat(40)])
+  assert.equal(titleOf('Слово пацана 2023 WEB-DL 1080p'), 'Слово пацана 2023')
+  assert.equal(titleOf('Whalefall [2026, USA, thriller, WEB-DL 1080p] Dub (MovieDalen) + Original Eng + Sub (Rus, Eng)'), 'Whalefall 2026')
+})
+
+test('Russian posters fall back to Russian Wikipedia', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(url)
+    const data = url.includes('wikipedia.org') ? { query: { pages: { one: { index: 1, description: 'российский телесериал 2023 года', thumbnail: { source: 'https://images.test/ru.jpg' } } } } } : { metas: [] }
+    return Promise.resolve({ json: () => Promise.resolve(data) })
+  }
+  assert.equal(await posterFor({ id: hash, title: 'Слово пацана 2023 WEB-DL' }, 'ru'), 'https://images.test/ru.jpg')
+  assert.ok(calls.some(url => url.startsWith('https://ru.wikipedia.org/')))
+})

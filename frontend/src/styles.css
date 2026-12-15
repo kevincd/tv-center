@@ -45,3 +45,37 @@
   #tdlg .box { max-height: 90vh; overflow-y: auto }
   .download-files { display: flex; flex-direction: column; gap: 12px }
   .download-files button { text-align: left; overflow-wrap: anywhere }
+
+  /* Remote focus scrolls a card into view below the sticky header. */
+  .card { scroll-margin: 140px 0 40px }
+  @media (hover: none) { .card:hover { transform: none } .card:focus { transform: scale(1.06) } }
+
+  @media (max-width: 600px) {
+    body { font-size: 16px }
+    header { position: static; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 8px; padding: 12px }
+    h1 { font-size: 24px; margin: 0 }
+    button, input, select { padding: 8px 10px; min-width: 0 }
+    label { min-width: 0; font-size: 13px; gap: 6px }
+    label select { flex: 1; width: 100% }
+    #q { grid-column: 1 / -1; max-width: none; min-width: 0 }
+    #account-status, #downloads-config { padding-left: 12px; padding-right: 12px }
+    #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
+    .card div { font-size: 14px }
+    #tdlg, #pdlg, #vdlg { padding: 8px }
+    #tdlg .box, #pdlg form, #vform { padding: 16px }
+    #tdlg .row > * { flex: 1 1 40%; text-align: center }
+  }
+
+  /* TV browsers (10-foot UI): larger text and a clearer remote focus. */
+  .tv body { font-size: 22px }
+  .tv header { padding: 16px 48px; gap: 10px 14px }
+  .tv h1 { font-size: 36px }
+  .tv button, .tv input, .tv select { padding: 8px 12px }
+  .tv label { gap: 6px }
+  .tv #q { min-width: 140px }
+  .tv #account-status { padding: 0 48px 12px }
+  .tv #grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; padding: 24px 48px }
+  .tv .card div { font-size: 20px }
+  .tv .card .m { font-size: 16px }
+  .tv .card:focus { outline: 6px solid #fff; box-shadow: 0 0 0 12px #e50914; transform: scale(1.08) }
+  .tv .card-options { font-size: 18px }
