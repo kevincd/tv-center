@@ -21,7 +21,9 @@ rebuilds the files, and serves them at that address. Alternatively, serve the
 build with `python3 -m http.server 8000`. The catalog works independently of the
 backend. For profiles and lists, start Wrangler using [the backend guide](../backend/README.md).
 
-- `src/app.jsx`: React UI and request lifecycle; dialogs own focus and video cleanup.
+- `src/app.jsx`: React App state and request lifecycle.
+- `src/components/`: one file per component; dialogs own focus (`src/dialog.js`) and video cleanup.
+- `src/api.js`: backend client, `API_BASE` and remembered profile.
 - `src/catalog.js`: torrent sources, filters, titles and in-memory poster cache.
 - `src/media.js`, `src/remote.js`: URL validation and remote navigation.
 - `src/torrserver.js`: magnet submission, saved downloads, file metadata and stream URLs.
@@ -43,7 +45,7 @@ so the site works under `/tv-center/` as well as at the Pi's root URL.
 
 Docker mounts `frontend/index.html` and `frontend/assets/` read-only. The Pi needs Docker, not Node.js.
 See [infra/README.md](../infra/README.md) for files, TorrServer and networking.
-Set the deployed backend URL in `src/app.jsx` (`API_BASE`) and rebuild when changing it.
+Set the deployed backend URL in `src/api.js` (`API_BASE`) and rebuild when changing it.
 Worker deployment remains separate.
 
 Existing profile IDs, lists, API requests and the `tv-center-profile:<API URL>`

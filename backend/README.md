@@ -52,7 +52,7 @@ From `backend/`:
    npm run deploy
    ```
 
-4. Set `API_BASE` in `frontend/src/app.jsx` to the HTTPS `workers.dev` URL printed by deploy,
+4. Set `API_BASE` in `frontend/src/api.js` to the HTTPS `workers.dev` URL printed by deploy,
    without a trailing slash. Run `npm run build --prefix frontend` at the repository root and publish
    the source and generated `frontend/assets/` and root `index.html` changes to GitHub Pages.
 

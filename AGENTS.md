@@ -5,14 +5,14 @@ from `main` at https://kevincd.github.io/tv-center/. Anonymous profiles and list
 a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README.md`).
 
 ## Hard constraints
-- Frontend uses React in `frontend/src/app.jsx`, with styles in `frontend/src/styles.css` and shared logic
+- Frontend uses React: `frontend/src/app.jsx` wires state, one file per component in `frontend/src/components/`, styles in `frontend/src/styles.css` and shared logic
   in `frontend/src/catalog.js`, `frontend/src/media.js` and `frontend/src/remote.js`. Keep it small: no router, UI kit
   or state library. Match the existing `var`/function style and omit semicolons in source.
 - Build from `frontend/` with `npm ci && npm run build`. Commit `frontend/assets/app.js` and `frontend/assets/app.css` alongside
   source changes and generated root `index.html`: GitHub Pages serves the repo root; Docker mounts `frontend/`.
   Generated bundles are not hand-edited. See `frontend/README.md` and `frontend/ADR.md`.
 - The catalog must keep working statically on GitHub Pages even without the backend.
-  API functionality needs a deployed HTTPS Worker and `API_BASE` configured in `frontend/src/app.jsx`.
+  API functionality needs a deployed HTTPS Worker and `API_BASE` configured in `frontend/src/api.js`.
 - Backend modules live in `backend/`: HTTP and validation in `worker.mjs`, all SQL in
   `data.mjs`, schema in versioned migrations. No runtime deps; Wrangler is dev tooling.
 - Keep hosting on free plans. Never commit secrets, local databases or `.dev.vars`.
@@ -53,8 +53,12 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   bitsearch (redirects, unreachable), public CORS proxies (all rate-limited or key-gated).
 
 ## Code map
-- `frontend/src/app.jsx`: React App, torrent cards and dialogs for torrents, profiles and playback.
-  Profile storage keys and backend contracts stay unchanged. `API_BASE` is configured here.
+- `frontend/src/app.jsx`: React App state (search, profiles, lists) and wiring of components.
+- `frontend/src/components/`: one file per component (`TorrentCard`, `TorrentDialog`, `Downloads`,
+  `ProfileDialog`, `PlayerDialog`). New UI goes in its own file here.
+- `frontend/src/api.js`: backend client and profile storage. Profile storage keys and backend contracts
+  stay unchanged. `API_BASE` is configured here.
+- `frontend/src/dialog.js`: `useDialogFocus`, focus in/out for dialogs.
 - `frontend/src/catalog.js`: source normalization, `searchTorrents(options)`, `keep(it, options)`,
   title cleanup and poster resolution. Options are explicit, not shared mutable state.
 - `frontend/src/media.js`: video URL validation, including HTTP/HTTPS restrictions.
