@@ -1,0 +1,87 @@
+# Backend (Cloudflare Worker + D1)
+
+Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack rules** and
+**HTTP layer**, then only the module sections your change touches. Setup steps: `README.md`;
+decisions and rollback: `ADR.md`.
+
+## Stack rules
+- Workers Free + D1 Free. No runtime dependencies; Wrangler is dev/deploy tooling only.
+- Layering: `worker.mjs` = HTTP, routing, CORS and validation; `data.mjs` = `repository(db)`, the only
+  module with SQL; `migrations/NNNN_name.sql` = schema. Do not put SQL in the Worker or HTTP in `data.mjs`.
+- Style: `var`, `function`, no semicolons, `async` handlers; errors via `fail(status, spanishMessage)`.
+- Config: `wrangler.jsonc` (D1 binding `DB`, database `tv-center`, `ALLOWED_ORIGINS`). No secrets are used;
+  `.dev.vars` and `.wrangler/` are local only.
+- Local: `npm ci`, `npm run migrate:local`, `npm run dev` (port 8787; the frontend on localhost calls it).
+
+## HTTP layer (`worker.mjs`)
+- CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
+  localhost/127.0.0.1 on 8000 and 8080, and the Pi). Unknown origins → 403. Requests without `Origin` pass.
+  Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.
+- Responses: JSON, `Cache-Control: no-store`, `Vary: Origin`, `nosniff`.
+  Errors: `{ error: '<Spanish message>' }` with `fail`'s status; unexpected errors → 503 with a generic message.
+- `bodyJSON`: requires `Content-Type: application/json`, streams the body with an 8 KiB cap (413),
+  must be a JSON object (400).
+- `text(value, max)`: non-empty after trim, ≤ max, no control characters.
+- Routing in `route()` is by path then method: 405 for a wrong method, 404 for unknown paths or profiles.
+
+## Profiles
+- `GET /api/profiles` → `{ profiles: [{ id, name }] }` ordered by creation.
+- `POST /api/profiles { name }` (1-40 chars) → `{ profile: { id, name } }`. Creating an existing alias
+  (case-insensitive) returns the oldest profile with that name instead of failing.
+- Business rules: shared globally, no password, any visitor can use any profile. New rows use
+  `household_key = 'shared'`; the column is legacy (IP-era households) and only kept so old ids and lists
+  survive without a migration. Do not use it for access control or drop it.
+
+## Lists
+- `GET /api/profiles/:uuid/lists` → `{ lists: { favorites: [], downloaded: [], wishlist: [] } }`, newest first.
+- `PUT /api/profiles/:uuid/lists/:list/:hash` with the torrent item (root `AGENTS.md`) → `{ ok: true }`;
+  upsert, idempotent. `DELETE` same path → `{ ok: true }`, idempotent.
+- `:list` is `favorites|downloaded|wishlist`; `:hash` is 40-hex or 32-char base32, stored lowercase.
+  The profile must exist (404 otherwise).
+- `itemInput` validation: `title` ≤ 500, `magnet` ≤ 4000 and a `magnet:` URL whose `xt` equals
+  `urn:btih:<hash>`, `description` string ≤ 300, `seeds` safe integer ≥ 0, `imdb` `tt\d{5,12}` or null.
+  Only these fields are stored.
+- Business rule: entries keep title and magnet so they can be opened when a source no longer returns them.
+  "Descargados" is a manual mark.
+
+## Sources (custom torrent sources)
+- `GET /api/sources` → `{ sources: [{ id, name, url, results, hash, title, seeds, size }] }` by creation.
+- `POST /api/sources` → `{ source }`. `DELETE /api/sources/:uuid` → `{ ok: true }`.
+- `sourceInput` validation: `name` 1-40; `url` ≤ 500, contains `{q}`, HTTPS once `{q}` is replaced;
+  `results` string (may be empty) and `hash`, `title`, `seeds` (required) and `size` (optional) match
+  `^[\w.-]{1,100}$`.
+- Limits: 50 sources total (409); unique name, case-insensitive (409). No editing: delete and re-add.
+- Global and unauthenticated (`shortcut:` comment in `route`); the frontend treats responses as untrusted.
+
+## RarBg proxy
+- `GET /api/rarbg?…` forwards only `category, sort, limit, q, language, min_seeders` (each ≤ 200 chars) to the
+  fixed `https://therarbg.to/api/v1/search/`, with a 60 s edge cache. Upstream failure → 502.
+- Exists because some Spanish ISP DNS servers hide therarbg.to; the frontend uses it only after the direct
+  request fails. It must never become an open proxy (fixed host, whitelisted params). It runs before the D1
+  repository is created, so it works without DB access.
+
+## Data and schema (`data.mjs`, `migrations/`)
+- `repository(db)`: `profiles()`, `createProfile(name)`, `profile(id)`, `lists(profileId)`,
+  `save(profileId, list, item)`, `remove(profileId, list, id)`, `sources()`, `createSource(config)` (null when the
+  name is taken), `removeSource(id)`. Ids are `crypto.randomUUID()`.
+- `0001_profiles.sql`:
+  - `profiles(id PK, household_key, name NOCASE, created_at)` with `UNIQUE(household_key, name)`.
+  - `list_items(profile_id FK CASCADE, list CHECK IN (favorites, downloaded, wishlist), item_id, item_json, created_at)`,
+    PK `(profile_id, list, item_id)`.
+- `0002_sources.sql`: `sources(id PK, name UNIQUE NOCASE, config_json, created_at)`.
+- Items and source configs are stored as JSON text; the Worker validates before storing.
+- Schema changes: add a new numbered migration (never edit an applied one), add it to the `migration`
+  array in `worker.test.mjs`, then `npm run migrate:local` / `migrate:remote`. Prefer additive changes:
+  older frontends and Worker versions share the same database.
+
+## Tests
+- `npm test` (`node --test`): `worker.test.mjs` runs the real Worker against a D1 fake built on
+  `node:sqlite` with the migrations applied. Covers CORS, validation, shared profiles, lists, sources,
+  legacy data and the RarBg proxy (stubbed `fetch`). Add one test per changed behavior there.
+
+## Deploy
+- Production: `https://tv-center-api.tv-center-api.workers.dev`, D1 `tv-center` (id in `wrangler.jsonc`; reuse it).
+- Code: `npm run deploy`. Schema: `npm run migrate:remote` first, then deploy.
+- A new frontend origin needs `ALLOWED_ORIGINS` updated and a deploy. Changing the Worker URL needs
+  `API_BASE` in `frontend/src/api.js` plus a frontend build.
+- Free quotas: 100k requests/day, D1 5M row reads, 100k writes/day, 5 GB. Over quota → errors, never charges.

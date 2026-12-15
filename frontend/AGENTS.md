@@ -1,0 +1,194 @@
+# Frontend (React, static)
+
+Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack rules** and
+**App shell**, then only the module sections your change touches.
+
+## Stack rules
+- React 19 + React DOM are the only runtime packages; esbuild is the only build tool. No router,
+  UI kit, state library or CDN runtime.
+- `src/app.jsx` holds all shared state and wiring; one file per component in `src/components/`
+  (new UI goes in its own file); shared logic in plain modules in `src/`. Options are passed explicitly,
+  not through shared mutable state.
+- Style: `var`, `function () {}` callbacks, no semicolons, Promise chains (`async` only in `torrserver.js`).
+- Build: `npm run build` → `build.mjs` bundles `src/app.jsx` into `assets/app.js` + `assets/app.css`
+  (minified, target `chrome55` for old Tizen: no newer syntax survives, no polyfills are added) and
+  rewrites `index.html` (`./assets/` → `./frontend/assets/`) into root `index.html`. `npm run dev` watches
+  and serves at http://127.0.0.1:8000.
+- `index.html` is the canonical entry (`<div id="app">`, relative asset paths so it works under
+  `/tv-center/` and at the Pi root).
+- Tests: `npm test` runs `node --test` on an explicit file list in `package.json`; add new test files there.
+  Tests stub `fetch` and a minimal `document`; there is no DOM library.
+
+## App shell (`src/app.jsx`)
+- The only stateful component, `App`. Adds `html.tv` when the UA matches `Tizen|SMART-TV|Web0S`.
+- State by module:
+  - Search: `source`, `lang`, `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
+    `items`, `searchStatus`.
+  - Custom sources: `sources`, `sourcesOpen`.
+  - Profiles/lists: `profiles` (null = loading), `profileId`, `lists` (null = none loaded), `accountStatus`,
+    `profileError`, `profileOpen`, `listBusy`; refs `profileReq` (version counter that drops stale
+    responses) and `listLock` (one list toggle at a time).
+  - Downloads: `server` (TorrServer base), `download` (open DownloadDialog), `removed` (remount counter).
+  - Views/dialogs: `view` (`catalog` | `downloads` | `favorites` | `downloaded` | `wishlist`),
+    `torrent` (open TorrentDialog), `player` (`{ url }`, seeded from `?play=`).
+- Header controls (ids are used by tests and focus fallbacks): `#vopen`, `#profile`, `#pnew`, `#view`,
+  `#q`, `#source`, `#sopen`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
+- On mount: if `apiBase` is set, loads `/api/sources` (errors ignored) and profiles.
+- The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
+
+## Catalog search
+Files: `src/catalog.js` (`searchTorrents`, `keep`, `titleOf`, `fmtSize`, `magnetFor`), `components/TorrentCard.jsx`,
+search state in `app.jsx`. Tests: `catalog.test.mjs`.
+
+Business rules:
+- Controls: `#source` (`rarbg` | `ybt` | `csv` | custom source id), `#lang` (`es` | `en` | `ru` | `all`),
+  `#seeds` (0, 1, 5, 10, 25, 50, 100), `#q`. Defaults: The RarBg, `es`, seeds ≥ 5.
+- Minimum seeds always applies. Language uses name markers (`keep`), except on The RarBg, which
+  filters language and seeds server-side:
+  - `es`: `castellano|spain|españa`, or `español|spanish|esp|spa|vose` without `latino|latina`.
+    On The RarBg, only `latino|latina` titles are dropped.
+  - `en`: `english|inglés|ingles|eng`. `ru`: `rus|russian` or Cyrillic (`language=Russian` on The RarBg).
+  - `all`: no language filter.
+- Empty query: The RarBg browses the top seeded titles of the language; the other sources need a term
+  and search `castellano` (es), `english` (en), `rus` (ru) or `1080p` (all).
+- Results are filtered and capped at 48. One card per torrent, so the same title can repeat.
+
+Sources (client-side, must allow CORS):
+- The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=&language=Spanish|English|Russian&min_seeders=N`.
+  Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`. No key, 30 req/min. If the direct request fails
+  (some Spanish ISP DNS resolve it to 127.0.0.1), the same query string is retried via `options.proxy`
+  = `apiBase + '/api/rarbg'`.
+- YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=`. Returns `infohash`,
+  `magnet`, `seeds`, `size_bytes`.
+- torrents-csv: `https://torrents-csv.com/service/search?size=48&q=`. Returns `infohash`, `name`,
+  `size_bytes`, `seeders` (max 25). The magnet is built with `magnetFor` (3 public trackers).
+- Do NOT use: knaben, apibay.org, yts.mx (no CORS), solidtorrents/bitsearch (unreachable),
+  public CORS proxies (rate-limited or key-gated).
+
+Implementation details:
+- Each `searchX` normalizes to the torrent item (root `AGENTS.md`); `searchTorrents` picks
+  `{ rarbg, ybt, csv }[source]` or falls back to `searchCustom`.
+- The search effect cancels stale results with an `active` flag; it reruns on
+  `[source, lang, minSeeds, query, view]` and only while `view === 'catalog'`.
+- `titleOf(name)` → `"Title year"`: drops site prefixes, extensions and bracketed tags, and cuts at the
+  first quality/codec token (`JUNK`) or at the year.
+- `TorrentCard`: click/Enter → `location.assign(webtorUrl(magnet))`; the `.card-options` button
+  ("Opciones") stops propagation and opens `TorrentDialog`. The card gets class `txt` (text-only)
+  when no poster is found or the image fails.
+- Status texts: `Cargando…`, `Sin resultados con estos filtros`, `No se pudo cargar la fuente…`.
+- Limitation: YourBittorrent, torrents-csv and custom sources hide releases without language tags
+  unless `Cualquiera` (`all`) is chosen.
+
+## Posters
+Files: `posterFor`, `cinemetaPoster`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard`. Tests: `catalog.test.mjs`.
+- Cinemeta (`https://v3-cinemeta.strem.io/`, no key): `meta/movie|series/<imdb>.json` when the item has
+  `imdb`, else `catalog/movie|series/top/search=<titleOf>.json`, preferring a match on the year.
+  Images come from `images.metahub.space`.
+- Fallback: Wikipedia `generator=search` + `pageimages` on `es.` (es), `ru.` (ru) or `en.` (others); takes
+  the first result whose description looks like a film/series or contains the year.
+- Cache: module-level `posters` map, key `imdb` or `<wiki lang>|<titleOf>`; stores the URL or `null`.
+  Only in memory, never persisted.
+- Limitation: ambiguous titles can show another title's art.
+
+## Profiles and lists
+Files: `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
+list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` in `app.jsx`.
+Backend side: `backend/AGENTS.md` → Profiles, Lists.
+
+Business rules:
+- Anonymous, password-less profiles shared by every device and network. Three independent lists per
+  profile: Favoritos, Descargados (a manual mark, unrelated to TorrServer), Lista de deseos.
+- The selected profile is remembered per backend in `localStorage['tv-center-profile:' + apiBase]`;
+  on load it is reselected if it still exists, otherwise the first profile.
+- Duplicate aliases (legacy data) show the first 8 chars of the id in `#profile`.
+- `#view` shows a list instead of the catalog; list options are disabled until `lists` loads and show counts.
+- Without `API_BASE` the status reads `Listas no disponibles…` and the catalog still works.
+
+Implementation details:
+- `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
+  errors become `No se pudo conectar al servicio de usuarios…`.
+- `selectProfile` bumps `profileReq` so late responses for another profile are ignored.
+- `toggleList(name)` compares hashes in lowercase, sends `PUT` (whole item) or `DELETE`
+  `/api/profiles/:id/lists/:name/:hash`, then updates `lists` locally (new items first). `listLock` +
+  `listBusy` disable the buttons during a request.
+- `ProfileDialog` → `POST /api/profiles { name }` (max 40), then `loadProfiles(newId)`.
+  If profile loading fails, `#pnew` turns into "Reintentar usuarios".
+
+## Custom sources
+Files: `components/SourcesDialog.jsx` (`#sdlg`), `searchCustom` + `field` in `src/catalog.js`, `sources` state in
+`app.jsx`. Backend side: `backend/AGENTS.md` → Sources. Tests: `catalog.test.mjs`.
+- A global list in D1, shared by all users; the three built-in sources are fixed in code.
+- Config: HTTPS URL template with `{q}` (replaced with the encoded term), `results` dot path to the array
+  (empty = the response is the array), dot paths for `hash`, `title`, `seeds` and optional `size` (bytes).
+- Responses are untrusted: only 40-hex infohashes and non-empty string names are kept, seeds are clamped to
+  integers ≥ 0, names are rendered as text, and the magnet is always built with `magnetFor`.
+- Filtering is the same as YourBittorrent/torrents-csv (name markers). The source must allow CORS.
+- Editing is delete + re-add. Deleting the selected source switches `source` back to `rarbg`.
+
+## Downloads (TorrServer)
+Files: `src/torrserver.js`, `components/Downloads.jsx` (`Downloads`, `DownloadDialog`), `onDownload` in `app.jsx`.
+Infra side: `infra/AGENTS.md`. Tests: `torrserver.test.mjs`.
+
+Business rules:
+- "Descargar" in `TorrentDialog` sends the magnet to TorrServer, then switches to `view = 'downloads'` and
+  opens that download. No profile or Worker is needed; downloads belong to the TorrServer, not to a profile.
+- `Ver → Descargas` lists the server's torrents (including earlier visits) every 5 s; a card opens
+  `DownloadDialog`, which polls `stat` every 5 s, lists video files and plays one in `PlayerDialog`.
+- TorrServer keeps entries and a streaming cache, not complete videos; cache bytes are not progress.
+- The server address (`#tserver`) defaults to `/torrent` (Pi Nginx proxy). From GitHub Pages it must be
+  HTTPS with CORS. Stored in `localStorage['tv-center-torrserver']`.
+
+Implementation details:
+- `torrServerUrl(value, pageUrl)`: `mediaUrl` rules plus no credentials, query or hash; strips the trailing slash.
+- `torrRequest(base, action, item)`:
+  - `add`: `POST /torrents { action, link: magnet, title, save_to_db: true }`; requires a `btih` magnet.
+  - `list`: `POST /torrents { action: 'list' }` → array (`null` → `[]`).
+  - `stat`: `GET /stream?link=<hash>&stat` → torrent with `file_stats`.
+  - `rem`: `POST /torrents { action: 'rem', hash }`; empty response.
+  - Timeouts: 15 s, 90 s for `stat`. Every returned hash must be 40-hex. Errors are Spanish messages.
+- `videoFiles(torrent)`: `file_stats` with integer `id ≥ 1` and a video extension. `torrentStream(base, hash, id)`
+  → `/stream?link=<hash>&index=<id>&play` (`id` is TorrServer's 1-based file id, not the list position).
+- `downloadStatus` maps `stat` 0-5 to Spanish states plus cache size and speed.
+- Removing a download remounts `Downloads` (`key={removed}`) to refresh immediately.
+
+## Player
+Files: `src/media.js` (`mediaUrl`, `webtorUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tests: `player.test.mjs`.
+- "Reproducir URL" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
+- `mediaUrl`: HTTP/HTTPS only (no magnet, data or script URLs); relative URLs resolve against the page
+  (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
+- `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
+  supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
+- No transcoding: the TV browser must support the container and codecs.
+- `webtorUrl(magnet)` → `https://webtor.io/ext/magnet?url=<encoded magnet>` (the full magnet as one parameter).
+
+## Remote navigation and dialogs
+Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
+- Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
+  Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (Webtor).
+  ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
+- Header form controls keep native keys (only `#q` ArrowDown is intercepted).
+- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`.
+  Inside, arrows/Tab cycle `button:not(:disabled), input, a[href], video` with wraparound; Left/Right stay
+  native in inputs; a focused `<video>` keeps its native keys except Tab.
+- `TorrentDialog` and `DownloadDialog` share id `#tdlg` (never open together).
+- Dialogs render as `<section id=… className="open" role="dialog" aria-modal="true">`.
+  | Dialog | Id | Initial focus | Focus returns to |
+  |---|---|---|---|
+  | TorrentDialog | `#tdlg` | `#tdownload` | previous element, else `.card, #q` |
+  | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #view` |
+  | PlayerDialog | `#vdlg` | `#vurl` | previous, else `#vopen` |
+  | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
+  | SourcesDialog | `#sdlg` | `#sname` | previous, else `#sopen` |
+- A new dialog needs: its own id, `useDialogFocus(initial, fallback)`, its id in `remoteKey`'s selector and a
+  close branch in App's key handler. New clickable cards need class `card` and `tabIndex={0}`.
+
+## Layout and styles
+File: `src/styles.css` (single stylesheet, imported by `app.jsx`, bundled to `assets/app.css`).
+- Dark, Netflix-like theme; Spanish UI.
+- Responsive grid of `.card` (poster + `.t` title + `.m` meta, or `.txt` text-only); focus scales the card.
+- `#grid` columns: `minmax(200px, 1fr)` default, `140px` on phones, `240px` on TV. The remote reads this value,
+  so a grid change must stay a CSS grid on `#grid`.
+- Header is sticky by default (focused cards scroll into view below it).
+- `@media (max-width: 600px)`: compact two-column, non-sticky header for phones.
+- `.tv …` rules (class on `<html>`): bigger fonts and padding, strong white/red focus ring on cards.
+- Check 390, 1366 and 1920 px (with a TV UA) after UI changes.
