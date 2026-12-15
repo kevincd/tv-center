@@ -14,7 +14,7 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 // Fuentes de datos: normalizan a { id, title, description, magnet, seeds, imdb? }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
-  var qs = 'category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
+  var qs = 'category=' + (options.category || 'movies,tv') + '&sort=seeders&limit=50&q=' + enc(q)
   if (lang !== 'all') qs += '&language=' + { es: 'Spanish', en: 'English', ru: 'Russian' }[lang]
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
@@ -80,7 +80,7 @@ function keep (it, options) {
 }
 
 // Del nombre de un torrent saca "Título año": corta en la primera etiqueta de calidad/códec y quita el prefijo de la web.
-var JUNK = /^(?:2160p|1080p|720p|576p|480p|4k|uhd|bluray|blu-ray|brrip|bdrip|remux|bdremux|webrip|web-dl|webdl|hdrip|dvdrip|dvd|hdtv|hdcam|cam|ts|x264|x265|h264|h265|hevc|avc|av1|10bit|8bit|aac5|ac35|eac35|aac|ac3|eac3|ddp5|dd5|dts|truehd|hdma|atmos|proper|repack|extended|uncut|unrated|remastered|multi|dual|subbed|dubbed|latino|castellano|espanol|spanish|english|vose|hdr|sdr|dv|imax|complete|season|s\d{2}e\d{2}|s\d{2}|e\d{2})$/i
+var JUNK = /^(?:2160p|1080p|720p|576p|480p|4k|uhd|bluray|blu-ray|brrip|bdrip|remux|bdremux|webrip|web-dl|webdl|hdrip|dvdrip|dvd|hdtv|hdcam|cam|ts|x264|x265|h264|h265|hevc|avc|av1|10bit|8bit|aac5|ac35|eac35|aac|ac3|eac3|ddp5|dd5|dts|truehd|hdma|atmos|proper|repack|extended|uncut|unrated|remastered|multi|dual|subbed|dubbed|latino|castellano|espanol|spanish|english|vose|hdr|sdr|dv|imax|complete|season|temporada|cap|s\d{2}e\d{2}.*|s\d{2}|e\d{2}|\d{1,2}x\d{2,3})$/i
 function titleOf (name) {
   var s = String(name).replace(/^\s*www\..*?\s-\s/i, ' ').replace(/\.[a-z0-9]{2,4}$/i, ' ')
   var years = s.match(/\b(19\d\d|20\d\d)\b/g)
@@ -94,6 +94,28 @@ function titleOf (name) {
     kept.push(tokens[i])
   }
   return (kept.join(' ') + ' ' + year).trim()
+}
+// Temporada y episodio desde el nombre: S01E02, 1x02, Cap.102 o pack de temporada (episode 0).
+function episodeOf (name) {
+  var m = /\bS(\d{1,2})[ ._-]?E(\d{1,3})\b/i.exec(name) || /\b(\d{1,2})x(\d{2,3})\b/.exec(name) || /\bCap[ ._]*(\d{1,2})(\d{2})\b/i.exec(name)
+  if (m) return { season: +m[1], episode: +m[2] }
+  m = /\b(?:S|Season[ ._]*|Temporada[ ._]*)(\d{1,2})\b/i.exec(name)
+  return m ? { season: +m[1], episode: 0 } : null
+}
+// Agrupa torrents por serie (título limpio); descarta los que no tienen temporada/episodio reconocible.
+function groupSeries (items) {
+  var shows = {}, list = []
+  items.forEach(function (it) {
+    var ep = episodeOf(it.title), title = titleOf(it.title).replace(/\s-(?=\s|$)/g, '').trim()
+    if (!ep || !title) return
+    var key = title.toLowerCase()
+    if (!shows[key]) list.push(shows[key] = { id: 'show:' + key, title: title, imdb: it.imdb, episodes: [] })
+    shows[key].episodes.push({ season: ep.season, episode: ep.episode, item: it })
+  })
+  list.forEach(function (show) {
+    show.episodes.sort(function (a, b) { return a.season - b.season || a.episode - b.episode || b.item.seeds - a.item.seeds })
+  })
+  return list
 }
 // Carátula: Cinemeta (imágenes de TMDB, sin clave) y, si no hay, Wikipedia. Solo se guarda la URL en memoria.
 var CM = 'https://v3-cinemeta.strem.io/'
@@ -155,4 +177,4 @@ function searchTorrents (options) {
   })
 }
 
-export { fmtSize, magnetFor, keep, titleOf, posterFor, searchTorrents }
+export { fmtSize, magnetFor, keep, titleOf, episodeOf, groupSeries, posterFor, searchTorrents }

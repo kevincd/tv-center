@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
-import { searchTorrents } from './catalog.js'
+import { groupSeries, searchTorrents } from './catalog.js'
 import { remoteKey } from './remote.js'
 import { torrRequest, torrServerUrl } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
+import { SeriesCard } from './components/SeriesCard.jsx'
+import { SeriesDialog } from './components/SeriesDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TorrentCard } from './components/TorrentCard.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
@@ -24,7 +26,7 @@ function App () {
     try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
   })
   var [download, setDownload] = useState(null)
-  var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
+  var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null), [show, setShow] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
   var [profileOpen, setProfileOpen] = useState(false), [listBusy, setListBusy] = useState(false)
@@ -39,12 +41,12 @@ function App () {
     return function () { clearTimeout(searchTimer.current) }
   }, [draft])
   useEffect(function () {
-    if (view !== 'catalog') return
+    if (view !== 'catalog' && view !== 'series') return
     var active = true
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
+    searchTorrents({ source: source, custom: custom, category: view === 'series' ? 'tv' : undefined, proxy: apiBase + '/api/rarbg', lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
@@ -122,6 +124,7 @@ function App () {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
+        else if (id === 'edlg') setShow(null)
         else { setTorrent(null); setDownload(null) }
       })
     }
@@ -129,8 +132,8 @@ function App () {
     return function () { document.removeEventListener('keydown', onKey) }
   }, [])
 
-  var visible = view === 'catalog' ? items : lists && lists[view] ? lists[view] : []
-  var gridStatus = view === 'catalog' ? searchStatus : lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
+  var visible = view === 'catalog' ? items : view === 'series' ? groupSeries(items) : lists && lists[view] ? lists[view] : []
+  var gridStatus = view === 'catalog' ? searchStatus : view === 'series' ? searchStatus || 'No hay episodios reconocibles en estos resultados' : lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   return <>
     <header>
       <h1>TV Center</h1>
@@ -148,6 +151,7 @@ function App () {
       }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</button>
       <label>Ver <select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
         <option value="catalog">Catálogo</option>
+        <option value="series">Series</option>
         <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
       </select></label>
@@ -168,11 +172,13 @@ function App () {
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
-      return <TorrentCard key={item.id} item={item} lang={lang} onOpen={setTorrent} />
+      return view === 'series' ? <SeriesCard key={item.id} show={item} lang={lang} onOpen={setShow} /> : <TorrentCard key={item.id} item={item} lang={lang} onOpen={setTorrent} />
     }) : gridStatus}</main>}
+    {show && <SeriesDialog key={show.id} show={show} onPick={setTorrent} onClose={function () { setShow(null) }} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(function (result) {
         setTorrent(null)
+        setShow(null)
         setView('downloads')
         setDownload(result)
       })

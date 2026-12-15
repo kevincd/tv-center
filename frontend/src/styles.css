@@ -16,10 +16,11 @@
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: #aaa; font-size: 13px; margin-top: 8px }
-  #tdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
-  #tdlg.open { display: flex }
-  #tdlg .box { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
-  #tdlg .meta { color: #aaa; font-size: 15px }
+  #tdlg, #edlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
+  #edlg { z-index: 4 }
+  #tdlg.open, #edlg.open { display: flex }
+  #tdlg .box, #edlg .box { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
+  #tdlg .meta, #edlg .meta { color: #aaa; font-size: 15px }
   #tdlg input { width: 100%; max-width: none; font-size: 14px }
   #tdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   #tdlg a.btn { background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px; color: inherit; text-decoration: none }
@@ -45,7 +46,9 @@
 
   #downloads-config { padding: 12px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
   #downloads-config p { width: 100%; margin: 0; color: #aaa; font-size: 16px }
-  #tdlg .box { max-height: 90vh; overflow-y: auto }
+  #tdlg .box, #edlg .box { max-height: 90vh; overflow-y: auto }
+  .episodes { display: flex; flex-direction: column; gap: 8px }
+  .episodes button { text-align: left; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere }
   .download-files { display: flex; flex-direction: column; gap: 12px }
   .download-files button { text-align: left; overflow-wrap: anywhere }
 
@@ -64,8 +67,8 @@
     #account-status, #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
     .card div { font-size: 14px }
-    #tdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
-    #tdlg .box, #pdlg form, #sform, #vform { padding: 16px }
+    #tdlg, #edlg, #pdlg, #sdlg, #vdlg { padding: 8px }
+    #tdlg .box, #edlg .box, #pdlg form, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
   }
 

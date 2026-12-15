@@ -34,6 +34,10 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   and `RUS`/`Russian`/Cyrillic name markers elsewhere; posters fall back to `ru.wikipedia.org`.
 - Empty query: The RarBg browses top seeded titles of the selected language; the other
   sources search `castellano` (es), `english` (en), `rus` (ru) or `1080p` (all), since they require `q`.
+- Series view (`#view` = `series`): same search and filters, but The RarBg uses `category=tv`. Results are
+  grouped client-side by show (`groupSeries`) using `episodeOf` (`S01E02`, `1x02`, `Cap.102`, season packs as
+  episode 0); unrecognized torrents are hidden. A show card opens `SeriesDialog` (`#edlg`), whose episodes open
+  the torrent dialog. Escape/Back closes the torrent dialog first, then the series dialog.
 
 ## Data sources (all client-side; must be CORS-enabled)
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&q=&language=Spanish&min_seeders=N`
@@ -61,7 +65,7 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
 ## Code map
 - `frontend/src/app.jsx`: React App state (search, profiles, lists) and wiring of components.
 - `frontend/src/components/`: one file per component (`TorrentCard`, `TorrentDialog`, `Downloads`,
-  `ProfileDialog`, `PlayerDialog`, `SourcesDialog`). New UI goes in its own file here.
+  `ProfileDialog`, `PlayerDialog`, `SourcesDialog`, `SeriesCard`, `SeriesDialog`). New UI goes in its own file here.
 - `frontend/src/api.js`: backend client and profile storage. Profile storage keys and backend contracts
   stay unchanged. `API_BASE` is configured here.
 - `frontend/src/dialog.js`: `useDialogFocus`, focus in/out for dialogs.

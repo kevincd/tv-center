@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fmtSize, keep, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { episodeOf, fmtSize, groupSeries, keep, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
 
 const realFetch = globalThis.fetch
 const hash = 'a'.repeat(40)
@@ -131,4 +131,27 @@ test('RarBg falls back to the Worker proxy with the same query when the direct r
   assert.equal(items.length, 1)
   globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
   await assert.rejects(searchTorrents({ source: 'rarbg', lang: 'es', minSeeds: 5, query: '' }))
+})
+
+test('series names parse season/episode formats and group by show', async () => {
+  assert.deepEqual(episodeOf('The.Bear.S02E05.1080p.WEB.x264'), { season: 2, episode: 5 })
+  assert.deepEqual(episodeOf('The Bear 2x07 720p'), { season: 2, episode: 7 })
+  assert.deepEqual(episodeOf('The Bear [HDTV 720p][Cap.1012][AC3 Castellano]'), { season: 10, episode: 12 })
+  assert.deepEqual(episodeOf('The Bear - Temporada 3 [1080p]'), { season: 3, episode: 0 })
+  assert.deepEqual(episodeOf('The.Bear.S01.COMPLETE.1080p'), { season: 1, episode: 0 })
+  assert.equal(episodeOf('The.Matrix.1999.1080p.x264'), null)
+  const shows = groupSeries([
+    { id: '1', title: 'The.Bear.S02E05.1080p', seeds: 5 },
+    { id: '2', title: 'The Matrix 1999 1080p', seeds: 50 },
+    { id: '3', title: 'The Bear - Temporada 1 [1080p]', seeds: 9 },
+    { id: '4', title: 'The Bear [HDTV][Cap.205]', seeds: 20 },
+    { id: '5', title: 'Shogun 1x02 720p', seeds: 1 }
+  ])
+  assert.deepEqual(shows.map(s => s.title), ['The Bear', 'Shogun'])
+  assert.deepEqual(shows[0].episodes.map(e => e.item.id), ['3', '4', '1'])
+  assert.equal(titleOf('Shogun 1x02 720p'), 'Shogun')
+  assert.equal(titleOf('The Bear S01e01-08 byMe7alh'), 'The Bear')
+  const calls = mockJSON({ results: [] })
+  await searchTorrents({ source: 'rarbg', category: 'tv', lang: 'es', minSeeds: 5, query: '' })
+  assert.equal(calls[0].searchParams.get('category'), 'tv')
 })
