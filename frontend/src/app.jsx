@@ -216,7 +216,7 @@ function App () {
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
-      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path } })
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path }, subtitles: { base: server, hash: hash, file: file.id } })
     }} onRemove={function () {
       setDownload(null)
       setRemoved(function (n) { return n + 1 }) // remount reloads the list now instead of on the next 5s poll
@@ -232,7 +232,7 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog initialUrl={player.url} start={player.start} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog initialUrl={player.url} start={player.start} subtitles={player.subtitles} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

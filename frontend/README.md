@@ -75,3 +75,17 @@ HTTPS TorrServer/proxy base URL in Descargas; it must support CORS for the site.
 The server address is stored as `tv-center-torrserver` in this browser.
 TorrServer provides a streaming cache, not permanent complete downloads or
 transcoding. See [the server guide](../infra/README.md) for setup and limits.
+
+## External subtitles (phase 1)
+
+When playing a file from **Descargas**, the player lists the companion subtitle files found in that
+torrent. Use **Subtítulos** to select a language/file or **Desactivados**. Switching subtitles preserves
+the video position. **Actualizar subtítulos** retries discovery after missing metadata or a connection error.
+Errors and empty subtitle lists do not prevent watching the video.
+
+This requires a TorrServer version with `GET /subs/{hash}/{id}` (verified on the Pi's MatriX.152),
+and the scoped Nginx route in [the server guide](../infra/README.md). TorrServer converts companion
+SRT/ASS/SSA/VTT files to UTF-8 WebVTT; embedded MKV tracks, bitmap subtitles and audio selection are
+outside phase 1. ASS/SSA styles and positioning are lost in conversion. Typed video URLs and `?play=`
+keep their existing behavior. No dependencies or saved preferences are added. Validate captions on the
+actual Tizen device before proceeding with the later audio phases in [the decision log](../infra/ADR.md).

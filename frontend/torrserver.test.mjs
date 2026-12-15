@@ -70,3 +70,64 @@ test('reports HTTP, network and JSON errors and validates magnet and file bounda
   await assert.rejects(torrRequest(base, 'stat', { hash: '../settings' }), /torrent no válido/)
   for (const id of [0, -1, 1.5, '2']) assert.throws(() => torrentStream(base, hash, id))
 })
+
+test('lists external subtitles using the exact video ID and ignores upstream track URLs', async () => {
+  let request
+  globalThis.fetch = async (url, options) => {
+    request = { url, options }
+    return { ok: true, json: async () => [
+      { index: 8, name: 'movie.es.srt', title: 'Español', lang: 'es', url: 'https://untrusted.test/private' },
+      { index: 2, name: 'movie.en.ass', lang: 'en' },
+      { index: 8, name: 'duplicate.srt' }, { index: 0, name: 'invalid.srt' },
+      { index: '3', name: 'invalid.srt' }, { index: 4, name: '' }, null
+    ] }
+  }
+  assert.deepEqual(await torrRequest(base, 'subs', { hash, file: 7 }), [
+    { index: 8, name: 'Español', lang: 'es' }, { index: 2, name: 'movie.en.ass', lang: 'en' }
+  ])
+  assert.equal(request.url, base + '/subs/' + hash + '/7')
+  assert.equal(request.options.method, 'GET')
+  assert.equal(request.options.body, undefined)
+})
+
+test('subtitle selection requests UTF-8 WebVTT using the torrent track index', async () => {
+  let requested
+  const vtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHola\n'
+  globalThis.fetch = async url => { requested = url; return { ok: true, text: async () => vtt } }
+  assert.equal(await torrRequest(base, 'subtitle', { hash, file: 7, track: 8 }), vtt)
+  assert.equal(requested, base + '/subs/' + hash + '/7?track=8&format=vtt&encoding=utf8')
+})
+
+test('empty subtitles, unsupported servers and malformed responses have distinct outcomes', async () => {
+  globalThis.fetch = async () => ({ ok: true, json: async () => [] })
+  assert.deepEqual(await torrRequest(base, 'subs', { hash, file: 1 }), [])
+  globalThis.fetch = async () => ({ ok: false, status: 404 })
+  await assert.rejects(torrRequest(base, 'subs', { hash, file: 1 }), /subtítulos.*HTTP 404/)
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ error: 'wrong format' }) })
+  await assert.rejects(torrRequest(base, 'subs', { hash, file: 1 }), /lista de subtítulos no es válida/)
+  for (const text of ['<html>not WebVTT</html>', 'WEBVTTmalformed', 'WEBVTT\n' + 'x'.repeat(2 * 1024 * 1024)]) {
+    globalThis.fetch = async () => ({ ok: true, text: async () => text })
+    await assert.rejects(torrRequest(base, 'subtitle', { hash, file: 1, track: 2 }), /formato compatible/)
+  }
+})
+
+test('subtitle paths reject invalid hashes, video IDs and track indexes before requesting', async () => {
+  globalThis.fetch = async () => { assert.fail('invalid subtitle request reached the network') }
+  await assert.rejects(torrRequest(base, 'subs', { hash: '../settings', file: 1 }))
+  for (const file of [0, -1, 1.5, '7']) await assert.rejects(torrRequest(base, 'subs', { hash, file }))
+  for (const track of [0, -1, 1.5, '8']) await assert.rejects(torrRequest(base, 'subtitle', { hash, file: 1, track }))
+})
+
+test('subtitle timeouts cover a stalled response body even without AbortController', async t => {
+  const originalAbort = globalThis.AbortController
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  globalThis.AbortController = undefined
+  try {
+    globalThis.fetch = async () => ({ ok: true, text: () => new Promise(() => {}) })
+    const pending = torrRequest(base, 'subtitle', { hash, file: 1, track: 2 })
+    await Promise.resolve()
+    await Promise.resolve()
+    t.mock.timers.tick(70000)
+    await assert.rejects(pending, /tarda demasiado/)
+  } finally { globalThis.AbortController = originalAbort }
+})

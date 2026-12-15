@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 import { mediaUrl } from '../media.js'
+import { SubtitleControls } from './SubtitleControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
-export function PlayerDialog ({ initialUrl, start, onProgress, onClose }) {
+export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
+  var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [status, setStatus] = useState('')
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
   function report () {
@@ -20,6 +22,7 @@ export function PlayerDialog ({ initialUrl, start, onProgress, onClose }) {
     var video = videoRef.current, version = ++request.current
     report()
     tracked.current = value === initialUrl
+    setPlayingUrl(value)
     lastReport.current = Date.now() // first periodic save after 30 s, never before the resume seek
     setStatus('Cargando vídeo…')
     video.src = url
@@ -56,6 +59,7 @@ export function PlayerDialog ({ initialUrl, start, onProgress, onClose }) {
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
       <span id="vstatus" role="status" aria-live="polite">{status}</span>
+      {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} videoRef={videoRef} />}
     </form>
   </section>
 }

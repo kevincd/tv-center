@@ -43,6 +43,10 @@
   #player { width: 100%; max-height: 60vh; background: #000 }
   #vstatus { min-height: 1.3em; font-size: 16px; color: #aaa }
   #vform .row { display: flex; gap: 12px; flex-wrap: wrap }
+  #vform { max-height: 95vh; overflow-y: auto }
+  #subtitle-controls label { min-width: 0; max-width: 100% }
+  #subtitles { min-width: 0; max-width: 100% }
+  #substatus { display: block; color: #aaa; font-size: 16px; overflow-wrap: anywhere }
 
   #downloads-config { padding: 12px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
   #downloads-config p { width: 100%; margin: 0; color: #aaa; font-size: 16px }

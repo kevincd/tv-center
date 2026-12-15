@@ -190,9 +190,11 @@ Implementation details:
 - Removing a download remounts `Downloads` (`key={removed}`) to refresh immediately.
 
 ## Player
-Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tests: `player.test.mjs`.
+Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
+`components/SubtitleControls.jsx`, `src/torrserver.js`. Tests: `player.test.mjs`, `torrserver.test.mjs`.
 - "Reproducir URL" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
-- Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`.
+- Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`,
+  optional `subtitles: { base, hash, file }` supplied only when playing a file from Descargas.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
   are not tracked, and typing another URL in the dialog stops tracking.
 - Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 30 s
@@ -202,6 +204,19 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tes
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
 - No transcoding: the TV browser must support the container and codecs.
+- External subtitles (phase 1): `SubtitleControls` lists `GET <base>/subs/<hash>/<file>` and fetches only the
+  selected track with `?track=<index>&format=vtt&encoding=utf8`. File and track IDs are TorrServer's returned
+  1-based indexes, never array positions. Upstream `url` fields are ignored. Invalid/duplicate tracks are dropped.
+  A subtitle must have a WebVTT header and at most 2 Mi characters. Fetches time out after 70 s (including
+  reading the body); listing uses 15 s. Empty lists and errors do not interrupt video playback; Actualizar
+  subtítulos retries the list. An old server's 404 is a subtitle error, not a video error.
+- Subtitles default to Desactivados. The selected UTF-8 WebVTT is attached as a Blob-backed `<track>` so
+  cross-origin subtitle fetching uses CORS independently of the video's own request. Selection/off never
+  changes the video source or position. Late responses are ignored; tracks and object URLs are removed on
+  deselection, refresh, close or changing the typed video URL. No subtitle preferences are persisted.
+- Phase 1 handles companion SRT/ASS/SSA/VTT files converted by TorrServer, not embedded MKV tracks or
+  audio selection. Nginx must expose the scoped subtitle route (`infra/AGENTS.md`); static hosting still works
+  with an HTTPS/CORS TorrServer. Rollout and later audio gates are recorded in `infra/ADR.md`.
 
 ## Remote navigation and dialogs
 Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
@@ -210,8 +225,9 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
 - Header form controls keep native keys (only `#q` ArrowDown is intercepted).
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`.
-  Inside, arrows/Tab cycle `button:not(:disabled), input, a[href], video` with wraparound; Left/Right stay
-  native in inputs; a focused `<video>` keeps its native keys except Tab.
+  Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
+  Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
+  TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except Tab.
 - `TorrentDialog` and `DownloadDialog` share id `#tdlg` (never open together).
 - Dialogs render as `<section id=… className="open" role="dialog" aria-modal="true">`.
   | Dialog | Id | Initial focus | Focus returns to |

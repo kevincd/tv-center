@@ -19,6 +19,9 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - `/media/`: GET only, no autoindex, no symlinks, Range supported (seeking).
 - `/torrent/torrents` → `torrserver:8090/torrents`, POST only (add/list/rem/… from the frontend).
 - `/torrent/stream` → `torrserver:8090/stream`, GET only, unbuffered, 300 s read timeout (stat and play).
+- `/torrent/subs/<40-hex hash>/<positive file id>` → `torrserver:8090/subs/...`, GET only, 75 s read timeout.
+  The scoped regex location strips only the `/torrent` prefix and preserves the query. It exposes subtitle
+  discovery and selected WebVTT files; no other `/subs` or administrative paths are proxied.
 - Everything else → 404, so the TorrServer admin UI stays private. A frontend feature that needs another
   TorrServer endpoint must add an exact `location` here with a method limit.
 
@@ -31,4 +34,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 ## Operate
 - Update frontend: `git pull` in the Pi clone; bind mounts pick it up, no restart.
 - Nginx config change: `docker compose exec web nginx -t && docker compose exec web nginx -s reload`.
+- External subtitle rollout needs that reload after pulling; the running TorrServer must provide `/subs`.
+  Pi baseline: Raspberry Pi 3 Model B / aarch64, MatriX.152 with `/subs` and `built_in: false` for GStreamer.
+  Phase 1 requires no TorrServer upgrade. Later audio phases and their gates live in `ADR.md`.
 - Verify: `docker compose config --quiet`, `nginx -t`, and a Range request to a `/media/` file returning 206.

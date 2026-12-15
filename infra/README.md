@@ -90,6 +90,20 @@ uses a torrent hash in `link`, the returned 1-based file `id` in `index`, and `p
 
 ## Browser and network limits
 
+External subtitles (phase 1) use the scoped GET route `/torrent/subs/<hash>/<video-id>`.
+It lists companion subtitle files and serves a chosen track using `?track=<index>&format=vtt&encoding=utf8`.
+Both IDs are supplied by TorrServer, not list positions. After pulling this phase, validate and reload Nginx:
+
+```sh
+sudo docker compose exec web nginx -t
+sudo docker compose exec web nginx -s reload
+```
+
+The installed TorrServer must support `/subs` (verified on MatriX.152); a missing endpoint is reported
+inside the player without interrupting playback. No TorrServer image change is needed on the current Pi.
+Only external text files in the torrent are handled. Embedded MKV subtitles and audio selection require
+the later stages described in [ADR.md](ADR.md). Changing subtitle selection does not restart the stream.
+
 - The TV browser must support the video container, video codec and audio codec.
   MP4 with H.264 and AAC is a practical starting point, but test your TV. MKV,
   HEVC, DTS, subtitles and HLS are dependent on browser support. There is no

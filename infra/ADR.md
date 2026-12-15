@@ -24,3 +24,64 @@ TorrServer persists torrent entries after metadata resolves, not a full video
 library. A separate download client, transcoding and a public HTTPS deployment
 are outside this flow. Rollback reverts the UI/client, generated assets and
 Nginx route together; existing TorrServer entries and profile data are preserved.
+
+# Audio and subtitle selection in phases
+
+Status: phase 1 accepted by the request to implement track selection in small phases; implemented and
+verified locally. The physical Tizen check is pending. Phase 2 is a compatibility prototype,
+not an enabled production playback mode.
+
+Context verified on 2026-12-15: the Pi is a Raspberry Pi 3 Model B Rev 1.2, aarch64. The running standard
+TorrServer is MatriX.152. Its Swagger includes `/subs/{hash}/{id}`; `/gst/settings` returns `built_in: false`.
+Its existing image, volumes and active torrents have not been changed during this investigation.
+
+## Phase 1: companion subtitles
+
+Objective: a file played from Descargas exposes a subtitle selector with Desactivados and available
+companion tracks; switching/off keeps the video URL, position and progress behavior intact.
+
+Approach: pass an optional `{ base, hash, file }` subtitle source to PlayerDialog; list and fetch subtitles
+through the existing TorrServer client; render one native `<track>` from a validated WebVTT Blob. This
+keeps video playback independent of cross-origin track loading. Ignore upstream track URLs and construct
+requests from validated IDs. Late responses cannot reattach a deselected track; Blob URLs are revoked.
+The only deployment boundary change is a scoped GET Nginx route for those subtitle requests. No D1,
+Worker or persisted torrent/progress contracts change. No runtime dependencies or transcoding are added.
+
+Verification: 46 frontend tests and build pass. Chrome over HTTP at 390, 1366 and 1920 px (Tizen UA on
+1920) renders real WebVTT cues over a generated MP4, switches language and disables tracks without
+changing the paused position. Browser checks cover stale responses, empty lists, old-server 404s,
+changing the typed video URL and Tab/native select arrows/Escape/Back. A temporary Nginx upstream
+verified prefix rewriting, query preservation, POST rejection and unavailable invalid/admin paths.
+Nginx syntax validation passes using the deployed image. These checks do not prove physical TV support.
+
+Rollout: build and publish frontend source/assets; pull on the Pi, run `nginx -t`, reload Nginx and check
+a torrent containing companion subtitles on the actual TV. No TorrServer restart/upgrade is needed.
+Rollback: revert the phase's frontend/assets and Nginx subtitle route, reload Nginx; no data migration.
+
+## Phase 2: audio feasibility prototype (pending)
+
+Objective: prove two audio tracks can be selected on the target TV using HLS with copied video and
+preserved playback position, within the Pi 3's CPU/memory limits.
+
+Approach: use an isolated TorrServer `-gst` build and matching GStreamer runtime with a generated,
+licensed two-audio fixture. Keep the existing server/volume and playback path running. Probe tracks and
+test the HLS `audio` parameter; disable video transcoding and HDR conversion. Start with AAC tracks,
+then measure audio-only conversion if necessary. Do not expose a production audio selector yet.
+
+Verification gate: actual TV plays HLS, selects each track, seeks/resumes correctly and sustains playback
+with measured CPU/memory/buffering behavior. The current standard image cannot run this experiment
+without an additional gst-capable binary/runtime. The compatible runtime/image choice and native HLS
+support are deferred to this phase, not assumed by phase 1.
+
+## Phase 3: audio UI and embedded text subtitles (pending phase 2)
+
+Objective: integrate verified audio tracks and supported embedded text subtitles into the player while
+preserving resume/progress, source changes and remote navigation.
+
+Approach and file budget are deferred until the phase 2 gate passes. Reuse its proven probe/HLS flow;
+retain direct playback for sources without that capability. Do not silently add an HLS library, recode video
+on the Pi 3 or substitute another player's backend. Bitmap subtitle support remains outside these phases.
+
+Verification: real track changes, close/reopen, seek/resume, source changes, server-unavailable fallback,
+three viewport sizes and the physical TV. A failed phase 2 gate requires revisiting this approach before
+production infrastructure or the public client contract changes.

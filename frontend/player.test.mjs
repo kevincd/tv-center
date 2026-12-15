@@ -104,6 +104,30 @@ test('native header select keys are not intercepted', () => {
   remoteKey({ key: 'ArrowDown', preventDefault() { assert.fail('header control was intercepted') } })
 })
 
+test('dialog subtitle selects use native Up/Down and keep Left/Right and Tab navigation', () => {
+  const { elements, element, document } = setup()
+  const dialog = element('vdlg')
+  const subtitles = element('subtitles', 'SELECT')
+  dialog.querySelectorAll = selector => {
+    assert.ok(selector.includes('select:not(:disabled)'))
+    return [elements['#vurl'], subtitles, elements['#vclose']]
+  }
+  subtitles.focus()
+  for (const key of ['ArrowUp', 'ArrowDown', 'Enter']) {
+    remoteKey({ key, preventDefault() { assert.fail('native subtitle selector was intercepted') } })
+  }
+  remoteKey({ key: 'Tab', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vclose'])
+  remoteKey({ key: 'Tab', shiftKey: true, preventDefault() {} })
+  assert.equal(document.activeElement, subtitles)
+  remoteKey({ key: 'ArrowRight', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vclose'])
+  remoteKey({ key: 'ArrowLeft', preventDefault() {} })
+  assert.equal(document.activeElement, subtitles)
+  remoteKey({ key: 'ArrowLeft', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vurl'])
+})
+
 
 test('remote enters card options, activates them natively and returns to the grid', () => {
   const { cards, element, document } = setup()

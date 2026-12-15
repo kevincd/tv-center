@@ -28,27 +28,51 @@ export async function torrRequest (base, action, item) {
     body.save_to_db = true
   } else if (action === 'stat') {
     path = '/stream?link=' + encodeURIComponent(torrentHash(item.hash)) + '&stat'
+  } else if (action === 'subs' || action === 'subtitle') {
+    torrentStream(base, item.hash, item.file) // validate the same 1-based video ID used for playback
+    path = '/subs/' + encodeURIComponent(item.hash) + '/' + item.file
+    if (action === 'subtitle') {
+      if (!Number.isInteger(item.track) || item.track < 1) throw new Error('TorrServer devolvió un subtítulo no válido.')
+      path += '?track=' + item.track + '&format=vtt&encoding=utf8'
+    }
   } else if (action === 'rem') {
     body.hash = torrentHash(item && item.hash)
   } else if (action !== 'list') throw new Error('Operación no válida.')
+  var get = action === 'stat' || action === 'subs' || action === 'subtitle'
   var controller = typeof AbortController === 'function' ? new AbortController() : null
   var timer, timeout = new Promise(function (_, reject) {
     timer = setTimeout(function () {
       if (controller) controller.abort()
       reject(new Error('TorrServer tarda demasiado. Reintenta y comprueba los peers del torrent.'))
-    }, action === 'stat' ? 90000 : 15000)
+    }, action === 'stat' ? 90000 : action === 'subtitle' ? 70000 : 15000)
   })
   try {
     var response = await Promise.race([fetch(base + path, {
-      method: action === 'stat' ? 'GET' : 'POST',
-      headers: action === 'stat' ? {} : { 'Content-Type': 'application/json' },
-      body: action === 'stat' ? undefined : JSON.stringify(body),
+      method: get ? 'GET' : 'POST',
+      headers: get ? {} : { 'Content-Type': 'application/json' },
+      body: get ? undefined : JSON.stringify(body),
       cache: 'no-store', signal: controller ? controller.signal : undefined
     }), timeout])
-    if (!response.ok) throw new Error('TorrServer no pudo completar la operación (HTTP ' + response.status + ').')
+    if (!response.ok) {
+      if (action === 'subs' || action === 'subtitle') throw new Error('No se pudieron cargar los subtítulos (HTTP ' + response.status + '). Puedes seguir viendo el vídeo y reintentar.')
+      throw new Error('TorrServer no pudo completar la operación (HTTP ' + response.status + ').')
+    }
     if (action === 'rem') return // TorrServer answers rem with an empty body
-    var data = await response.json()
-    if (action === 'list') {
+    if (action === 'subtitle') {
+      var text = await Promise.race([response.text(), timeout])
+      if (text.length > 2 * 1024 * 1024 || !/^\uFEFF?WEBVTT(?:[\s]|$)/.test(text)) throw new Error('El subtítulo no está en un formato compatible.')
+      return text
+    }
+    var data = await Promise.race([response.json(), timeout])
+    if (action === 'subs') {
+      if (!Array.isArray(data)) throw new Error('La lista de subtítulos no es válida.')
+      return data.filter(function (track, index, all) {
+        return track && Number.isInteger(track.index) && track.index > 0 && typeof track.name === 'string' && track.name.trim() &&
+          all.findIndex(function (other) { return other && other.index === track.index }) === index
+      }).map(function (track) {
+        return { index: track.index, name: String(track.title || track.name).slice(0, 500), lang: /^[a-z]{2,3}(?:-[a-zA-Z0-9]+)*$/.test(track.lang || '') ? track.lang : 'und' }
+      })
+    } else if (action === 'list') {
       if (data === null) return []
       if (!Array.isArray(data)) throw new Error('Respuesta de TorrServer no válida.')
       data.forEach(function (torrent) { torrentHash(torrent.hash) })
