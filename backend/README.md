@@ -161,3 +161,13 @@ SQL merges by ID, updates only changed values and retains previously imported
 titles. It never writes profiles/lists. Check remaining Free write quota before
 refreshing (initial 20k rows plus indexes is about 80k writes); do not run it
 repeatedly in one day. Keep datasets and generated SQL outside the repository.
+
+Media list entries also include nullable `poster`, resolved using Cinemeta's typed
+IMDb endpoint (one-hour edge cache, eight-second timeout). Unavailable/invalid
+artwork returns null without hiding the title. No language is sent.
+`GET /api/media/:imdb/torrents` searches The RarBg by the stored title and category
+(60-second edge cache), retains only exact returned IMDb matches, and returns
+`{ items: [torrent] }` in the existing library-compatible format. Magnets are rebuilt
+from validated hashes; missing/unverified IMDb associations are omitted. An unknown
+title returns 404, upstream failure returns a retryable Spanish 502. An empty list
+means no verified releases, not necessarily that no torrents exist anywhere.

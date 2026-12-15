@@ -3,6 +3,14 @@ import { mediaService } from './media-service.mjs'
 
 export async function mediaController(request, env, fail) {
   if (request.method !== 'GET') fail(405, 'Método no permitido')
+  var path = new URL(request.url).pathname
+  var service = mediaService(mediaRepository(env.DB), fail)
+  if (path !== '/api/media') {
+    var match = path.match(/^\/api\/media\/(tt\d{5,12})\/torrents$/)
+    if (!match) fail(404, 'Ruta no encontrada')
+    if (new URL(request.url).search) fail(400, 'Filtro no válido')
+    return service.torrents(match[1])
+  }
   var params = new URL(request.url).searchParams, filters = {}
   for (var key of params.keys()) {
     if (!['name', 'type', 'rating', 'year'].includes(key) || params.getAll(key).length !== 1) fail(400, 'Filtro no válido')
@@ -26,5 +34,5 @@ export async function mediaController(request, env, fail) {
     if (!/^\d{4}$/.test(year) || +year < 1800 || +year > 2100) fail(400, 'Año no válido')
     filters.year = +year
   }
-  return mediaService(mediaRepository(env.DB)).list(filters)
+  return service.list(filters)
 }

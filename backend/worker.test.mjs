@@ -251,6 +251,7 @@ test('progress is saved per profile, torrent and file, updated in place and mark
 })
 
 test('media filters combine at the HTTP boundary and reject invalid input', async function (t) {
+  t.mock.method(globalThis, 'fetch', async function () { return Response.json({ meta: null }) })
   var f = fixture(t)
   await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
   await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
@@ -265,4 +266,54 @@ test('media filters combine at the HTTP boundary and reject invalid input', asyn
   assert.equal((await f.request('/media', 'POST', {})).status, 405)
   f.restart()
   assert.equal((await f.request('/media?type=series')).data.items[0].title, 'Breaking Bad')
+})
+
+test('media artwork and torrents use trusted identity, fixed hosts, no language and valid magnets', async function (t) {
+  var f = fixture(t), calls = []
+  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
+  var badPoster = false, failTorrents = false, failMetadata = false
+  t.mock.method(globalThis, 'fetch', async function (url, options) {
+    url = new URL(url)
+    calls.push(url)
+    assert.ok(options.signal)
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      if (failMetadata) throw new Error('Offline')
+      var type = url.pathname.includes('/movie/') ? 'movie' : 'series'
+      return Response.json({ meta: { id: type === 'movie' ? 'tt0133093' : 'tt0903747', type: type,
+        poster: badPoster ? 'javascript:alert(1)' : 'https://images.metahub.space/poster/small/tt0133093/img' } })
+    }
+    assert.equal(url.hostname, 'therarbg.to')
+    assert.equal(url.searchParams.get('q'), 'The Matrix')
+    assert.equal(url.searchParams.get('category'), 'movies')
+    assert.equal(url.searchParams.has('language'), false)
+    if (failTorrents) return new Response('Error', { status: 429 })
+    return Response.json({ results: [
+      { infoHash: hash.toUpperCase(), imdb: 'tt0133093', name: 'The Matrix 1999', seeders: 10, size: 100 },
+      { infoHash: hash, imdb: 'tt0133093', name: 'Duplicate', seeders: 5 },
+      { infoHash: 'b'.repeat(40), imdb: 'tt0234215', name: 'Wrong sequel' },
+      { infoHash: 'x', imdb: 'tt0133093', name: 'Invalid hash' },
+      { infoHash: 'c'.repeat(40), name: 'No verified identity' }
+    ] })
+  })
+  var list = (await f.request('/media')).data.items
+  assert.ok(list.every(function (it) { return it.poster.startsWith('https://') }))
+  assert.ok(calls.some(function (url) { return url.pathname === '/meta/series/tt0903747.json' }))
+  var releases = (await f.request('/media/tt0133093/torrents')).data.items
+  assert.equal(releases.length, 1)
+  assert.equal(releases[0].id, hash)
+  assert.equal(new URL(releases[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
+  assert.equal(releases[0].lang, 'all')
+  var profile = (await f.request('/profiles', 'POST', { name: 'Media viewer' })).data.profile.id
+  assert.equal((await f.request('/profiles/' + profile + '/lists/favorites/' + hash, 'PUT', releases[0])).status, 200)
+  badPoster = true
+  assert.equal((await f.request('/media?type=movie')).data.items[0].poster, null)
+  failMetadata = true
+  assert.equal((await f.request('/media?type=movie')).data.items[0].title, 'The Matrix')
+  assert.equal((await f.request('/media/tt0133093/torrents')).data.items.length, 1)
+  failTorrents = true
+  assert.equal((await f.request('/media/tt0133093/torrents')).status, 502)
+  assert.equal((await f.request('/media/tt9999999/torrents')).status, 404)
+  assert.equal((await f.request('/media/nope/torrents')).status, 404)
+  assert.equal((await f.request('/media/tt0133093/torrents?url=https://evil.example')).status, 400)
 })

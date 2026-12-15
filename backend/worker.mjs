@@ -91,7 +91,7 @@ async function rarbg(request) {
 
 async function route(request, env) {
   var path = new URL(request.url).pathname
-  if (path === '/api/media') return mediaController(request, env, fail)
+  if (path === '/api/media' || path.startsWith('/api/media/')) return mediaController(request, env, fail)
   if (path === '/api/rarbg') return rarbg(request)
   if (path === '/api/languages') {
     if (request.method !== 'GET') fail(405, 'Método no permitido')
