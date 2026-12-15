@@ -24,7 +24,7 @@ backend. For profiles and lists, start Wrangler using [the backend guide](../bac
 - `src/app.jsx`: React App state and request lifecycle.
 - `src/components/`: one file per component; dialogs own focus (`src/dialog.js`) and video cleanup.
 - `src/api.js`: backend client, `API_BASE` and remembered profile.
-- `src/catalog.js`: torrent sources, filters, titles and in-memory poster cache.
+- `src/catalog.js`: torrent sources, filters, titles and in-memory metadata/poster caches.
 - `src/media.js`, `src/remote.js`: URL validation and remote navigation.
 - `src/torrserver.js`: magnet submission, saved downloads, file metadata and stream URLs.
 - `src/styles.css`: existing Spanish dark theme.
@@ -50,6 +50,14 @@ Worker deployment remains separate.
 
 Existing profile IDs, lists, API requests and the `tv-center-profile:<API URL>`
 localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
+
+The **Tipo** filter requests movies (**Películas**), series (**Series**) or both (**Todos**)
+directly from The RarBg or YourBittorrent using their category query parameter. Changing it starts a new
+source search. It is disabled for CSV/custom sources, profile lists and downloads. Returned torrents are
+never filtered by Cinemeta. Cinemeta supplies informational type labels and posters by IMDb or a unique
+title/year match; ambiguous results, unavailable metadata and requests exceeding ten seconds show
+**Sin identificar** and remain visible. Metadata uses only memory and never changes saved list entries.
+Reload the page to retry failed lookups.
 
 ## Downloads
 

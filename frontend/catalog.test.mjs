@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fmtSize, keep, libraryItem, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
 import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
@@ -53,6 +53,42 @@ test('YourBittorrent uses the language fallback query and filters low-seed relea
   assert.deepEqual(items, [{ id: hash, title: 'Movie English', description: '2.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10, size: 2048 }])
 })
 
+test('type is sent to RarBg and YourBittorrent in the query without filtering returned content', async () => {
+  for (const [source, categories] of [['rarbg', ['movies,tv', 'movies', 'tv']], ['ybt', [null, '1', '3']]]) {
+    for (const [i, type] of ['all', 'movie', 'series'].entries()) {
+      const calls = mockJSON({ results: [{ infoHash: hash, infohash: hash, name: 'Unidentified release', seeders: 10, seeds: 10, size: 1024, size_bytes: 1024 }] })
+      const items = await searchTorrents({ source, type, lang: 'all', languages, minSeeds: 5, query: 'release & test' })
+      assert.equal(calls.length, 1, 'source search must not wait for or depend on Cinemeta')
+      assert.equal(calls[0].searchParams.get('category'), categories[i])
+      assert.equal(calls[0].searchParams.get('q'), 'release & test')
+      assert.equal(items.length, 1, 'unidentified results from the source must stay visible')
+    }
+  }
+})
+
+test('sources without category support retain their query and results when type is provided', async () => {
+  let calls = mockJSON({ torrents: [{ infohash: hash, name: 'Unknown recording', seeders: 10, size_bytes: 1024 }] })
+  const options = { type: 'movie', lang: 'all', languages, minSeeds: 5, query: 'recording' }
+  assert.equal((await searchTorrents({ ...options, source: 'csv' })).length, 1)
+  assert.equal(calls[0].href, 'https://torrents-csv.com/service/search?size=48&q=recording')
+  calls = mockJSON([{ h: hash, n: 'Unknown recording', s: 10 }])
+  const custom = { url: 'https://custom.example/search?q={q}', results: '', hash: 'h', title: 'n', seeds: 's' }
+  assert.equal((await searchTorrents({ ...options, source: 'custom', custom })).length, 1)
+  assert.equal(calls[0].href, 'https://custom.example/search?q=recording')
+})
+
+test('RarBg preserves the selected category when retrying through the Worker proxy', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(new URL(url))
+    if (calls.length === 1) return Promise.reject(new TypeError('DNS blocked'))
+    return Promise.resolve({ json: () => Promise.resolve({ results: [] }) })
+  }
+  await searchTorrents({ source: 'rarbg', type: 'series', proxy: 'https://api.example/api/rarbg', lang: 'Spanish', languages, minSeeds: 5, query: '' })
+  assert.equal(calls[0].searchParams.get('category'), 'tv')
+  assert.equal(calls[1].search, calls[0].search)
+})
+
 test('CSV searches castellano/all fallbacks and builds magnets from infohash', async () => {
   const calls = mockJSON({ torrents: [{ infohash: hash, name: 'Movie Castellano', seeders: 10, size_bytes: 1024 }] })
   const items = await searchTorrents({ source: 'csv', lang: 'Spanish', languages, minSeeds: 5, query: '' })
@@ -75,6 +111,120 @@ test('poster resolution falls back to the selected Wikipedia language and caches
   const count = calls.length
   assert.equal(await posterFor(item, 'es'), 'https://images.test/poster.jpg')
   assert.equal(calls.length, count)
+})
+
+test('IMDb poster lookup tries series when the movie endpoint has no match', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(url)
+    return Promise.resolve({ json: () => url.includes('/meta/series/')
+      ? Promise.resolve({ meta: { id: 'tt0903747', type: 'series', name: 'Breaking Bad', poster: 'https://images.test/series.jpg' } })
+      : Promise.reject(new SyntaxError('empty response')) })
+  }
+  assert.equal(await posterFor({ title: 'Breaking Bad S01E01', imdb: 'tt0903747' }, 'en'), 'https://images.test/series.jpg')
+  assert.ok(calls.some(url => url.includes('/meta/movie/tt0903747.json')))
+  assert.ok(calls.some(url => url.includes('/meta/series/tt0903747.json')))
+})
+
+test('Cinemeta classifies IMDb movies and series independently of poster availability', async () => {
+  for (const [id, type] of [['tt1000001', 'movie'], ['tt1000002', 'series']]) {
+    globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve(url.includes('/' + type + '/')
+      ? { meta: { id, type, name: 'Identified title' } } : {}) })
+    assert.deepEqual(await metadataFor({ title: 'Unrelated translated release name', imdb: id }), { type, poster: null })
+  }
+})
+
+test('Cinemeta rejects mismatched IDs and unsupported types', async () => {
+  mockJSON({ meta: { id: 'tt1000004', type: 'movie', poster: 'https://images.test/wrong.jpg' } })
+  assert.equal(await metadataFor({ title: 'Wrong ID', imdb: 'tt1000003' }), null)
+  mockJSON({ meta: { id: 'tt1000005', type: 'channel' } })
+  assert.equal(await metadataFor({ title: 'A channel', imdb: 'tt1000005' }), null)
+})
+
+test('conflicting IMDb endpoints require title/year corroboration instead of preferring movies', async () => {
+  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve({ meta: url.includes('/movie/')
+    ? { id: 'tt1000006', type: 'movie', name: 'Unrelated Movie', releaseInfo: '1975' }
+    : { id: 'tt1000006', type: 'series', name: 'Confirmed Series', releaseInfo: '2008–2013' } }) })
+  assert.deepEqual(await metadataFor({ title: 'Confirmed.Series.S01E01', imdb: 'tt1000006' }), { type: 'series', poster: null })
+  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve({ meta: {
+    id: 'tt1000007', type: url.includes('/movie/') ? 'movie' : 'series', name: 'Unknown Original Name', releaseInfo: '2021'
+  } }) })
+  assert.equal(await metadataFor({ title: 'Translated Ambiguous Name', imdb: 'tt1000007' }), null)
+})
+
+test('IMDb response cache allows each release title to disambiguate independently', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(url)
+    return Promise.resolve({ json: () => Promise.resolve({ meta: url.includes('/movie/')
+      ? { id: 'tt1000008', type: 'movie', name: 'Unrelated Feature', releaseInfo: '1970' }
+      : { id: 'tt1000008', type: 'series', name: 'Actual Series', releaseInfo: '2010–2015' } }) })
+  }
+  assert.equal(await metadataFor({ title: 'Translated Unknown Title', imdb: 'tt1000008' }), null)
+  assert.deepEqual(await metadataFor({ title: 'Actual.Series.S01E01', imdb: 'tt1000008' }), { type: 'series', poster: null })
+  assert.equal(calls.length, 2)
+})
+
+test('a failed IMDb endpoint cannot turn unrelated content from the other endpoint into a movie', async () => {
+  globalThis.fetch = url => url.includes('/movie/')
+    ? Promise.resolve({ json: () => Promise.resolve({ meta: { id: 'tt1000009', type: 'movie', name: 'Wrong Feature', releaseInfo: '1970' } }) })
+    : Promise.reject(new Error('series endpoint unavailable'))
+  assert.equal(await metadataFor({ title: 'Actual Series', imdb: 'tt1000009' }), null)
+})
+
+test('title lookup requires a unique exact title and matching year across both types', async () => {
+  let calls = mockJSON({ metas: [
+    { id: 'tt2000001', type: 'movie', name: 'Exact Title Match', releaseInfo: '2021' },
+    { id: 'tt2000002', type: 'movie', name: 'Exact Title Match Again', releaseInfo: '2022' },
+    { id: 'tt2000003', type: 'movie', name: 'Exact Title Match', releaseInfo: '2022', poster: 'https://images.test/exact.jpg' }
+  ] })
+  assert.deepEqual(await metadataFor({ title: 'Exact.Title.Match.2022.1080p' }), { type: 'movie', poster: 'https://images.test/exact.jpg' })
+  assert.equal(calls[0].pathname, '/catalog/movie/top/search=Exact%20Title%20Match.json')
+  mockJSON({ metas: [
+    { id: 'tt2000004', type: 'movie', name: 'Ambiguous Match', releaseInfo: '2023' },
+    { id: 'tt2000005', type: 'series', name: 'Ambiguous Match', releaseInfo: '2023-' }
+  ] })
+  assert.equal(await metadataFor({ title: 'Ambiguous.Match.2023.WEB-DL' }), null)
+  mockJSON({ metas: [{ id: 'tt2000006', type: 'movie', name: 'Wrong Year', releaseInfo: '2000' }] })
+  assert.equal(await metadataFor({ title: 'Wrong.Year.2024.1080p' }), null)
+  mockJSON({ metas: [{ id: 'tt2000007', type: 'movie', name: 'Similar Name Extra', releaseInfo: '2024' }] })
+  assert.equal(await metadataFor({ title: 'Similar.Name.2024.1080p' }), null)
+})
+
+test('series title lookup recognizes a unique series without a year and ignores missing posters', async () => {
+  mockJSON({ metas: [{ id: 'tt3000001', type: 'series', name: 'Unique Series', releaseInfo: '2020-' }] })
+  assert.deepEqual(await metadataFor({ title: 'Unique.Series.S01E02.1080p' }), { type: 'series', poster: null })
+})
+
+test('classification and posters share in-flight Cinemeta requests across release variants', async () => {
+  const calls = mockJSON({ meta: { id: 'tt4000001', type: 'movie', name: 'Shared Lookup', poster: 'https://images.test/shared.jpg' } })
+  const item = { title: 'Shared.Lookup.2021.1080p', imdb: 'tt4000001' }
+  const [meta, poster, variant] = await Promise.all([
+    metadataFor(item), posterFor(item, 'es'), metadataFor({ ...item, title: 'Shared.Lookup.2021.2160p' })
+  ])
+  assert.deepEqual(meta, { type: 'movie', poster: 'https://images.test/shared.jpg' })
+  assert.equal(poster, meta.poster)
+  assert.deepEqual(variant, meta)
+  assert.equal(calls.length, 2)
+})
+
+test('metadata failures and no matches remain unidentified even when Wikipedia finds a poster', async () => {
+  globalThis.fetch = () => Promise.reject(new Error('offline'))
+  assert.equal(await metadataFor({ title: 'Offline Unique Release' }), null)
+  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve(url.includes('wikipedia.org')
+    ? { query: { pages: { one: { index: 1, description: 'película', thumbnail: { source: 'https://images.test/unidentified.jpg' } } } } }
+    : { metas: [] }) })
+  const item = { title: 'Unidentified Unique Release' }
+  assert.equal(await posterFor(item, 'es'), 'https://images.test/unidentified.jpg')
+  assert.equal(await metadataFor(item), null)
+})
+
+test('an unresponsive metadata service stops loading after ten seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  globalThis.fetch = () => new Promise(() => {})
+  const pending = metadataFor({ title: 'Unresponsive Unique Release' })
+  t.mock.timers.tick(10000)
+  assert.equal(await pending, null)
 })
 
 test('Russian filters RarBg on the server and other sources by RUS or Cyrillic markers', async () => {
@@ -149,7 +299,7 @@ test('a language added to the table drives the query, markers and RarBg paramete
 })
 
 test('library entries keep the torrent and add poster, clean name, year, source and language', async () => {
-  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve(url.includes('cinemeta') ? { meta: { poster: 'https://images.metahub.space/p.jpg' } } : {}) })
+  globalThis.fetch = url => Promise.resolve({ json: () => Promise.resolve(url.includes('/meta/movie/') ? { meta: { id: 'tt0133093', type: 'movie', name: 'The Matrix', poster: 'https://images.metahub.space/p.jpg' } } : {}) })
   const it = { id: hash, title: 'The.Matrix.1999.1080p.BluRay.Castellano', description: '1.0 GB · 9 seeds', magnet: 'magnet:test', seeds: 9, size: 1024 ** 3, imdb: 'tt0133093' }
   const entry = await libraryItem(it, { source: 'rarbg', lang: 'Spanish', wiki: 'es' })
   assert.deepEqual(entry, { ...it, source: 'rarbg', lang: 'Spanish', name: 'The Matrix', year: 1999, poster: 'https://images.metahub.space/p.jpg' })

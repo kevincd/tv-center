@@ -20,6 +20,8 @@ function App () {
   var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('Spanish'), [minSeeds, setMinSeeds] = useState(5)
   var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
+  var [type, setType] = useState('all')
+  var typeSupported = source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
   var [languages, setLanguages] = useState(defaultLanguages) // the API copy replaces the bundled one when reachable
   var [server, setServer] = useState(function () {
@@ -47,7 +49,7 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', lang: lang, languages: languages, minSeeds: minSeeds, query: query }).then(function (results) {
+    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: lang, languages: languages, minSeeds: minSeeds, query: query }).then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
@@ -55,7 +57,7 @@ function App () {
       if (active) setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
-  }, [source, lang, minSeeds, query, view]) // sources/languages only matter when source/lang change
+  }, [source, searchType, lang, minSeeds, query, view]) // sources/languages only matter when source/lang change
 
   function selectProfile (id) {
     var version = ++profileReq.current
@@ -190,6 +192,9 @@ function App () {
         {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
       </select></label>
       <button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</button>
+      <label>Tipo <select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
+        <option value="all">Todos</option><option value="movie">Películas</option><option value="series">Series</option>
+      </select></label>
       <label>Idioma <select id="lang" aria-label="Idioma" value={lang} onChange={function (e) { setLang(e.target.value) }}>
         {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
         <option value="all">Cualquiera</option>

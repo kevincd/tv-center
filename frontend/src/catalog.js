@@ -1,4 +1,4 @@
-var posters = {}, enc = encodeURIComponent
+var posters = {}, metadata = Object.create(null), enc = encodeURIComponent
 
 function fmtSize (n) {
   var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0
@@ -14,7 +14,8 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 // Fuentes de datos: normalizan a { id, title, description, magnet, seeds, imdb? }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
-  var qs = 'category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
+  var category = options.type === 'movie' ? 'movies' : options.type === 'series' ? 'tv' : 'movies,tv'
+  var qs = 'category=' + category + '&sort=seeders&limit=50&q=' + enc(q)
   if (lang !== 'all') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
@@ -27,8 +28,10 @@ function searchRarbg (q, options) {
     })
   })
 }
-function searchYbt (q) { // CORS abierto; sin filtro de idioma en el servidor
+function searchYbt (q, options) { // CORS abierto; sin filtro de idioma en el servidor
   var u = 'https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=' + enc(q)
+  if (options.type === 'movie') u += '&category=1'
+  else if (options.type === 'series') u += '&category=3'
   return getJSON(u).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeds || 0
@@ -90,26 +93,53 @@ function titleOf (name) {
   }
   return (kept.join(' ') + ' ' + year).trim()
 }
-// Carátula: Cinemeta (imágenes de TMDB, sin clave) y, si no hay, Wikipedia. Solo se guarda la URL en memoria.
+// Cinemeta metadata is shared by classification and posters, including pending requests.
 var CM = 'https://v3-cinemeta.strem.io/'
-function cinemetaPoster (it) {
+function metadataFor (it) {
   var t = titleOf(it.title)
+  var imdb = /^tt\d+$/.test(it.imdb || '') ? it.imdb : ''
+  var key = imdb || t.toLowerCase()
   var year = (t.match(/\b(19\d\d|20\d\d)\b/g) || []).pop() || ''
-  var pick = function (j) {
-    if (j.meta) return j.meta.poster || null
-    var ok = (j.metas || []).filter(function (m) { return m.poster })
-    var m = ok.filter(function (x) { return year && x.releaseInfo === year })[0] || ok[0]
-    return m ? m.poster : null
+  var name = year ? t.slice(0, -5).trim() : t
+  function normalized (value) {
+    return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9À-ɏЀ-ӿ]+/g, '')
   }
-  var urls = it.imdb
-    ? ['meta/movie/' + it.imdb + '.json', 'meta/series/' + it.imdb + '.json']
-    : ['catalog/movie/top/search=' + enc(t) + '.json', 'catalog/series/top/search=' + enc(t) + '.json']
-  return urls.reduce(function (p, u) {
-    return p.then(function (src) {
-      if (src) return src
-      return getJSON(CM + u).then(pick).catch(function () { return null })
+  function matchesTitle (m) {
+    return normalized(m.name) === normalized(name) && (!year || String(m.releaseInfo || '').slice(0, 4) === year)
+  }
+  function pick (result) {
+    if (!result) return null
+    var matches = result.matches
+    // Wrong-type IMDb endpoints can return unrelated content with the requested ID.
+    if (imdb && (matches.length > 1 || result.incomplete)) matches = matches.filter(matchesTitle)
+    return matches.length === 1 ? { type: matches[0].type, poster: matches[0].poster || null } : null
+  }
+  if (metadata[key]) return metadata[key].then(pick)
+  var request = Promise.all(['movie', 'series'].map(function (type) {
+    var url = imdb ? 'meta/' + type + '/' + imdb + '.json' : 'catalog/' + type + '/top/search=' + enc(name) + '.json'
+    return getJSON(CM + url).then(function (j) {
+      var list = imdb ? (j.meta ? [j.meta] : []) : (Array.isArray(j.metas) ? j.metas : [])
+      return list.filter(function (m) {
+        if (!m || m.type !== type || !/^tt\d+$/.test(m.id || '')) return false
+        if (imdb) return m.id === imdb
+        return matchesTitle(m)
+      })
+    }).catch(function (error) {
+      if (imdb) return null // Cinemeta may return an empty/non-JSON response for the wrong type.
+      throw error
     })
-  }, Promise.resolve(null))
+  })).then(function (lists) {
+    var matches = (lists[0] || []).concat(lists[1] || []).filter(function (m, i, all) {
+      return all.findIndex(function (other) { return other.id === m.id && other.type === m.type }) === i
+    })
+    return { matches: matches, incomplete: !lists[0] || !lists[1] }
+  })
+  // A slow/unavailable metadata service must not leave the type filter loading forever.
+  metadata[key] = new Promise(function (resolve) {
+    var timer = setTimeout(function () { resolve(null) }, 10000)
+    request.then(function (result) { clearTimeout(timer); resolve(result) }, function () { clearTimeout(timer); resolve(null) })
+  })
+  return metadata[key].then(pick)
 }
 function wikiPoster (name, wiki) {
   var t = titleOf(name)
@@ -133,7 +163,8 @@ function posterFor (it, wiki) {
   if (it.poster) return Promise.resolve(it.poster) // saved in a profile list
   var key = it.imdb || wiki + '|' + titleOf(it.title)
   if (posters[key] !== undefined) return Promise.resolve(posters[key])
-  return cinemetaPoster(it).catch(function () { return null }).then(function (src) {
+  return metadataFor(it).then(function (meta) {
+    var src = meta && meta.poster
     return src || wikiPoster(it.title, wiki).catch(function () { return null })
   }).then(function (src) {
     posters[key] = src
@@ -161,4 +192,4 @@ function searchTorrents (options) {
   })
 }
 
-export { fmtSize, magnetFor, keep, titleOf, posterFor, libraryItem, searchTorrents }
+export { fmtSize, magnetFor, keep, titleOf, metadataFor, posterFor, libraryItem, searchTorrents }

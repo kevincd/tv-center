@@ -22,7 +22,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 ## App shell (`src/app.jsx`)
 - The only stateful component, `App`. Adds `html.tv` when the UA matches `Tizen|SMART-TV|Web0S`.
 - State by module:
-  - Search: `source`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
+  - Search: `source`, `type`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
     `items`, `searchStatus`.
   - Custom sources: `sources`, `sourcesOpen`.
   - Profiles/lists: `profiles` (null = loading), `profileId`, `lists` (null = none loaded), `accountStatus`,
@@ -32,7 +32,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
   - Views/dialogs: `view` (`catalog` | `downloads` | `favorites` | `downloaded` | `wishlist`),
     `torrent` (open TorrentDialog), `player` (`{ url }`, seeded from `?play=`).
 - Header controls (ids are used by tests and focus fallbacks): `#vopen`, `#profile`, `#pnew`, `#view`,
-  `#q`, `#source`, `#sopen`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
+  `#q`, `#source`, `#sopen`, `#type`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
 - On mount: if `apiBase` is set, loads `/api/sources` and `/api/languages` (errors ignored) and profiles.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
@@ -56,13 +56,19 @@ Business rules:
 - Empty query: The RarBg browses the top seeded titles of the language; the other sources need a term
   and search the language's `query` (`castellano`, `english`, `rus`) or `1080p` (all).
 - Results are filtered and capped at 48. One card per torrent, so the same title can repeat.
+- `#type` filters the source query: Todos (`all`, default), Películas (`movie`), Series (`series`). Changing
+  it starts a new search. Never filter returned torrents by Cinemeta's classification: unidentified results
+  must remain visible. RarBg uses `category=movies,tv|movies|tv`; YourBittorrent uses no category, `1` or `3`.
+  The control is disabled and displays Todos outside the catalog or for CSV/custom sources, which have no
+  supported type query. The chosen type is retained for returning to a supported catalog source.
 
 Sources (client-side, must allow CORS):
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=&language=Spanish|English|Russian&min_seeders=N`.
   Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`. No key, 30 req/min. If the direct request fails
   (some Spanish ISP DNS resolve it to 127.0.0.1), the same query string is retried via `options.proxy`
   = `apiBase + '/api/rarbg'`.
-- YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=`. Returns `infohash`,
+- YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=` plus optional
+  `category=1` (movies) or `category=3` (television). Returns `infohash`,
   `magnet`, `seeds`, `size_bytes`.
 - torrents-csv: `https://torrents-csv.com/service/search?size=48&q=`. Returns `infohash`, `name`,
   `size_bytes`, `seeders` (max 25). The magnet is built with `magnetFor` (3 public trackers).
@@ -70,31 +76,42 @@ Sources (client-side, must allow CORS):
   public CORS proxies (rate-limited or key-gated).
 
 Implementation details:
-- `searchTorrents`/`keep` options: `{ source, custom, proxy, lang, languages, minSeeds, query }`.
+- `searchTorrents`/`keep` options: `{ source, custom, proxy, type, lang, languages, minSeeds, query }`.
 - Each `searchX` normalizes to the torrent item (root `AGENTS.md`); `searchTorrents` picks
   `{ rarbg, ybt, csv }[source]` or falls back to `searchCustom`.
 - The search effect cancels stale results with an `active` flag; it reruns on
-  `[source, lang, minSeeds, query, view]` and only while `view === 'catalog'`.
+  `[source, searchType, lang, minSeeds, query, view]` and only while `view === 'catalog'`.
 - `titleOf(name)` → `"Title year"`: drops site prefixes, extensions and bracketed tags, and cuts at the
   first quality/codec token (`JUNK`) or at the year.
 - `TorrentCard`: click/Enter opens `TorrentDialog`; the `.card-options` button ("Opciones") does the same
   (stops propagation). The card gets class `txt` (text-only)
   when no poster is found or the image fails.
+- Cards resolve `metadataFor` for an informational Película / Serie / Sin identificar label. Pending lookup
+  shows Identificando…; no match, ambiguity, failure or a 10 s timeout shows Sin identificar.
 - Status texts: `Cargando…`, `Sin resultados con estos filtros`, `No se pudo cargar la fuente…`.
 - Limitation: YourBittorrent, torrents-csv and custom sources hide releases without language tags
   unless `Cualquiera` (`all`) is chosen.
 
 ## Posters
-Files: `posterFor(it, wiki)`, `cinemetaPoster`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard` (`wiki` prop
+Files: `posterFor(it, wiki)`, `metadataFor(it)`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard` (`wiki` prop
 from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
-- Cinemeta (`https://v3-cinemeta.strem.io/`, no key): `meta/movie|series/<imdb>.json` when the item has
-  `imdb`, else `catalog/movie|series/top/search=<titleOf>.json`, preferring a match on the year.
-  Images come from `images.metahub.space`.
+- Cinemeta (`https://v3-cinemeta.strem.io/`, no key): queries both `meta/movie|series/<imdb>.json` for valid
+  IMDb IDs, else `catalog/movie|series/top/search=<clean title without year>.json`. `metadataFor` returns
+  `{ type, poster }` or null. IMDb matches require the returned ID and type; if both endpoints match, title/year
+  must disambiguate (the wrong-type endpoint can return unrelated content with the requested ID).
+  A partial IMDb response also requires title/year corroboration. Cached IMDb responses are disambiguated
+  separately for each release title, so a translated release cannot poison another release's classification.
+  Title searches require a unique exact title (ignoring accents, case and punctuation) and, when provided,
+  matching release year. Series use their first release year. A poster is optional and never evidence of type.
+  Pending/resolved response promises are shared in memory by IMDb or cleaned title, including empty results;
+  queries time out after 10 s. Images come from `images.metahub.space`.
 - Fallback: Wikipedia `generator=search` + `pageimages` on the language's `wiki` subdomain; takes
   the first result whose description looks like a film/series or contains the year.
 - Cache: module-level `posters` map, key `imdb` or `<wiki lang>|<titleOf>`; stores the URL or `null`.
   Only in memory, never persisted.
-- Limitation: ambiguous titles can show another title's art.
+- Wikipedia remains an artwork fallback only and never classifies content. Saved posters are retained.
+- Limitations: translated titles or episode years differing from a series' first year can remain unidentified;
+  Wikipedia's fallback can still show unrelated art. Metadata failures are retried on page reload.
 
 ## Profiles and lists
 Files: `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
