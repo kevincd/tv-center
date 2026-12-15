@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
@@ -248,4 +248,21 @@ test('progress is saved per profile, torrent and file, updated in place and mark
   assert.equal((await f.request(path + '/' + hash + '/0', 'PUT', { path: 'x', position: 1, duration: 10 })).status, 400)
   assert.equal((await f.request(path + '/' + hash + '/1', 'DELETE')).status, 405)
   assert.equal((await f.request('/profiles/' + crypto.randomUUID() + '/progress')).status, 404)
+})
+
+test('media filters combine at the HTTP boundary and reject invalid input', async function (t) {
+  var f = fixture(t)
+  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
+  assert.deepEqual((await f.request('/media')).data.items.map(function (it) { return it.id }), ['tt0903747', 'tt0133093'])
+  assert.equal((await f.request('/media?name=matrix&type=movie&year=1999&rating=8.5')).data.items[0].id, 'tt0133093')
+  for (var query of ['type=series&year=1999', 'rating=10', 'name=%27%20OR%201%3D1', 'name=%25']) {
+    assert.deepEqual((await f.request('/media?' + query)).data.items, [])
+  }
+  for (var query of ['type=tv', 'rating=', 'rating=11', 'rating=NaN', 'year=0', 'year=1999.0', 'name=', 'name=%00', 'type=movie&type=series', 'limit=500']) {
+    assert.equal((await f.request('/media?' + query)).status, 400, query)
+  }
+  assert.equal((await f.request('/media', 'POST', {})).status, 405)
+  f.restart()
+  assert.equal((await f.request('/media?type=series')).data.items[0].title, 'Breaking Bad')
 })

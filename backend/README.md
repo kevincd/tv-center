@@ -131,3 +131,33 @@ with the actual migration (only the D1 result envelope is adapted). It covers
 restart persistence, global access across IPs, independent profile lists, legacy
 data preservation, duplicate aliases, concurrent writes, validation and CORS.
 It does not replace a real Cloudflare deployment or Tizen hardware check.
+
+## IMDb media catalog
+
+`GET /api/media?type=movie&name=matrix&rating=8&year=1999` returns `{ items }`.
+Every filter is optional: `type=movie|series`, literal primary/original `name`
+substring (up to 200 characters), minimum `rating` 0–10 (one decimal), exact
+`year` 1800–2100. Unknown/repeated/empty filters return 400. Results are ordered
+by IMDb vote count descending then ID, capped at 24. Fields: `id` (IMDb ID),
+`title`, `originalTitle`, `type`, nullable `year`, `rating`, `votes`.
+
+IMDb datasets are daily snapshots for personal, non-commercial use:
+https://data.imdb.com/non-commercial-datasets/ . This application imports the
+20,000 most-voted rated non-adult movies/series, not the complete IMDb catalog.
+No daily import runs automatically. To initialize or refresh from `backend/`:
+
+```sh
+curl -fL https://datasets.imdbws.com/title.basics.tsv.gz -o /tmp/tv-imdb-basics.tsv.gz
+curl -fL https://datasets.imdbws.com/title.ratings.tsv.gz -o /tmp/tv-imdb-ratings.tsv.gz
+node scripts/import-imdb.mjs /tmp/tv-imdb-basics.tsv.gz /tmp/tv-imdb-ratings.tsv.gz /tmp/tv-imdb.sql
+npm run migrate:remote
+npx wrangler d1 execute DB --remote --file /tmp/tv-imdb.sql
+npm run deploy
+```
+
+The script reads gzip TSV streams offline with Node built-ins, joins by tconst,
+maps `tvSeries`/`tvMiniSeries` to `series` and preserves `\\N` years as null.
+SQL merges by ID, updates only changed values and retains previously imported
+titles. It never writes profiles/lists. Check remaining Free write quota before
+refreshing (initial 20k rows plus indexes is about 80k writes); do not run it
+repeatedly in one day. Keep datasets and generated SQL outside the repository.

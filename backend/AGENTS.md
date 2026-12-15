@@ -108,3 +108,12 @@ decisions and rollback: `ADR.md`.
 - A new frontend origin needs `ALLOWED_ORIGINS` updated and a deploy. Changing the Worker URL needs
   `API_BASE` in `frontend/src/api.js` plus a frontend build.
 - Free quotas: 100k requests/day, D1 5M row reads, 100k writes/day, 5 GB. Over quota → errors, never charges.
+
+## Media (IMDb catalog)
+- `media-controller.mjs` validates GET `/api/media` filters (`name`, `type=movie|series`,
+  minimum `rating`, exact `year`); `media-service.mjs` orchestrates; `media-repository.mjs`
+  owns the module's SQL. This is the requested exception to the existing single `data.mjs` repository.
+- `0004_media.sql` is additive. `scripts/import-imdb.mjs` streams official basics/ratings gzip
+  files offline and merges the 20k most-voted eligible titles. No imported data in git.
+- IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.
+- Plan/recovery: `MEDIA-PLAN.md`. Import commands, subset and quota caveats: `README.md`.

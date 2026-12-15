@@ -1,0 +1,25 @@
+# IMDb media catalog
+
+## Outcome and scope
+
+Browse movies and series from an IMDb-backed catalog, open a title to obtain its torrent releases, then use the existing torrent/list/download/player flow. The backend accepts name, type, minimum rating and exact year; the first frontend uses only type. Language filtering is outside this module. Existing direct torrent sources remain the static/offline fallback.
+
+Natural footprint: backend media controller/service/repository, migration, import script, Worker routing and boundary tests; frontend catalog wiring, media card/dialog, remote dialog handling and tests; generated assets and module documentation. The new API/schema and requested layering are authorized by the goal; the rationale is in ADR.md.
+
+## Phases
+
+1. Data/API: import IMDb basics and ratings, implement validated filters and deterministic 24-item results. Verify compressed fixtures, actual SQLite SQL and HTTP boundary tests, import production data, deploy Worker, smoke filters; commit/push.
+2. Enrichment: resolve posters with Cinemeta using known type/IMDb ID; fetch torrents for the selected title through a fixed upstream, without language filtering. Verify matching, normalization, upstream failure and production responses; commit/deploy/push.
+3. Frontend: make IMDb catalog available, filter by type, open remote-compatible releases dialog, preserve direct sources and list/download flows. Verify tests/build, HTTP browser layouts at 390/1366/1920 and keyboard/Back; commit/push and check Pages.
+
+## Decisions and recovery
+
+- IMDb supplies daily gzip TSV files, not a query API or posters: https://data.imdb.com/non-commercial-datasets/ . Join title.basics and title.ratings by tconst; movie maps to movie, tvSeries/tvMiniSeries to series. Exclude adult, episode and unrated titles. Missing year remains null.
+- D1 Free has 100k writes/day including indexes. Initial import is the 20,000 most-voted eligible titles, merged by ID, with two browse indexes. Refresh updates changed rows and retains previously imported titles. No destructive replacement and no imported data in git.
+- Ratings mean minimum averageRating (0–10), year is exact startYear, names match literal case-insensitive substrings in primary/original title. Default order is votes descending, then ID. Results capped at 24.
+- Fetch torrents on title opening, rather than one upstream query per card, to respect rate limits. Artwork failure must not hide IMDb titles; torrent failures must be visible and retryable.
+- Reuse the existing production DB, Free plan and source integrations. No runtime dependencies or secrets.
+
+## Evidence / next action
+
+Planning verified existing clean main (apart from unrelated .claude/), Node 26, installed tooling and Cloudflare OAuth access. Direct local therarbg.to is blocked; verify from Worker egress during phase 2. Phase 1 verified: 13 backend tests pass; official 2026-12-15 datasets imported (20,000 titles, 80,000 indexed writes, 2.95 MB DB). Worker version 1faf7969-d5b2-4119-ac3d-94bd3a1b803a deployed. Production name=matrix&type=movie&year=1999&rating=8.5 returns tt0133093, rating 8.7. Next: phase 2 enrichment. RarBg requires title text, not IMDb ID in q; query title and retain exact IMDb matches.

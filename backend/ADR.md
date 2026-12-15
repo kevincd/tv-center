@@ -85,3 +85,24 @@ entry writes, restart persistence and validation.
 Also check local Wrangler/D1 and browser profile/list/remote-control flows.
 Cloud deployment requires a Cloudflare account and D1 binding;
 the frontend needs the resulting API URL. See `README.md` for exact steps.
+
+## IMDb media catalog
+
+The requested media module uses controller → service → repository. The controller
+owns query validation, the service owns enrichment, and media-repository.mjs owns
+its SQL. Existing profile/list/source persistence stays in data.mjs.
+
+Import official non-commercial IMDb title.basics/title.ratings TSV snapshots with
+an offline Node streaming script. Do not fetch/decompress the complete datasets in
+a Free Worker request. Import the 20,000 most-voted non-adult movies and TV series
+(including miniseries), merging by IMDb ID without touching user data. This bounds
+initial indexed writes within D1 Free quotas; refresh only changed records and keep
+previously imported titles. The catalog is a subset, not the complete IMDb database.
+The dataset has no artwork: Cinemeta supplies posters by known IMDb ID and type.
+Fetch torrent releases only when opening a title; do not make a torrent query per
+card or filter this module by language. Preserve existing static torrent browsing
+when the backend is unavailable. Follow the non-commercial dataset terms and show
+IMDb attribution in the UI. See MEDIA-PLAN.md for phases and release evidence.
+
+Rollback: revert the relevant code commit; leave the additive media table unused.
+Deploy migrations and import before the Worker, then deploy frontend separately.
