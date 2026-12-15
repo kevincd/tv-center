@@ -32,6 +32,15 @@ test('adds the exact magnet persistently, lists server downloads and reads retur
   assert.equal(torrentStream(base, info.hash, videoFiles(info)[0].id), base + '/stream?link=' + hash + '&index=4&play')
 })
 
+test('removes a download by hash and accepts the empty response', async () => {
+  let request
+  globalThis.fetch = async (url, options) => { request = { url, options }; return { ok: true, json: async () => { throw new SyntaxError('empty') } } }
+  assert.equal(await torrRequest(base, 'rem', { hash }), undefined)
+  assert.equal(request.url, base + '/torrents')
+  assert.deepEqual(JSON.parse(request.options.body), { action: 'rem', hash })
+  await assert.rejects(torrRequest(base, 'rem', { hash: '../x' }), /torrent no válido/)
+})
+
 test('server configuration resolves the local proxy and rejects mixed content and credentials', () => {
   assert.equal(torrServerUrl('/torrent/', 'http://pi.test:8080/'), base)
   assert.equal(torrServerUrl('https://stream.test/', 'https://site.test/tv-center/'), 'https://stream.test')

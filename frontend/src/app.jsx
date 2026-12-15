@@ -23,7 +23,7 @@ function App () {
   var [server, setServer] = useState(function () {
     try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
   })
-  var [download, setDownload] = useState(null)
+  var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
@@ -167,7 +167,7 @@ function App () {
       </select></label>
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
-    {view === 'downloads' ? <Downloads base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
+    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
       return <TorrentCard key={item.id} item={item} lang={lang} onOpen={setTorrent} />
     }) : gridStatus}</main>}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
@@ -177,7 +177,10 @@ function App () {
         setDownload(result)
       })
     }} onClose={function () { setTorrent(null) }} />}
-    {download && <DownloadDialog key={server + download.hash} base={server} item={download} onPlay={function (url) { setPlayer({ url: url }) }} onClose={function () { setDownload(null) }} />}
+    {download && <DownloadDialog key={server + download.hash} base={server} item={download} onPlay={function (url) { setPlayer({ url: url }) }} onRemove={function () {
+      setDownload(null)
+      setRemoved(function (n) { return n + 1 }) // remount reloads the list now instead of on the next 5s poll
+    }} onClose={function () { setDownload(null) }} />}
     {profileOpen && <ProfileDialog onSave={function (name) {
       return api('/api/profiles', 'POST', { name: name }).then(function (data) { return loadProfiles(data.profile.id) })
     }} onClose={function () { setProfileOpen(false) }} />}

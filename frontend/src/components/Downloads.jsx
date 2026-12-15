@@ -50,8 +50,9 @@ function downloadStatus (item) {
   var states = ['Añadido', 'Buscando archivos…', 'Preparando vídeo…', 'Disponible para reproducir', 'Inactivo', 'Guardado']
   return (states[item.stat] || 'Esperando estado') + ' · Caché: ' + fmtSize(item.preloaded_bytes || 0) + ' · ' + fmtSize(item.download_speed || 0) + '/s'
 }
-export function DownloadDialog ({ base, item, onPlay, onClose }) {
+export function DownloadDialog ({ base, item, onPlay, onRemove, onClose }) {
   var [info, setInfo] = useState(item), [status, setStatus] = useState('Buscando archivos…'), [refresh, setRefresh] = useState(0)
+  var [removing, setRemoving] = useState(false)
   useDialogFocus('#dclose', '.card, #view')
   useEffect(function () {
     var active = true, timer
@@ -76,6 +77,11 @@ export function DownloadDialog ({ base, item, onPlay, onClose }) {
       })}</div>
       <div className="row">
         <button onClick={function () { setStatus('Buscando archivos…'); setRefresh(function (n) { return n + 1 }) }}>Actualizar archivos</button>
+        <button id="dremove" disabled={removing} onClick={function () {
+          setRemoving(true)
+          setStatus('Eliminando…')
+          torrRequest(base, 'rem', item).then(onRemove).catch(function (error) { setStatus(error.message); setRemoving(false) })
+        }}>{removing ? 'Eliminando…' : 'Eliminar descarga'}</button>
         <button id="dclose" onClick={onClose}>Cerrar</button>
       </div>
     </div>

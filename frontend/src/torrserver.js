@@ -28,6 +28,8 @@ export async function torrRequest (base, action, item) {
     body.save_to_db = true
   } else if (action === 'stat') {
     path = '/stream?link=' + encodeURIComponent(torrentHash(item.hash)) + '&stat'
+  } else if (action === 'rem') {
+    body.hash = torrentHash(item && item.hash)
   } else if (action !== 'list') throw new Error('Operación no válida.')
   var controller = typeof AbortController === 'function' ? new AbortController() : null
   var timer, timeout = new Promise(function (_, reject) {
@@ -44,6 +46,7 @@ export async function torrRequest (base, action, item) {
       cache: 'no-store', signal: controller ? controller.signal : undefined
     }), timeout])
     if (!response.ok) throw new Error('TorrServer no pudo completar la operación (HTTP ' + response.status + ').')
+    if (action === 'rem') return // TorrServer answers rem with an empty body
     var data = await response.json()
     if (action === 'list') {
       if (data === null) return []
