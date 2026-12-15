@@ -60,7 +60,8 @@ From `backend/`:
    switch users, reload and reopen the saved magnet. Select the same profiles on
    the TV, mobile and another network to verify shared access.
 
-The production CORS origin is `https://kevincd.github.io` (origins have no path).
+The production CORS origins are `https://kevincd.github.io` and the Raspberry Pi
+(`http://192.168.1.140:8080`, `http://tv-center.local:8080`); origins have no path.
 Adjust `ALLOWED_ORIGINS` if the frontend domain changes. Future code deployments
 use `npm run deploy`; schema changes first use a new versioned migration and
 `npm run migrate:remote`. GitHub Pages deploys only the frontend, not the Worker.
