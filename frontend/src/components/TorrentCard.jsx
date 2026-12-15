@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react'
 import { posterFor, titleOf } from '../catalog.js'
 import { webtorUrl } from '../media.js'
 
-export function TorrentCard ({ item, lang, onOpen }) {
+export function TorrentCard ({ item, wiki, onOpen }) {
   var [poster, setPoster] = useState(undefined)
   useEffect(function () {
     var active = true
     setPoster(undefined)
-    posterFor(item, lang).then(function (url) { if (active) setPoster(url) })
+    posterFor(item, wiki).then(function (url) { if (active) setPoster(url) })
     return function () { active = false }
-  }, [item.id, item.title, item.imdb, lang])
+  }, [item.id, item.title, item.imdb, wiki])
   return <div className={'card' + (poster === null ? ' txt' : '')} tabIndex={0} role="link" title="Abrir en Webtor" onClick={function () { location.assign(webtorUrl(item.magnet)) }}>
     {poster === null ? <>
       <span className="name">{item.title}</span><span className="meta">{item.description}</span>

@@ -74,6 +74,7 @@ request bodies are limited to 8 KiB. No cookies or account passwords are used.
 
 | Method | Path | Body / response |
 | --- | --- | --- |
+| GET | `/api/languages` | `{ languages: { Spanish: { label, query, wiki, prefer, include, exclude }, … } }` from `languages.mjs` |
 | GET | `/api/profiles` | `{ profiles: [{ id, name }] }` shared across all devices and networks |
 | POST | `/api/profiles` | `{ name }` → `{ profile: { id, name } }`; retrying the same alias returns the existing profile |
 | GET | `/api/profiles/:id/lists` | `{ lists: { favorites: [], downloaded: [], wishlist: [] } }` |

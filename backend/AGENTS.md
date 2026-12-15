@@ -53,6 +53,13 @@ decisions and rollback: `ADR.md`.
 - Limits: 50 sources total (409); unique name, case-insensitive (409). No editing: delete and re-add.
 - Global and unauthenticated (`shortcut:` comment in `route`); the frontend treats responses as untrusted.
 
+## Languages
+- `languages.mjs`: the search languages table (format in the file header and root `AGENTS.md`). Plain data, no
+  validation needed beyond review: it is code, not user input.
+- `GET /api/languages` → `{ languages }`; other methods 405. Runs before the repository is created (no D1).
+- The frontend bundles the same file as its default, so a change needs a Worker deploy (live) and a frontend
+  build + push (offline copy). Keys are sent to The RarBg as `language`, so use its values (`Spanish`, `French`, …).
+
 ## RarBg proxy
 - `GET /api/rarbg?…` forwards only `category, sort, limit, q, language, min_seeders` (each ≤ 200 chars) to the
   fixed `https://therarbg.to/api/v1/search/`, with a 60 s edge cache. Upstream failure → 502.

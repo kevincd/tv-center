@@ -1,4 +1,5 @@
 import { repository } from './data.mjs'
+import languages from './languages.mjs'
 
 function fail(status, message) {
   var error = new Error(message)
@@ -73,6 +74,10 @@ async function rarbg(request) {
 async function route(request, env) {
   var path = new URL(request.url).pathname
   if (path === '/api/rarbg') return rarbg(request)
+  if (path === '/api/languages') {
+    if (request.method !== 'GET') fail(405, 'Método no permitido')
+    return { languages: languages }
+  }
   var data = repository(env.DB)
   if (path === '/api/profiles') {
     if (request.method === 'GET') return { profiles: await data.profiles() }

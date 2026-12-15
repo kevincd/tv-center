@@ -20,6 +20,7 @@ the files your change affects (table below); open source files only for the deta
 | Remote keys, focus, a new dialog | `frontend/AGENTS.md` → Remote navigation and dialogs |
 | Layout, theme, TV/phone | `frontend/AGENTS.md` → Layout and styles |
 | API route, validation, CORS, SQL, schema | `backend/AGENTS.md` |
+| Languages (labels, markers, empty-search terms) | `backend/languages.mjs`; `frontend/AGENTS.md` → Catalog search |
 | RarBg DNS fallback | `frontend/AGENTS.md` → Catalog search; `backend/AGENTS.md` → RarBg proxy |
 | Docker, Nginx, Pi | `infra/AGENTS.md` |
 
@@ -41,6 +42,10 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   `backend/worker.mjs`, sent to TorrServer as `magnet` + `title`.
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.
+- **Languages** `backend/languages.mjs`: `{ <RarBg language key>: { label, query, wiki, prefer?, include?, exclude? } }`.
+  Served by `GET /api/languages` and bundled into the frontend as the offline default; the key is the `#lang`
+  value and The RarBg `language` parameter. Adding or changing a language means editing only this file,
+  then deploying the Worker and rebuilding/pushing the frontend (for the offline copy).
 - **Custom source config** `{ name, url, results, hash, title, seeds, size }`: `SourcesDialog` form,
   `sourceInput` in the Worker, `searchCustom` in `catalog.js`.
 - **API base**: `API_BASE` in `frontend/src/api.js`; localhost uses `http://localhost:8787`.

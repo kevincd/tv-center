@@ -10,16 +10,18 @@ import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TorrentCard } from './components/TorrentCard.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
+import defaultLanguages from '../../backend/languages.mjs'
 import './styles.css'
 
 var enc = encodeURIComponent
 if (/Tizen|SMART-TV|Web0S/.test(navigator.userAgent)) document.documentElement.classList.add('tv')
 
 function App () {
-  var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('es'), [minSeeds, setMinSeeds] = useState(5)
+  var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('Spanish'), [minSeeds, setMinSeeds] = useState(5)
   var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
+  var [languages, setLanguages] = useState(defaultLanguages) // the API copy replaces the bundled one when reachable
   var [server, setServer] = useState(function () {
     try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
   })
@@ -44,7 +46,7 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
+    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', lang: lang, languages: languages, minSeeds: minSeeds, query: query }).then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
@@ -52,7 +54,7 @@ function App () {
       if (active) setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
-  }, [source, lang, minSeeds, query, view]) // sources only matter when source changes
+  }, [source, lang, minSeeds, query, view]) // sources/languages only matter when source/lang change
 
   function selectProfile (id) {
     var version = ++profileReq.current
@@ -84,6 +86,11 @@ function App () {
   }
   useEffect(function () {
     if (apiBase) api('/api/sources').then(function (data) { setSources(data.sources) }).catch(function () {})
+    if (apiBase) api('/api/languages').then(function (data) {
+      if (!data.languages || typeof data.languages !== 'object') return
+      setLanguages(data.languages)
+      setLang(function (current) { return current === 'all' || data.languages[current] ? current : Object.keys(data.languages)[0] || 'all' })
+    }).catch(function () {})
     if (apiBase) loadProfiles().catch(function () {})
     else setAccountStatus('Listas no disponibles: falta configurar la URL del backend.')
   }, [])
@@ -160,7 +167,8 @@ function App () {
       </select></label>
       <button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</button>
       <label>Idioma <select id="lang" aria-label="Idioma" value={lang} onChange={function (e) { setLang(e.target.value) }}>
-        <option value="es">Español (España)</option><option value="en">Inglés</option><option value="ru">Ruso</option><option value="all">Cualquiera</option>
+        {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
+        <option value="all">Cualquiera</option>
       </select></label>
       <label>Seeds ≥ <select id="seeds" aria-label="Seeds mínimos" value={minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
@@ -168,7 +176,7 @@ function App () {
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
-      return <TorrentCard key={item.id} item={item} lang={lang} onOpen={setTorrent} />
+      return <TorrentCard key={item.id} item={item} wiki={(languages[lang] || {}).wiki || 'en'} onOpen={setTorrent} />
     }) : gridStatus}</main>}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(function (result) {

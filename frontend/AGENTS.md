@@ -22,7 +22,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 ## App shell (`src/app.jsx`)
 - The only stateful component, `App`. Adds `html.tv` when the UA matches `Tizen|SMART-TV|Web0S`.
 - State by module:
-  - Search: `source`, `lang`, `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
+  - Search: `source`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
     `items`, `searchStatus`.
   - Custom sources: `sources`, `sourcesOpen`.
   - Profiles/lists: `profiles` (null = loading), `profileId`, `lists` (null = none loaded), `accountStatus`,
@@ -33,7 +33,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
     `torrent` (open TorrentDialog), `player` (`{ url }`, seeded from `?play=`).
 - Header controls (ids are used by tests and focus fallbacks): `#vopen`, `#profile`, `#pnew`, `#view`,
   `#q`, `#source`, `#sopen`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
-- On mount: if `apiBase` is set, loads `/api/sources` (errors ignored) and profiles.
+- On mount: if `apiBase` is set, loads `/api/sources` and `/api/languages` (errors ignored) and profiles.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
 ## Catalog search
@@ -41,16 +41,20 @@ Files: `src/catalog.js` (`searchTorrents`, `keep`, `titleOf`, `fmtSize`, `magnet
 search state in `app.jsx`. Tests: `catalog.test.mjs`.
 
 Business rules:
-- Controls: `#source` (`rarbg` | `ybt` | `csv` | custom source id), `#lang` (`es` | `en` | `ru` | `all`),
-  `#seeds` (0, 1, 5, 10, 25, 50, 100), `#q`. Defaults: The RarBg, `es`, seeds ≥ 5.
-- Minimum seeds always applies. Language uses name markers (`keep`), except on The RarBg, which
-  filters language and seeds server-side:
-  - `es`: `castellano|spain|españa`, or `español|spanish|esp|spa|vose` without `latino|latina`.
-    On The RarBg, only `latino|latina` titles are dropped.
-  - `en`: `english|inglés|ingles|eng`. `ru`: `rus|russian` or Cyrillic (`language=Russian` on The RarBg).
-  - `all`: no language filter.
+- Controls: `#source` (`rarbg` | `ybt` | `csv` | custom source id), `#lang` (a key of the languages table:
+  `Spanish` | `English` | `Russian`, or `all` = "Cualquiera"), `#seeds` (0, 1, 5, 10, 25, 50, 100), `#q`.
+  Defaults: The RarBg, `Spanish`, seeds ≥ 5.
+- Languages come from `backend/languages.mjs` (imported into the bundle as the default, replaced by
+  `GET /api/languages` on load; if the current key disappears, the first key is selected). Each entry:
+  `label` (option text), `query` (empty-search term), `wiki` (poster Wikipedia), and regex sources
+  `prefer`, `include`, `exclude` (case-insensitive). The key is sent as The RarBg `language`.
+- Minimum seeds always applies. Language (`keep`): The RarBg already filters server-side, so only `exclude`
+  drops titles there; other sources keep a title if it matches `prefer`, else if it matches `include` and not
+  `exclude`. `all`: no language filter.
+  - Spanish: prefer `castellano|spain|españa`, include `español|spanish|esp|spa|vose`, exclude `latino|latina`.
+  - English: include `english|inglés|ingles|eng`. Russian: include `rus|russian` or Cyrillic.
 - Empty query: The RarBg browses the top seeded titles of the language; the other sources need a term
-  and search `castellano` (es), `english` (en), `rus` (ru) or `1080p` (all).
+  and search the language's `query` (`castellano`, `english`, `rus`) or `1080p` (all).
 - Results are filtered and capped at 48. One card per torrent, so the same title can repeat.
 
 Sources (client-side, must allow CORS):
@@ -66,6 +70,7 @@ Sources (client-side, must allow CORS):
   public CORS proxies (rate-limited or key-gated).
 
 Implementation details:
+- `searchTorrents`/`keep` options: `{ source, custom, proxy, lang, languages, minSeeds, query }`.
 - Each `searchX` normalizes to the torrent item (root `AGENTS.md`); `searchTorrents` picks
   `{ rarbg, ybt, csv }[source]` or falls back to `searchCustom`.
 - The search effect cancels stale results with an `active` flag; it reruns on
@@ -80,11 +85,12 @@ Implementation details:
   unless `Cualquiera` (`all`) is chosen.
 
 ## Posters
-Files: `posterFor`, `cinemetaPoster`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard`. Tests: `catalog.test.mjs`.
+Files: `posterFor(it, wiki)`, `cinemetaPoster`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard` (`wiki` prop
+from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
 - Cinemeta (`https://v3-cinemeta.strem.io/`, no key): `meta/movie|series/<imdb>.json` when the item has
   `imdb`, else `catalog/movie|series/top/search=<titleOf>.json`, preferring a match on the year.
   Images come from `images.metahub.space`.
-- Fallback: Wikipedia `generator=search` + `pageimages` on `es.` (es), `ru.` (ru) or `en.` (others); takes
+- Fallback: Wikipedia `generator=search` + `pageimages` on the language's `wiki` subdomain; takes
   the first result whose description looks like a film/series or contains the year.
 - Cache: module-level `posters` map, key `imdb` or `<wiki lang>|<titleOf>`; stores the URL or `null`.
   Only in memory, never persisted.

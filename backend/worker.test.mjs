@@ -204,3 +204,13 @@ test('rarbg proxy forwards only whitelisted params to the fixed host and hides u
   assert.equal((await f.request('/rarbg?q=x')).status, 502)
   assert.equal((await f.request('/rarbg', 'POST', {})).status, 405)
 })
+
+test('languages are served without the database and are read-only', async function (t) {
+  var f = fixture(t)
+  f.env.DB = null
+  var res = await f.request('/languages')
+  assert.equal(res.status, 200)
+  assert.deepEqual(Object.keys(res.data.languages), ['Spanish', 'English', 'Russian'])
+  assert.equal(res.data.languages.Spanish.label, 'Español (España)')
+  assert.equal((await f.request('/languages', 'POST', {})).status, 405)
+})

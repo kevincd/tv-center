@@ -15,7 +15,7 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
   var qs = 'category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
-  if (lang !== 'all') qs += '&language=' + { es: 'Spanish', en: 'English', ru: 'Russian' }[lang]
+  if (lang !== 'all') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
     if (!options.proxy) throw error
@@ -63,20 +63,15 @@ function searchCustom (q, options) {
   })
 }
 
-// Idioma por marcas en el nombre (The RarBg ya filtró en el servidor).
-var ES = /\b(castellano|spain|espa[nñ]a)\b/i // español de España explícito
-var ESANY = /\b(espa[nñ]ol|spanish|esp|spa|vose)\b/i
-var LAT = /\b(latino|latina)\b/i
-var EN = /\b(english|ingl[eé]s|ingles|eng)\b/i
-var RU = /\b(rus|russian)\b|[А-Яа-яЁё]/i // ruso: marca o título en cirílico
+// Idioma por marcas en el nombre, definidas en backend/languages.mjs (The RarBg ya filtró en el servidor).
+function marks (pattern, title) { return !!pattern && new RegExp(pattern, 'i').test(title) }
 function keep (it, options) {
-  var source = options.source, lang = options.lang, minSeeds = options.minSeeds
-  if (it.seeds < minSeeds) return false
-  if (lang === 'all') return true
-  if (lang === 'en') return EN.test(it.title)
-  if (lang === 'ru') return source === 'rarbg' || RU.test(it.title) // RarBg ya filtró idioma en el servidor
-  if (source === 'rarbg') return !LAT.test(it.title) // RarBg ya filtró idioma en el servidor
-  return ES.test(it.title) || (ESANY.test(it.title) && !LAT.test(it.title))
+  var language = options.lang === 'all' ? null : options.languages[options.lang]
+  if (it.seeds < options.minSeeds) return false
+  if (!language) return true
+  if (options.source === 'rarbg') return !marks(language.exclude, it.title)
+  if (marks(language.prefer, it.title)) return true
+  return !marks(language.exclude, it.title) && marks(language.include, it.title)
 }
 
 // Del nombre de un torrent saca "Título año": corta en la primera etiqueta de calidad/códec y quita el prefijo de la web.
@@ -116,9 +111,8 @@ function cinemetaPoster (it) {
     })
   }, Promise.resolve(null))
 }
-function wikiPoster (name, lang) {
+function wikiPoster (name, wiki) {
   var t = titleOf(name)
-  var wiki = lang === 'es' || lang === 'ru' ? lang : 'en'
   var ys = t.match(/\b(19\d\d|20\d\d)\b/g)
   var year = ys ? ys[ys.length - 1] : ''
   var url = 'https://' + wiki + '.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=3&gsrsearch=' + enc(t) +
@@ -135,11 +129,11 @@ function wikiPoster (name, lang) {
     return src
   })
 }
-function posterFor (it, lang) {
-  var key = it.imdb || (lang === 'es' || lang === 'ru' ? lang : 'en') + '|' + titleOf(it.title)
+function posterFor (it, wiki) {
+  var key = it.imdb || wiki + '|' + titleOf(it.title)
   if (posters[key] !== undefined) return Promise.resolve(posters[key])
   return cinemetaPoster(it).catch(function () { return null }).then(function (src) {
-    return src || wikiPoster(it.title, lang).catch(function () { return null })
+    return src || wikiPoster(it.title, wiki).catch(function () { return null })
   }).then(function (src) {
     posters[key] = src
     return src
@@ -147,8 +141,8 @@ function posterFor (it, lang) {
 }
 
 function searchTorrents (options) {
-  var source = options.source, lang = options.lang, query = options.query
-  var q = query || { en: 'english', es: 'castellano', ru: 'rus' }[lang] || '1080p'
+  var source = options.source, query = options.query, language = options.languages[options.lang]
+  var q = query || (language ? language.query : '1080p')
   var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source] || searchCustom
   return fn(source === 'rarbg' ? query : q, options).then(function (items) {
     return items.filter(function (it) { return keep(it, options) }).slice(0, 48)

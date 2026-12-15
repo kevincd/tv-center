@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fmtSize, keep, magnetFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
 const hash = 'a'.repeat(40)
@@ -23,18 +24,19 @@ test('title cleanup, sizes and magnet construction preserve the torrent model', 
 
 test('all sources keep minimum seeds and the existing language marker rules', () => {
   for (const source of ['rarbg', 'ybt', 'csv']) {
-    assert.equal(keep({ title: 'Movie Castellano', seeds: 4 }, { source, lang: 'all', minSeeds: 5 }), false)
-    assert.equal(keep({ title: 'Movie Castellano', seeds: 5 }, { source, lang: 'es', minSeeds: 5 }), true)
-    assert.equal(keep({ title: 'Movie Spanish Latino', seeds: 10 }, { source, lang: 'es', minSeeds: 5 }), false)
-    assert.equal(keep({ title: 'Movie English', seeds: 10 }, { source, lang: 'en', minSeeds: 5 }), true)
+    assert.equal(keep({ title: 'Movie Castellano', seeds: 4 }, { source, lang: 'all', languages, minSeeds: 5 }), false)
+    assert.equal(keep({ title: 'Movie Castellano', seeds: 5 }, { source, lang: 'Spanish', languages, minSeeds: 5 }), true)
+    assert.equal(keep({ title: 'Movie Spanish Latino', seeds: 10 }, { source, lang: 'Spanish', languages, minSeeds: 5 }), false)
+    assert.equal(keep({ title: 'Movie English', seeds: 10 }, { source, lang: 'English', languages, minSeeds: 5 }), true)
   }
-  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'rarbg', lang: 'es', minSeeds: 5 }), true)
-  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'csv', lang: 'es', minSeeds: 5 }), false)
+  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'rarbg', lang: 'Spanish', languages, minSeeds: 5 }), true)
+  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'rarbg', lang: 'English', languages, minSeeds: 5 }), true)
+  assert.equal(keep({ title: 'Movie', seeds: 10 }, { source: 'csv', lang: 'Spanish', languages, minSeeds: 5 }), false)
 })
 
 test('RarBg browses an empty query with server language/seeds and normalizes metadata', async () => {
   const calls = mockJSON({ results: [{ infoHash: hash, name: 'Movie Castellano', magnet: 'magnet:test', seeders: 10, size: 1024, imdb: 'tt0133093' }] })
-  const items = await searchTorrents({ source: 'rarbg', lang: 'es', minSeeds: 5, query: '' })
+  const items = await searchTorrents({ source: 'rarbg', lang: 'Spanish', languages, minSeeds: 5, query: '' })
   assert.equal(calls[0].searchParams.get('q'), '')
   assert.equal(calls[0].searchParams.get('language'), 'Spanish')
   assert.equal(calls[0].searchParams.get('min_seeders'), '5')
@@ -46,17 +48,17 @@ test('YourBittorrent uses the language fallback query and filters low-seed relea
     { infohash: hash, name: 'Movie English', magnet: 'magnet:test', seeds: 10, size_bytes: 2048 },
     { infohash: 'b'.repeat(40), name: 'Other English', seeds: 1 }
   ] })
-  const items = await searchTorrents({ source: 'ybt', lang: 'en', minSeeds: 5, query: '' })
+  const items = await searchTorrents({ source: 'ybt', lang: 'English', languages, minSeeds: 5, query: '' })
   assert.equal(calls[0].searchParams.get('q'), 'english')
   assert.deepEqual(items, [{ id: hash, title: 'Movie English', description: '2.0 KB · 10 seeds', magnet: 'magnet:test', seeds: 10 }])
 })
 
 test('CSV searches castellano/all fallbacks and builds magnets from infohash', async () => {
   const calls = mockJSON({ torrents: [{ infohash: hash, name: 'Movie Castellano', seeders: 10, size_bytes: 1024 }] })
-  const items = await searchTorrents({ source: 'csv', lang: 'es', minSeeds: 5, query: '' })
+  const items = await searchTorrents({ source: 'csv', lang: 'Spanish', languages, minSeeds: 5, query: '' })
   assert.equal(calls[0].searchParams.get('q'), 'castellano')
   assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
-  await searchTorrents({ source: 'csv', lang: 'all', minSeeds: 5, query: '' })
+  await searchTorrents({ source: 'csv', lang: 'all', languages, minSeeds: 5, query: '' })
   assert.equal(calls[1].searchParams.get('q'), '1080p')
 })
 
@@ -77,7 +79,7 @@ test('poster resolution falls back to the selected Wikipedia language and caches
 
 test('Russian filters RarBg on the server and other sources by RUS or Cyrillic markers', async () => {
   const calls = mockJSON({ results: [{ infoHash: hash, name: 'Whalefall [2026, WEB-DL 1080p] Dub', magnet: 'magnet:test', seeders: 10, size: 1024 }] })
-  assert.equal((await searchTorrents({ source: 'rarbg', lang: 'ru', minSeeds: 5, query: '' })).length, 1)
+  assert.equal((await searchTorrents({ source: 'rarbg', lang: 'Russian', languages, minSeeds: 5, query: '' })).length, 1)
   assert.equal(calls[0].searchParams.get('language'), 'Russian')
   const ybt = mockJSON({ results: [
     { infohash: hash, name: 'Слово пацана S01 WEB-DL', seeds: 10 },
@@ -85,7 +87,7 @@ test('Russian filters RarBg on the server and other sources by RUS or Cyrillic m
     { infohash: 'c'.repeat(40), name: 'Movie.2026.1080p.Castellano', seeds: 10 },
     { infohash: 'd'.repeat(40), name: 'Trust 2026 1080p', seeds: 10 }
   ] })
-  const items = await searchTorrents({ source: 'ybt', lang: 'ru', minSeeds: 5, query: '' })
+  const items = await searchTorrents({ source: 'ybt', lang: 'Russian', languages, minSeeds: 5, query: '' })
   assert.equal(ybt[0].searchParams.get('q'), 'rus')
   assert.deepEqual(items.map(it => it.id), [hash, 'b'.repeat(40)])
   assert.equal(titleOf('Слово пацана 2023 WEB-DL 1080p'), 'Слово пацана 2023')
@@ -110,12 +112,12 @@ test('custom sources fill {q}, follow nested fields, drop invalid hashes and bui
     { info: { hash: 'b'.repeat(40) }, name: 'Low Castellano', stats: { seeders: 1 } }
   ] } })
   const custom = { url: 'https://api.example/search?q={q}&limit=50', results: 'data.items', hash: 'info.hash', title: 'name', seeds: 'stats.seeders', size: 'bytes' }
-  const items = await searchTorrents({ source: 'custom-id', custom, lang: 'es', minSeeds: 5, query: '' })
+  const items = await searchTorrents({ source: 'custom-id', custom, lang: 'Spanish', languages, minSeeds: 5, query: '' })
   assert.equal(calls[0].href, 'https://api.example/search?q=castellano&limit=50')
   assert.deepEqual(items.map(it => [it.id, it.seeds, it.description]), [[hash, 12, '1.0 KB · 12 seeds']])
   assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
   mockJSON([{ h: hash, n: 'Root English', s: 9 }])
-  assert.equal((await searchTorrents({ source: 'x', custom: { ...custom, results: '', hash: 'h', title: 'n', seeds: 's', size: '' }, lang: 'en', minSeeds: 5, query: 'root' })).length, 1)
+  assert.equal((await searchTorrents({ source: 'x', custom: { ...custom, results: '', hash: 'h', title: 'n', seeds: 's', size: '' }, lang: 'English', languages, minSeeds: 5, query: 'root' })).length, 1)
 })
 
 test('RarBg falls back to the Worker proxy with the same query when the direct request fails', async () => {
@@ -125,10 +127,23 @@ test('RarBg falls back to the Worker proxy with the same query when the direct r
     if (calls.length === 1) return Promise.reject(new TypeError('Failed to fetch'))
     return Promise.resolve({ json: () => Promise.resolve({ results: [{ infoHash: hash, name: 'Movie', magnet: 'magnet:test', seeders: 10, size: 1024 }] }) })
   }
-  const items = await searchTorrents({ source: 'rarbg', proxy: 'https://api.example/api/rarbg', lang: 'es', minSeeds: 5, query: 'odisea' })
+  const items = await searchTorrents({ source: 'rarbg', proxy: 'https://api.example/api/rarbg', lang: 'Spanish', languages, minSeeds: 5, query: 'odisea' })
   assert.equal(calls[1].origin + calls[1].pathname, 'https://api.example/api/rarbg')
   assert.equal(calls[1].search, calls[0].search)
   assert.equal(items.length, 1)
   globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
-  await assert.rejects(searchTorrents({ source: 'rarbg', lang: 'es', minSeeds: 5, query: '' }))
+  await assert.rejects(searchTorrents({ source: 'rarbg', lang: 'Spanish', languages, minSeeds: 5, query: '' }))
+})
+
+test('a language added to the table drives the query, markers and RarBg parameter', async () => {
+  const table = { ...languages, French: { label: 'Francés', query: 'french', wiki: 'fr', include: String.raw`\b(french|vf)\b`, exclude: String.raw`\bvostfr\b` } }
+  const options = { source: 'ybt', lang: 'French', languages: table, minSeeds: 5 }
+  assert.equal(keep({ title: 'Movie VF', seeds: 10 }, options), true)
+  assert.equal(keep({ title: 'Movie French VOSTFR', seeds: 10 }, options), false)
+  assert.equal(keep({ title: 'Movie English', seeds: 10 }, options), false)
+  const calls = mockJSON({ results: [] })
+  await searchTorrents({ ...options, query: '' })
+  assert.equal(calls[0].searchParams.get('q'), 'french')
+  await searchTorrents({ ...options, source: 'rarbg', query: '' })
+  assert.equal(calls[1].searchParams.get('language'), 'French')
 })
