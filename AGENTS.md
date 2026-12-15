@@ -39,6 +39,8 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&q=&language=Spanish&min_seeders=N`
   (`Access-Control-Allow-Origin: *`). Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`.
   No key; rate limit 30 req/min. Values for `language`: `Spanish`, `English`, ...
+  Some ISP DNS servers (Spain) resolve `therarbg.to` to `127.0.0.1`; when the direct request fails the
+  frontend retries the same query through the Worker (`/api/rarbg`, fixed host, whitelisted params).
 - YourBittorrent: `https://yourbittorrent.com/api/search.json?q=<term>&sort=seeds&limit=50`
   (CORS `*`, no key). Returns `infohash`, `magnet`, `seeds`, `size_bytes`. Requires `q`.
 - torrents-csv: `https://torrents-csv.com/service/search?q=<term>&size=48` (CORS `*`).

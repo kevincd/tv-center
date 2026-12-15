@@ -117,3 +117,18 @@ test('custom sources fill {q}, follow nested fields, drop invalid hashes and bui
   mockJSON([{ h: hash, n: 'Root English', s: 9 }])
   assert.equal((await searchTorrents({ source: 'x', custom: { ...custom, results: '', hash: 'h', title: 'n', seeds: 's', size: '' }, lang: 'en', minSeeds: 5, query: 'root' })).length, 1)
 })
+
+test('RarBg falls back to the Worker proxy with the same query when the direct request fails', async () => {
+  const calls = []
+  globalThis.fetch = url => {
+    calls.push(new URL(url))
+    if (calls.length === 1) return Promise.reject(new TypeError('Failed to fetch'))
+    return Promise.resolve({ json: () => Promise.resolve({ results: [{ infoHash: hash, name: 'Movie', magnet: 'magnet:test', seeders: 10, size: 1024 }] }) })
+  }
+  const items = await searchTorrents({ source: 'rarbg', proxy: 'https://api.example/api/rarbg', lang: 'es', minSeeds: 5, query: 'odisea' })
+  assert.equal(calls[1].origin + calls[1].pathname, 'https://api.example/api/rarbg')
+  assert.equal(calls[1].search, calls[0].search)
+  assert.equal(items.length, 1)
+  globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+  await assert.rejects(searchTorrents({ source: 'rarbg', lang: 'es', minSeeds: 5, query: '' }))
+})

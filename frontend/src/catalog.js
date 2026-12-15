@@ -14,10 +14,13 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 // Fuentes de datos: normalizan a { id, title, description, magnet, seeds, imdb? }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
-  var u = 'https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
-  if (lang !== 'all') u += '&language=' + { es: 'Spanish', en: 'English', ru: 'Russian' }[lang]
-  if (minSeeds) u += '&min_seeders=' + minSeeds
-  return getJSON(u).then(function (d) {
+  var qs = 'category=movies,tv&sort=seeders&limit=50&q=' + enc(q)
+  if (lang !== 'all') qs += '&language=' + { es: 'Spanish', en: 'English', ru: 'Russian' }[lang]
+  if (minSeeds) qs += '&min_seeders=' + minSeeds
+  return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
+    if (!options.proxy) throw error
+    return getJSON(options.proxy + '?' + qs) // algunos DNS (operadoras en España) bloquean therarbg.to; el Worker sí lo resuelve
+  }).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeders || 0
       return { id: t.infoHash, title: t.name, description: fmtSize(t.size || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, imdb: t.imdb }

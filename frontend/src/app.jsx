@@ -44,7 +44,7 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    searchTorrents({ source: source, custom: custom, lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
+    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')

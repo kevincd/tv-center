@@ -188,3 +188,19 @@ test('sources: create, list after restart, reject duplicates and invalid configs
   assert.deepEqual((await f.request('/sources')).data.sources.map(function (s) { return s.name }), ['Raíz'])
   assert.equal((await f.request('/sources/' + list[1].id, 'PUT', source)).status, 405)
 })
+
+test('rarbg proxy forwards only whitelisted params to the fixed host and hides upstream failures', async function (t) {
+  var f = fixture(t), realFetch = globalThis.fetch, calls = []
+  t.after(function () { globalThis.fetch = realFetch })
+  globalThis.fetch = async function (url) { calls.push(new URL(url)); return new Response(JSON.stringify({ results: [{ name: 'Movie' }] }), { status: 200 }) }
+  var ok = await f.request('/rarbg?q=odisea&language=Spanish&min_seeders=5&host=evil.example&url=https://evil.example')
+  assert.equal(ok.status, 200)
+  assert.equal(ok.data.results[0].name, 'Movie')
+  assert.equal(calls[0].origin + calls[0].pathname, 'https://therarbg.to/api/v1/search/')
+  assert.deepEqual([...calls[0].searchParams.keys()], ['q', 'language', 'min_seeders'])
+  globalThis.fetch = async function () { return new Response('blocked', { status: 403 }) }
+  assert.equal((await f.request('/rarbg?q=x')).status, 502)
+  globalThis.fetch = async function () { throw new TypeError('network') }
+  assert.equal((await f.request('/rarbg?q=x')).status, 502)
+  assert.equal((await f.request('/rarbg', 'POST', {})).status, 405)
+})

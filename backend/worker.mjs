@@ -57,8 +57,22 @@ function sourceInput(value) {
   return { name: value.name.trim(), url: value.url, results: value.results, hash: value.hash, title: value.title, seeds: value.seeds, size: value.size || '' }
 }
 
+// Fallback for networks whose DNS hides therarbg.to (Spanish ISP blocks). Fixed host and params: not an open proxy.
+var RARBG_PARAMS = ['category', 'sort', 'limit', 'q', 'language', 'min_seeders']
+async function rarbg(request) {
+  if (request.method !== 'GET') fail(405, 'Método no permitido')
+  var input = new URL(request.url).searchParams, upstream = new URL('https://therarbg.to/api/v1/search/')
+  RARBG_PARAMS.forEach(function (key) { if (input.has(key)) upstream.searchParams.set(key, input.get(key).slice(0, 200)) })
+  try {
+    var response = await fetch(upstream, { cf: { cacheTtl: 60, cacheEverything: true } })
+    if (response.ok) return await response.json()
+  } catch (_) {}
+  fail(502, 'The RarBg no responde')
+}
+
 async function route(request, env) {
   var path = new URL(request.url).pathname
+  if (path === '/api/rarbg') return rarbg(request)
   var data = repository(env.DB)
   if (path === '/api/profiles') {
     if (request.method === 'GET') return { profiles: await data.profiles() }

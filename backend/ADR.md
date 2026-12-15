@@ -46,6 +46,14 @@ only 40-character hex infohashes, renders names as text and builds every magnet
 itself. Editing is delete and re-add. Rollback: revert the code; the extra table
 is unused by older code and can stay.
 
+## The RarBg fallback proxy
+
+Some Spanish ISP DNS servers resolve `therarbg.to` to localhost. The frontend still
+calls The RarBg directly and only on failure repeats the query through
+`GET /api/rarbg`, which fetches the fixed upstream with whitelisted parameters and
+a 60 s edge cache. Unblocked networks and Pages without the backend are unchanged;
+blocked users share the upstream's 30 req/min limit through Cloudflare egress.
+
 ## Alternatives
 
 - JSON files: no persistent filesystem in Workers; free ephemeral servers risk loss.
