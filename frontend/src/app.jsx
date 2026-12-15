@@ -7,6 +7,7 @@ import { torrRequest, torrServerUrl } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
+import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TorrentCard } from './components/TorrentCard.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import './styles.css'
@@ -18,6 +19,7 @@ function App () {
   var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('es'), [minSeeds, setMinSeeds] = useState(5)
   var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
+  var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
   var [server, setServer] = useState(function () {
     try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
   })
@@ -41,7 +43,8 @@ function App () {
     var active = true
     setItems([])
     setSearchStatus('Cargando…')
-    searchTorrents({ source: source, lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
+    var custom = sources.filter(function (s) { return s.id === source })[0]
+    searchTorrents({ source: source, custom: custom, lang: lang, minSeeds: minSeeds, query: query }).then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
@@ -49,7 +52,7 @@ function App () {
       if (active) setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
-  }, [source, lang, minSeeds, query, view])
+  }, [source, lang, minSeeds, query, view]) // sources only matter when source changes
 
   function selectProfile (id) {
     var version = ++profileReq.current
@@ -80,6 +83,7 @@ function App () {
     })
   }
   useEffect(function () {
+    if (apiBase) api('/api/sources').then(function (data) { setSources(data.sources) }).catch(function () {})
     if (apiBase) loadProfiles().catch(function () {})
     else setAccountStatus('Listas no disponibles: falta configurar la URL del backend.')
   }, [])
@@ -117,6 +121,7 @@ function App () {
       remoteKey(event, function (id) {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
+        else if (id === 'sdlg') setSourcesOpen(false)
         else { setTorrent(null); setDownload(null) }
       })
     }
@@ -151,7 +156,9 @@ function App () {
       }} />
       <label>Fuente <select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
+        {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
       </select></label>
+      <button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</button>
       <label>Idioma <select id="lang" aria-label="Idioma" value={lang} onChange={function (e) { setLang(e.target.value) }}>
         <option value="es">Español (España)</option><option value="en">Inglés</option><option value="ru">Ruso</option><option value="all">Cualquiera</option>
       </select></label>
@@ -174,6 +181,14 @@ function App () {
     {profileOpen && <ProfileDialog onSave={function (name) {
       return api('/api/profiles', 'POST', { name: name }).then(function (data) { return loadProfiles(data.profile.id) })
     }} onClose={function () { setProfileOpen(false) }} />}
+    {sourcesOpen && <SourcesDialog sources={sources} onAdd={function (config) {
+      return api('/api/sources', 'POST', config).then(function (data) { setSources(function (list) { return list.concat(data.source) }) })
+    }} onRemove={function (id) {
+      return api('/api/sources/' + enc(id), 'DELETE').then(function () {
+        setSources(function (list) { return list.filter(function (s) { return s.id !== id }) })
+        if (source === id) setSource('rarbg')
+      })
+    }} onClose={function () { setSourcesOpen(false) }} />}
     {player && <PlayerDialog initialUrl={player.url} onClose={function () { setPlayer(null) }} />}
   </>
 }

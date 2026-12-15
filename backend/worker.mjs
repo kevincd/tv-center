@@ -44,6 +44,19 @@ function itemInput(value, id) {
   return { id: id, title: value.title.trim(), description: value.description, magnet: value.magnet, seeds: value.seeds, imdb: value.imdb || null }
 }
 
+var FIELD = /^[\w.-]{1,100}$/
+function sourceInput(value) {
+  if (!text(value.name, 40)) fail(400, 'El nombre debe tener entre 1 y 40 caracteres')
+  if (!text(value.url, 500) || value.url.indexOf('{q}') === -1) fail(400, 'La URL debe incluir {q}')
+  var url
+  try { url = new URL(value.url.split('{q}').join('x')) } catch (_) { fail(400, 'URL no válida') }
+  if (url.protocol !== 'https:') fail(400, 'La URL debe ser HTTPS')
+  if (typeof value.results !== 'string' || (value.results && !FIELD.test(value.results))) fail(400, 'Ruta de resultados no válida')
+  if (![value.hash, value.title, value.seeds].every(function (f) { return typeof f === 'string' && FIELD.test(f) })) fail(400, 'Campos hash, título y seeds obligatorios')
+  if (value.size != null && value.size !== '' && !(typeof value.size === 'string' && FIELD.test(value.size))) fail(400, 'Campo de tamaño no válido')
+  return { name: value.name.trim(), url: value.url, results: value.results, hash: value.hash, title: value.title, seeds: value.seeds, size: value.size || '' }
+}
+
 async function route(request, env) {
   var path = new URL(request.url).pathname
   var data = repository(env.DB)
@@ -55,6 +68,24 @@ async function route(request, env) {
       return { profile: await data.createProfile(input.name.trim()) }
     }
     fail(405, 'Método no permitido')
+  }
+  if (path === '/api/sources') {
+    if (request.method === 'GET') return { sources: await data.sources() }
+    if (request.method === 'POST') {
+      var source = sourceInput(await bodyJSON(request))
+      // shortcut: the list is global and unauthenticated, so cap it; add auth if spam appears.
+      if ((await data.sources()).length >= 50) fail(409, 'Límite de 50 fuentes alcanzado')
+      var created = await data.createSource(source)
+      if (!created) fail(409, 'Ya existe una fuente con ese nombre')
+      return { source: created }
+    }
+    fail(405, 'Método no permitido')
+  }
+  var sourceMatch = path.match(/^\/api\/sources\/([a-f0-9-]{36})$/i)
+  if (sourceMatch) {
+    if (request.method !== 'DELETE') fail(405, 'Método no permitido')
+    await data.removeSource(sourceMatch[1].toLowerCase())
+    return { ok: true }
   }
   var match = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/lists(?:\/(favorites|downloaded|wishlist)\/([a-f0-9]{40}|[a-z2-7]{32}))?$/i)
   if (!match) fail(404, 'Ruta no encontrada')

@@ -25,6 +25,20 @@ export function repository(db) {
     },
     async remove(profile, list, id) {
       await db.prepare('DELETE FROM list_items WHERE profile_id = ? AND list = ? AND item_id = ?').bind(profile, list, id).run()
+    },
+    async sources() {
+      var result = await db.prepare('SELECT id, config_json FROM sources ORDER BY created_at, id').all()
+      return result.results.map(function (row) { return Object.assign({ id: row.id }, JSON.parse(row.config_json)) })
+    },
+    // Returns null when the name is already taken.
+    async createSource(source) {
+      var id = crypto.randomUUID()
+      await db.prepare('INSERT INTO sources (id, name, config_json) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING').bind(id, source.name, JSON.stringify(source)).run()
+      var row = await db.prepare('SELECT id FROM sources WHERE id = ?').bind(id).first()
+      return row ? Object.assign({ id: id }, source) : null
+    },
+    async removeSource(id) {
+      await db.prepare('DELETE FROM sources WHERE id = ?').bind(id).run()
     }
   }
 }

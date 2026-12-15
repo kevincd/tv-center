@@ -102,3 +102,18 @@ test('Russian posters fall back to Russian Wikipedia', async () => {
   assert.equal(await posterFor({ id: hash, title: 'Слово пацана 2023 WEB-DL' }, 'ru'), 'https://images.test/ru.jpg')
   assert.ok(calls.some(url => url.startsWith('https://ru.wikipedia.org/')))
 })
+
+test('custom sources fill {q}, follow nested fields, drop invalid hashes and build their own magnets', async () => {
+  const calls = mockJSON({ data: { items: [
+    { info: { hash: hash.toUpperCase() }, name: 'Movie Castellano', stats: { seeders: '12.7' }, bytes: 1024 },
+    { info: { hash: 'not-a-hash' }, name: 'Bad Castellano', stats: { seeders: 50 } },
+    { info: { hash: 'b'.repeat(40) }, name: 'Low Castellano', stats: { seeders: 1 } }
+  ] } })
+  const custom = { url: 'https://api.example/search?q={q}&limit=50', results: 'data.items', hash: 'info.hash', title: 'name', seeds: 'stats.seeders', size: 'bytes' }
+  const items = await searchTorrents({ source: 'custom-id', custom, lang: 'es', minSeeds: 5, query: '' })
+  assert.equal(calls[0].href, 'https://api.example/search?q=castellano&limit=50')
+  assert.deepEqual(items.map(it => [it.id, it.seeds, it.description]), [[hash, 12, '1.0 KB · 12 seeds']])
+  assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
+  mockJSON([{ h: hash, n: 'Root English', s: 9 }])
+  assert.equal((await searchTorrents({ source: 'x', custom: { ...custom, results: '', hash: 'h', title: 'n', seeds: 's', size: '' }, lang: 'en', minSeeds: 5, query: 'root' })).length, 1)
+})

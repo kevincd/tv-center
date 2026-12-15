@@ -27,11 +27,14 @@
   #account-status { margin: 0; padding: 0 40px 12px; color: #aaa; font-size: 16px }
   #tstatus, #pstatus { color: #aaa; font-size: 16px; min-height: 1.3em }
   #tdlg button[aria-pressed="true"] { border-color: #e50914; background: #501016 }
-  #pdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
-  #pdlg.open { display: flex }
-  #pdlg form { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
-  #pdlg input { width: 100%; max-width: none }
-  #pdlg .row { display: flex; flex-wrap: wrap; gap: 12px }
+  #pdlg, #sdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
+  #pdlg.open, #sdlg.open { display: flex }
+  #pdlg form, #sform { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
+  #pdlg input, #sform input { width: 100%; max-width: none }
+  #sform { max-height: 90vh; overflow-y: auto; gap: 10px }
+  #sform label { flex-direction: column; align-items: stretch }
+  .source-name { flex: 1; overflow-wrap: anywhere }
+  #pdlg .row, #sform .row { display: flex; flex-wrap: wrap; gap: 12px }
   #vdlg { position: fixed; inset: 0; background: #000e; display: none; z-index: 7; align-items: center; justify-content: center; padding: 24px }
   #vdlg.open { display: flex }
   #vform { background: #1c1c1c; border-radius: 8px; padding: 20px; width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 12px }
@@ -61,8 +64,8 @@
     #account-status, #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
     .card div { font-size: 14px }
-    #tdlg, #pdlg, #vdlg { padding: 8px }
-    #tdlg .box, #pdlg form, #vform { padding: 16px }
+    #tdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
+    #tdlg .box, #pdlg form, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
   }
 

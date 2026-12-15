@@ -42,6 +42,23 @@ function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
     })
   })
 }
+// Fuente guardada en la API: plantilla de URL con {q} y rutas "a.b" a los campos. Sus datos no son de fiar:
+// solo se acepta un infohash hexadecimal y el magnet se construye aquí.
+function field (obj, path) {
+  return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k] }, obj)
+}
+function searchCustom (q, options) {
+  var s = options.custom
+  return getJSON(s.url.split('{q}').join(enc(q))).then(function (d) {
+    var list = s.results ? field(d, s.results) : d
+    return (Array.isArray(list) ? list : []).map(function (t) {
+      var hash = String(field(t, s.hash) || '').toLowerCase(), name = field(t, s.title)
+      var seeds = Math.max(0, Math.floor(+field(t, s.seeds) || 0)), size = s.size ? +field(t, s.size) || 0 : 0
+      if (!/^[a-f0-9]{40}$/.test(hash) || typeof name !== 'string' || !name.trim()) return null
+      return { id: hash, title: name, description: (size ? fmtSize(size) + ' · ' : '') + seeds + ' seeds', magnet: magnetFor(hash, name), seeds: seeds }
+    }).filter(Boolean)
+  })
+}
 
 // Idioma por marcas en el nombre (The RarBg ya filtró en el servidor).
 var ES = /\b(castellano|spain|espa[nñ]a)\b/i // español de España explícito
@@ -129,7 +146,7 @@ function posterFor (it, lang) {
 function searchTorrents (options) {
   var source = options.source, lang = options.lang, query = options.query
   var q = query || { en: 'english', es: 'castellano', ru: 'rus' }[lang] || '1080p'
-  var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source]
+  var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source] || searchCustom
   return fn(source === 'rarbg' ? query : q, options).then(function (items) {
     return items.filter(function (it) { return keep(it, options) }).slice(0, 48)
   })

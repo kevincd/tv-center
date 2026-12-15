@@ -78,6 +78,9 @@ request bodies are limited to 8 KiB. No cookies or account passwords are used.
 | GET | `/api/profiles/:id/lists` | `{ lists: { favorites: [], downloaded: [], wishlist: [] } }` |
 | PUT | `/api/profiles/:id/lists/:list/:infohash` | Torrent metadata; adds/updates one entry idempotently |
 | DELETE | `/api/profiles/:id/lists/:list/:infohash` | Removes one entry idempotently |
+| GET | `/api/sources` | `{ sources: [{ id, name, url, results, hash, title, seeds, size }] }` global custom sources |
+| POST | `/api/sources` | Source config (HTTPS `url` with `{q}`, field paths) → `{ source }`; 409 on duplicate name or over 50 sources |
+| DELETE | `/api/sources/:id` | Removes one custom source idempotently |
 
 Torrent metadata: `{ id, title, description, magnet, seeds, imdb? }`.
 An infohash is a 40-character hexadecimal or 32-character base32 BTIH. The magnet's

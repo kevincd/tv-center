@@ -30,6 +30,22 @@ releases keyed by their infohash, preserving title, magnet and metadata so saved
 items can be opened even when the search source no longer returns them. PUT/DELETE
 are idempotent and individual entries are updated without replacing a whole list.
 
+## Custom torrent sources
+
+At the user's request, visitors can add torrent sources that are stored globally in
+D1 (`sources` table, migration `0002_sources.sql`), not per profile. The three
+built-in sources stay in frontend code because each has custom parsing and
+filtering. A custom source is configuration, not code: an HTTPS URL template with
+`{q}` and dot paths to the results array and to infohash, name, seeds and size.
+The browser fetches it directly, so it must allow CORS.
+
+Like profiles, the list has no authentication: any visitor can add or delete a
+source for everyone. The Worker validates the shape, requires HTTPS and caps the
+list at 50 entries. The frontend treats source responses as untrusted: it keeps
+only 40-character hex infohashes, renders names as text and builds every magnet
+itself. Editing is delete and re-add. Rollback: revert the code; the extra table
+is unused by older code and can stay.
+
 ## Alternatives
 
 - JSON files: no persistent filesystem in Workers; free ephemeral servers risk loss.

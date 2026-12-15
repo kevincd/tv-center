@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = readFileSync(new URL('./migrations/0001_profiles.sql', import.meta.url), 'utf8')
+var migration = ['0001_profiles.sql', '0002_sources.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
@@ -167,4 +167,24 @@ test('CORS and storage failures are handled; IP headers and secrets are no longe
   var failed = await f.request('/profiles')
   assert.equal(failed.status, 503)
   assert.ok(!JSON.stringify(failed.data).includes('private database'))
+})
+
+test('sources: create, list after restart, reject duplicates and invalid configs, delete', async function (t) {
+  var f = fixture(t)
+  var source = { name: 'Mi fuente', url: 'https://api.example/search?q={q}', results: 'data.items', hash: 'info_hash', title: 'name', seeds: 'stats.seeders', size: 'bytes' }
+  var created = await f.request('/sources', 'POST', source)
+  assert.equal(created.status, 200)
+  assert.deepEqual(created.data.source, { id: created.data.source.id, ...source })
+  assert.equal((await f.request('/sources', 'POST', { ...source, name: ' mi FUENTE ' })).status, 409)
+  for (var bad of [{ ...source, url: 'http://api.example/?q={q}' }, { ...source, url: 'https://api.example/' }, { ...source, url: 'javascript:{q}' },
+    { ...source, hash: '' }, { ...source, title: 'a b' }, { ...source, results: 1 }, { ...source, size: {} }, { ...source, name: '' }]) {
+    assert.equal((await f.request('/sources', 'POST', bad)).status, 400)
+  }
+  assert.equal((await f.request('/sources', 'POST', { ...source, name: 'Raíz', results: '', size: undefined })).data.source.size, '')
+  f.restart()
+  var list = (await f.request('/sources')).data.sources
+  assert.deepEqual(list.map(function (s) { return s.name }), ['Mi fuente', 'Raíz'])
+  assert.equal((await f.request('/sources/' + list[0].id, 'DELETE')).status, 200)
+  assert.deepEqual((await f.request('/sources')).data.sources.map(function (s) { return s.name }), ['Raíz'])
+  assert.equal((await f.request('/sources/' + list[1].id, 'PUT', source)).status, 405)
 })

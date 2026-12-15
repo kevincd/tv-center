@@ -25,7 +25,7 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   user agent) get `html.tv` for a 10-foot layout. Check 390, 1366 and 1920 px (TV UA) after UI changes.
 
 ## Search model
-- One torrent search. State: `source` (`rarbg` | `ybt` | `csv`), `lang` (`es` | `en` | `ru` | `all`),
+- One torrent search. State: `source` (`rarbg` | `ybt` | `csv` | a custom source id), `lang` (`es` | `en` | `ru` | `all`),
   `minSeeds` (number), `query` (text). Controls: `#source`, `#lang`, `#seeds`, `#q`.
 - Defaults: The RarBg, Español (España), seeds >= 5. Filtering applies to every source:
   minimum seeds always; language by name markers except The RarBg, which filters language
@@ -49,13 +49,17 @@ a separate Cloudflare Workers + D1 backend on the Free plan (see `backend/README
   `catalog/movie|series/top/search=<title>.json`. Image URLs come from
   `images.metahub.space` (TMDB art). Fallback: Wikipedia `generator=search` + `prop=pageimages`
   on `es.`/`en.`/`ru.wikipedia.org`. Only the resolved URL is kept, in an in-memory cache (`posters`).
+- Custom sources: global list in D1 (`/api/sources`), managed from the "Fuentes" dialog (`#sdlg`).
+  Each is an HTTPS URL template with `{q}` plus dot paths to the results array, infohash, name, seeds
+  and optional size (`searchCustom` in `catalog.js`). Results are untrusted: only 40-hex infohashes are kept
+  and the magnet is always built with `magnetFor`. They filter like YourBittorrent/torrents-csv and need CORS.
 - Do NOT use: knaben API (no CORS), apibay.org (no CORS), yts.mx (no CORS), solidtorrents /
   bitsearch (redirects, unreachable), public CORS proxies (all rate-limited or key-gated).
 
 ## Code map
 - `frontend/src/app.jsx`: React App state (search, profiles, lists) and wiring of components.
 - `frontend/src/components/`: one file per component (`TorrentCard`, `TorrentDialog`, `Downloads`,
-  `ProfileDialog`, `PlayerDialog`). New UI goes in its own file here.
+  `ProfileDialog`, `PlayerDialog`, `SourcesDialog`). New UI goes in its own file here.
 - `frontend/src/api.js`: backend client and profile storage. Profile storage keys and backend contracts
   stay unchanged. `API_BASE` is configured here.
 - `frontend/src/dialog.js`: `useDialogFocus`, focus in/out for dialogs.
