@@ -250,3 +250,15 @@ File: `src/styles.css` (single stylesheet, imported by `app.jsx`, bundled to `as
 - `@media (max-width: 600px)`: compact two-column, non-sticky header for phones.
 - `.tv …` rules (class on `<html>`): bigger fonts and padding, strong white/red focus ring on cards.
 - Check 390, 1366 and 1920 px (with a TV UA) after UI changes.
+
+## IMDb media catalog
+- Default source `imdb`: GET `/api/media` with only the optional `type=movie|series` filter;
+  cards represent titles (IMDb IDs), not torrents. Backend returns title/type/year/rating/votes/poster.
+- `MediaCard` renders trusted type and backend artwork without client metadata queries.
+  `MediaDialog` (`#mdlg`) loads `/api/media/:imdb/torrents`, permits retry and ignores stale responses.
+  Selecting a release closes it and opens the existing TorrentDialog. Lists/downloads still receive infohash items.
+- `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping.
+- Search text is read-only/focusable in IMDb mode to preserve the `#q` grid bridge. Language/seeds are disabled
+  and display Cualquiera/0; they do not filter the media module. Direct source preferences are retained.
+- If media list loading fails, switch to RarBg so static torrent browsing remains available.
+- Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh.

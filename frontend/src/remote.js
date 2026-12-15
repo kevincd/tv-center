@@ -1,6 +1,6 @@
 export function remoteKey (e, closeDialog) {
   var $ = function (selector) { return document.querySelector(selector) }
-  var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg')
+  var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg')
   if (e.keyCode === 10009 || e.key === 'Escape') {
     if (dialog) { closeDialog(dialog.id); e.preventDefault() }
     return

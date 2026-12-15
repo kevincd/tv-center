@@ -89,3 +89,21 @@ SRT/ASS/SSA/VTT files to UTF-8 WebVTT; embedded MKV tracks, bitmap subtitles and
 outside phase 1. ASS/SSA styles and positioning are lost in conversion. Typed video URLs and `?play=`
 keep their existing behavior. No dependencies or saved preferences are added. Validate captions on the
 actual Tizen device before proceeding with the later audio phases in [the decision log](../infra/ADR.md).
+
+## IMDb catalog
+
+The default **Fuente → IMDb** browses movies/series from the backend's official
+IMDb dataset import, with posters from Cinemeta and IMDb ratings. **Tipo** is the
+only media filter currently sent by the frontend. Name, minimum rating and year
+filters are available in the backend API. Text search, language and minimum seeds
+remain available for direct torrent sources; language does not filter IMDb releases.
+
+Select **Ver torrents** on a media card, choose a release, then use the existing
+list, copy-magnet or TorrServer download controls. The releases dialog supports
+arrows, Enter, Escape/TV Back and retry. It only lists torrents with a verified
+IMDb association; an empty result does not prove that no release exists anywhere.
+If the media API cannot load, browsing switches to The RarBg. Direct sources still
+work statically without the backend. The initial IMDb import contains the 20,000
+most-voted eligible titles; each response shows up to 24 by vote count. There is
+no automatic refresh or pagination. Import/update instructions are in the backend
+README. IMDb data is for personal, non-commercial use.

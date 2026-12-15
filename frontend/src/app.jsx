@@ -9,6 +9,8 @@ import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TorrentCard } from './components/TorrentCard.jsx'
+import { MediaCard } from './components/MediaCard.jsx'
+import { MediaDialog } from './components/MediaDialog.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import defaultLanguages from '../../backend/languages.mjs'
 import './styles.css'
@@ -17,11 +19,11 @@ var enc = encodeURIComponent
 if (/Tizen|SMART-TV|Web0S/.test(navigator.userAgent)) document.documentElement.classList.add('tv')
 
 function App () {
-  var [source, setSource] = useState('rarbg'), [lang, setLang] = useState('Spanish'), [minSeeds, setMinSeeds] = useState(5)
+  var [source, setSource] = useState(apiBase ? 'imdb' : 'rarbg'), [lang, setLang] = useState('Spanish'), [minSeeds, setMinSeeds] = useState(5)
   var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
   var [type, setType] = useState('all')
-  var typeSupported = source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
+  var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
   var [languages, setLanguages] = useState(defaultLanguages) // the API copy replaces the bundled one when reachable
   var [server, setServer] = useState(function () {
@@ -29,6 +31,7 @@ function App () {
   })
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
+  var [media, setMedia] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
@@ -49,12 +52,16 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: lang, languages: languages, minSeeds: minSeeds, query: query }).then(function (results) {
+    var search = source === 'imdb' ? api('/api/media' + (searchType === 'all' ? '' : '?type=' + searchType)).then(function (data) { return data.items }) :
+      searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: lang, languages: languages, minSeeds: minSeeds, query: query })
+    search.then(function (results) {
       if (!active) return
       setItems(results)
       setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
     }).catch(function () {
-      if (active) setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
+      if (!active) return
+      if (source === 'imdb') { setSource('rarbg'); return } // static browsing remains available without the media API
+      setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
   }, [source, searchType, lang, minSeeds, query, view]) // sources/languages only matter when source/lang change
@@ -155,6 +162,7 @@ function App () {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
+        else if (id === 'mdlg') setMedia(null)
         else { setTorrent(null); setDownload(null) }
       })
     }
@@ -184,10 +192,11 @@ function App () {
         <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
       </select></label>
-      <input id="q" type="search" placeholder="Buscar torrents…" aria-label="Buscar" value={draft} onChange={function (e) { setDraft(e.target.value) }} onKeyDown={function (e) {
+      <input id="q" type="search" placeholder={source === 'imdb' ? 'Catálogo IMDb · filtra por tipo' : 'Buscar torrents…'} readOnly={source === 'imdb'} aria-label="Buscar" value={source === 'imdb' ? '' : draft} onChange={function (e) { setDraft(e.target.value) }} onKeyDown={function (e) {
         if (e.key === 'Enter') { clearTimeout(searchTimer.current); setQuery(draft.trim()) }
       }} />
       <label>Fuente <select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
+        <option value="imdb" disabled={!apiBase}>IMDb</option>
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
         {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
       </select></label>
@@ -195,18 +204,21 @@ function App () {
       <label>Tipo <select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
         <option value="all">Todos</option><option value="movie">Películas</option><option value="series">Series</option>
       </select></label>
-      <label>Idioma <select id="lang" aria-label="Idioma" value={lang} onChange={function (e) { setLang(e.target.value) }}>
+      <label>Idioma <select id="lang" disabled={source === 'imdb'} aria-label="Idioma" value={source === 'imdb' ? 'all' : lang} onChange={function (e) { setLang(e.target.value) }}>
         {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
         <option value="all">Cualquiera</option>
       </select></label>
-      <label>Seeds ≥ <select id="seeds" aria-label="Seeds mínimos" value={minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
+      <label>Seeds ≥ <select id="seeds" disabled={source === 'imdb'} aria-label="Seeds mínimos" value={source === 'imdb' ? 0 : minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
       </select></label>
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
+      if (view === 'catalog' && source === 'imdb') return <MediaCard key={item.id} item={item} onOpen={setMedia} />
       return <TorrentCard key={item.id} item={item} wiki={wikiOf(lang)} progress={progressOf(item.id)} onOpen={setTorrent} />
     }) : gridStatus}</main>}
+    {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
+    {media && <MediaDialog key={media.id} item={media} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(function (result) {
         setTorrent(null)

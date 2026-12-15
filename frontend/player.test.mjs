@@ -147,3 +147,18 @@ test('remote enters card options, activates them natively and returns to the gri
   remoteKey(event('ArrowDown'))
   assert.equal(document.activeElement, cards[2])
 })
+
+test('media releases dialog traps remote focus and closes with Escape or Tizen Back', () => {
+  for (const event of [{ key: 'Escape' }, { keyCode: 10009 }]) {
+    const { element, document } = setup()
+    const dialog = element('mdlg')
+    const close = element('mclose'), release = element('release')
+    dialog.querySelectorAll = () => [release, close]
+    close.focus()
+    remoteKey({ key: 'ArrowDown', preventDefault() {} })
+    assert.equal(document.activeElement, release)
+    let closed
+    remoteKey({ ...event, preventDefault() {} }, id => { closed = id })
+    assert.equal(closed, 'mdlg')
+  }
+})

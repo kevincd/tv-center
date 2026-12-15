@@ -1,0 +1,37 @@
+import React, { useEffect, useState } from 'react'
+import { api } from '../api.js'
+import { useDialogFocus } from '../dialog.js'
+
+export function MediaDialog ({ item, onSelect, onClose }) {
+  var [items, setItems] = useState([]), [status, setStatus] = useState('Cargando torrents…')
+  var [attempt, setAttempt] = useState(0), [loading, setLoading] = useState(true)
+  useDialogFocus('#mclose', '.card, #q')
+  useEffect(function () {
+    var active = true
+    setLoading(true)
+    setItems([])
+    setStatus('Cargando torrents…')
+    api('/api/media/' + encodeURIComponent(item.id) + '/torrents').then(function (data) {
+      if (!active) return
+      setItems(data.items)
+      setStatus(data.items.length ? '' : 'No hay torrents verificados para este título.')
+    }).catch(function (error) {
+      if (active) setStatus(error.message)
+    }).then(function () { if (active) setLoading(false) })
+    return function () { active = false }
+  }, [item.id, attempt])
+  return <section id="mdlg" className="open" role="dialog" aria-modal="true" aria-label={'Torrents de ' + item.title}>
+    <div className="box">
+      <strong>{item.title + (item.year ? ' (' + item.year + ')' : '')}</strong>
+      <span className="meta">{'IMDb ' + item.rating + '/10 · ' + item.votes.toLocaleString('es') + ' votos'}</span>
+      <span role="status" aria-live="polite">{status}</span>
+      <div className="row">
+        <button disabled={loading} onClick={function () { setAttempt(attempt + 1) }}>Actualizar torrents</button>
+        <button id="mclose" onClick={onClose}>Cerrar</button>
+      </div>
+      <div className="download-files">{items.map(function (torrent) {
+        return <button key={torrent.id} onClick={function () { onSelect(torrent) }}>{torrent.title}<br /><span className="meta">{torrent.description}</span></button>
+      })}</div>
+    </div>
+  </section>
+}

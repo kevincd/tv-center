@@ -94,8 +94,9 @@ torrent release, not all editions of a movie. Saved lists do not depend on the
 current catalog's language/seeds filters or availability of the search source.
 
 `worker.mjs` handles HTTP, validation and profile existence checks.
-`data.mjs` is the only module that knows D1 and SQL. Replace that module when
-changing storage while retaining its small repository contract.
+`data.mjs` owns D1/SQL for profiles, lists, progress and sources;
+`media-repository.mjs` owns the IMDb catalog SQL. Replace the relevant repository
+when changing storage while retaining its small contract.
 
 ## Shared profiles
 

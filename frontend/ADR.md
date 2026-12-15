@@ -27,3 +27,16 @@ Recreate the web container after a rollback. No data migration or reset is neede
 keep the TorrServer volume and media directory.
 
 Device-specific codec and remote behavior remain a hardware verification step.
+
+## IMDb-first media browsing
+
+Default to the new backend media catalog with only the existing type filter wired
+for now. Keep direct torrent sources as selectable static alternatives and fall
+back to RarBg if the media API fails. Media cards use backend identity/type/poster;
+opening one fetches verified releases lazily in a remote-compatible dialog, then
+hands a torrent to the existing dialog. Never save an IMDb title as a torrent list
+entry. Language and seeds controls remain for direct sources and are disabled in
+IMDb mode. Keep the read-only search input focusable for the existing grid bridge.
+No runtime dependencies, storage keys or player contracts change. Revert this
+frontend commit to return to the direct torrent default; the additive backend
+catalog can remain deployed. Backend phase/release evidence lives in MEDIA-PLAN.md.

@@ -6,8 +6,8 @@ decisions and rollback: `ADR.md`.
 
 ## Stack rules
 - Workers Free + D1 Free. No runtime dependencies; Wrangler is dev/deploy tooling only.
-- Layering: `worker.mjs` = HTTP, routing, CORS and validation; `data.mjs` = `repository(db)`, the only
-  module with SQL; `migrations/NNNN_name.sql` = schema. Do not put SQL in the Worker or HTTP in `data.mjs`.
+- Layering: `worker.mjs` = HTTP, routing, CORS and validation; `data.mjs` = `repository(db)` for profiles/lists/sources/progress;
+  `media-repository.mjs` owns media SQL; `migrations/NNNN_name.sql` = schema. Do not put SQL in the Worker or HTTP in `data.mjs`.
 - Style: `var`, `function`, no semicolons, `async` handlers; errors via `fail(status, spanishMessage)`.
 - Config: `wrangler.jsonc` (D1 binding `DB`, database `tv-center`, `ALLOWED_ORIGINS`). No secrets are used;
   `.dev.vars` and `.wrangler/` are local only.
