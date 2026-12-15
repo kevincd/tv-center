@@ -63,7 +63,7 @@ List entries stay one JSON row per item: the Worker accepts optional `poster` (H
 Progress is a new table (`0003_progress.sql`) keyed by profile, torrent infohash and TorrServer file id, so
 episodes of one torrent keep separate positions and progress is independent of list membership. The client
 sends `{ path, position, duration }` while playing from Descargas; the Worker validates it and computes
-`finished` at 90 %. Only our player reports progress: Webtor and external players cannot. Writes happen on
+`finished` at 90 %. Only our player reports progress: external players cannot. Writes happen on
 pause, end, close and every 30 s, well inside the D1 free write quota for a household.
 
 The change is additive: older clients ignore the new fields and route, and the new client ignores a missing

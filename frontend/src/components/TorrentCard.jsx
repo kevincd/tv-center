@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { posterFor, titleOf } from '../catalog.js'
-import { webtorUrl } from '../media.js'
 
 export function TorrentCard ({ item, wiki, progress, onOpen }) {
   var [poster, setPoster] = useState(undefined)
@@ -13,7 +12,7 @@ export function TorrentCard ({ item, wiki, progress, onOpen }) {
   var bar = progress && <span className="progress" title={progress.finished ? 'Visto' : 'Visto ' + Math.round(100 * progress.position / progress.duration) + '%'}>
     <span style={{ width: (progress.finished ? 100 : Math.round(100 * progress.position / progress.duration)) + '%' }} />
   </span>
-  return <div className={'card' + (poster === null ? ' txt' : '')} tabIndex={0} role="link" title="Abrir en Webtor" onClick={function () { location.assign(webtorUrl(item.magnet)) }}>
+  return <div className={'card' + (poster === null ? ' txt' : '')} tabIndex={0} role="button" title="Opciones" onClick={function () { onOpen(item) }}>
     {poster === null ? <>
       <span className="name">{item.title}</span><span className="meta">{item.description}</span>{bar}
     </> : <>

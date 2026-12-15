@@ -11,7 +11,3 @@ export function mediaUrl (value, pageUrl) {
   }
   return url.href
 }
-
-export function webtorUrl (magnet) {
-  return 'https://webtor.io/ext/magnet?url=' + encodeURIComponent(magnet)
-}

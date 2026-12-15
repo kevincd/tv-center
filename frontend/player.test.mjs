@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { mediaUrl, webtorUrl } from './src/media.js'
+import { mediaUrl } from './src/media.js'
 import { remoteKey } from './src/remote.js'
 
 function setup() {
@@ -104,13 +104,6 @@ test('native header select keys are not intercepted', () => {
   remoteKey({ key: 'ArrowDown', preventDefault() { assert.fail('header control was intercepted') } })
 })
 
-
-test('Webtor receives the complete magnet as a single URL parameter', () => {
-  const magnet = 'magnet:?xt=urn:btih:' + 'a'.repeat(40) + '&dn=Película%20%26%20TV&tr=udp%3A%2F%2Ftracker.test%3A80&tr=https%3A%2F%2Ftracker.test%2Fannounce%3Fx%3D1%26y%3D2'
-  const url = new URL(webtorUrl(magnet))
-  assert.equal(url.origin + url.pathname, 'https://webtor.io/ext/magnet')
-  assert.deepEqual([...url.searchParams], [['url', magnet]])
-})
 
 test('remote enters card options, activates them natively and returns to the grid', () => {
   const { cards, element, document } = setup()

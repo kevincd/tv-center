@@ -53,9 +53,9 @@ localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
 
 ## Downloads
 
-Click a catalog or profile-list card (or press Enter) to open Webtor with the
-complete magnet link. Use **Options** (**Opciones** in the UI) for lists and TorrServer;
-on the remote, Right enters Options and Left returns to the card.
+Click a catalog or profile-list card (or press Enter) to open its options
+dialog for lists, TorrServer and copying the magnet. The **Options** (**Opciones**)
+button opens the same dialog; on the remote, Right enters it and Left returns to the card.
 
 Choose **Descargar** in the Options dialog, or **Ver → Descargas** to reopen
 TorrServer's saved torrents. Select a video file or episode to play it.

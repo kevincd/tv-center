@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { listNames } from '../api.js'
 import { useDialogFocus } from '../dialog.js'
-import { webtorUrl } from '../media.js'
 
 export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClose }) {
   var [downloading, setDownloading] = useState(false)
@@ -35,7 +34,6 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClos
           onDownload(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
         }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>
-        <a id="topen" className="btn" href={webtorUrl(item.magnet)}>Abrir en Webtor</a>
         <button id="tclose" onClick={onClose}>Cerrar</button>
       </div>
     </div>

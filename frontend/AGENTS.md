@@ -77,8 +77,8 @@ Implementation details:
   `[source, lang, minSeeds, query, view]` and only while `view === 'catalog'`.
 - `titleOf(name)` → `"Title year"`: drops site prefixes, extensions and bracketed tags, and cuts at the
   first quality/codec token (`JUNK`) or at the year.
-- `TorrentCard`: click/Enter → `location.assign(webtorUrl(magnet))`; the `.card-options` button
-  ("Opciones") stops propagation and opens `TorrentDialog`. The card gets class `txt` (text-only)
+- `TorrentCard`: click/Enter opens `TorrentDialog`; the `.card-options` button ("Opciones") does the same
+  (stops propagation). The card gets class `txt` (text-only)
   when no poster is found or the image fails.
 - Status texts: `Cargando…`, `Sin resultados con estos filtros`, `No se pudo cargar la fuente…`.
 - Limitation: YourBittorrent, torrents-csv and custom sources hide releases without language tags
@@ -173,7 +173,7 @@ Implementation details:
 - Removing a download remounts `Downloads` (`key={removed}`) to refresh immediately.
 
 ## Player
-Files: `src/media.js` (`mediaUrl`, `webtorUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tests: `player.test.mjs`.
+Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`). Tests: `player.test.mjs`.
 - "Reproducir URL" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
 - Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
@@ -185,12 +185,11 @@ Files: `src/media.js` (`mediaUrl`, `webtorUrl`), `components/PlayerDialog.jsx` (
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
 - No transcoding: the TV browser must support the container and codecs.
-- `webtorUrl(magnet)` → `https://webtor.io/ext/magnet?url=<encoded magnet>` (the full magnet as one parameter).
 
 ## Remote navigation and dialogs
 Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
 - Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
-  Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (Webtor).
+  Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (opens `TorrentDialog`).
   ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
 - Header form controls keep native keys (only `#q` ArrowDown is intercepted).
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`.
