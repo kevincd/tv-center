@@ -1,3 +1,4 @@
+import { catalogMetadata, catalogPage, filterReleases, filterUrl, readFilters } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -311,4 +312,38 @@ test('library entries keep the torrent and add poster, clean name, year, source 
   const plain = await libraryItem({ id: 'c'.repeat(40), title: 'Untitled Thing', magnet: 'magnet:x', seeds: 1 }, { source: 'csv', lang: 'all', wiki: 'en' })
   assert.equal(plain.name, 'Untitled Thing')
   assert.equal('poster' in plain || 'year' in plain, false)
+})
+
+test('catalog links round-trip all filters while preserving playback and unrelated parameters', function () {
+  var href = 'https://example.org/tv/?play=movie.mp4#top'
+  var filters = { type: 'series', genre: 'drama', lang: 'vose', quality: '4k', order: 'year', query: 'A & B' }
+  var link = filterUrl(href, filters)
+  assert.match(link, /tipo=serie&genero=drama/)
+  assert.deepEqual(readFilters(link), filters)
+  assert.equal(filterUrl(link, readFilters(href)), href)
+  assert.deepEqual(readFilters('https://example.org/?tipo=bad&genero=constructor&calidad=8k&orden=bad'), readFilters(href))
+})
+
+test('IMDb genres use the known type and ID, keeping missing metadata visible until filtered', async function () {
+  var a = { id: 'tt0123456', type: 'movie', title: 'Zeta', year: 2020, rating: 7 }
+  var b = { id: 'tt0123457', type: 'series', title: 'Beta', year: 2010, rating: 8 }
+  var calls = mockJSON({ meta: { ...a, genres: ['Drama', 'Sci-Fi'] } })
+  var items = [a, b], data = await catalogMetadata(items, true)
+  assert.deepEqual(calls.map(function (url) { return url.pathname }), ['/meta/movie/tt0123456.json', '/meta/series/tt0123457.json'])
+  var page = catalogPage(items, data, {}, true)
+  assert.deepEqual(page.genres, { drama: 'Drama', 'sci-fi': 'Ciencia ficción' })
+  assert.deepEqual(page.items, [b, a])
+  assert.deepEqual(catalogPage(items, data, { genre: 'drama' }, true).items, [a])
+  assert.deepEqual(catalogPage(items, data, { order: 'year' }, true).items, [a, b])
+  assert.deepEqual(catalogPage(items, data, { order: 'title' }, true).items, [b, a])
+})
+
+test('VOSE stays local and quality applies to both releases and direct searches', async function () {
+  var calls = mockJSON({ results: [{ name: 'Film.VOSE.2160p', seeders: 10 }, { name: 'Film.720p', seeders: 10 }] })
+  var items = await searchTorrents({ source: 'rarbg', query: 'Film', languages: languages, lang: 'vose', minSeeds: 5 })
+  assert.equal(calls[0].searchParams.has('language'), false)
+  assert.equal(items.length, 1)
+  assert.deepEqual(filterReleases(items, 'vose', languages, '4k'), items)
+  assert.deepEqual(filterReleases(items, 'English', languages, '4k'), [])
+  assert.deepEqual(catalogPage(items, null, { quality: '720p' }, false).items, [])
 })

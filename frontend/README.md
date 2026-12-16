@@ -58,10 +58,10 @@ localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
 
 The **Tipo** filter requests movies (**Películas**), series (**Series**) or both (**Todos**)
 directly from The RarBg or YourBittorrent using their category query parameter. Changing it starts a new
-source search. It is disabled for CSV/custom sources, profile lists and downloads. Returned torrents are
-never filtered by Cinemeta. Cinemeta supplies informational type labels and posters by IMDb or a unique
+source search. It is disabled for CSV/custom sources. Lists and downloads hide the filter bar.
+Cinemeta never determines the type filter. Cinemeta supplies informational type labels and posters by IMDb or a unique
 title/year match; ambiguous results, unavailable metadata and requests exceeding ten seconds show
-**Sin identificar** and remain visible. Metadata uses only memory and never changes saved list entries.
+**Sin identificar** and remain visible unless a genre is selected. Metadata uses only memory and never changes saved list entries.
 Reload the page to retry failed lookups.
 
 ## Downloads
@@ -102,7 +102,10 @@ actual Tizen device before proceeding with the later audio phases in [the decisi
 The default **Fuente → IMDb** browses movies/series from the backend's official
 IMDb dataset import, with posters from Cinemeta and IMDb ratings. Use Ctrl/Cmd+K to search by title
 or original title, optionally combined with **Películas** or **Series**. Enter applies the search
-immediately and Escape clears it. Language and minimum seeds apply only to direct torrent sources.
+immediately and Escape clears it. Genre and sorting apply to the loaded page. Genres come from Cinemeta.
+Language and quality narrow the releases in **Ver torrents** and direct torrent searches.
+Releases without matching tags can be hidden. **Ajustes → Seeds mínimos** applies only to direct searches.
+The web URL keeps `tipo`, `genero`, `idioma`, `calidad`, `orden` and `q` for sharing and Back navigation.
 **Mi lista** opens **Favoritos**. All three profile lists are available under **Ajustes y fuentes → Ver**.
 
 Select **Ver torrents** on a media card, choose a release, then use the existing

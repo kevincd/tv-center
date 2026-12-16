@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { FilterBar } from './components/FilterBar.jsx'
+import { catalogMetadata, catalogPage, filterUrl, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
 import { Button } from './components/Button.jsx'
@@ -25,10 +27,12 @@ var enc = encodeURIComponent
 if (/Tizen|SMART-TV|Web0S/.test(navigator.userAgent)) document.documentElement.classList.add('tv')
 
 function App () {
-  var [source, setSource] = useState(apiBase ? 'imdb' : 'rarbg'), [lang, setLang] = useState('Spanish'), [minSeeds, setMinSeeds] = useState(5)
-  var [draft, setDraft] = useState(''), [query, setQuery] = useState(''), searchTimer = useRef(null)
-  var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('')
-  var [type, setType] = useState('all')
+  var [source, setSource] = useState(apiBase ? 'imdb' : 'rarbg'), [minSeeds, setMinSeeds] = useState(5)
+  var [filters, setFilters] = useState(function () { return readFilters(location.href) })
+  var [draft, setDraft] = useState(filters.query), searchTimer = useRef(null)
+  var [metadata, setMetadata] = useState(null)
+  var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…')
+  var imdb = source === 'imdb', type = filters.type, query = filters.query
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
   var [languages, setLanguages] = useState(defaultLanguages) // the API copy replaces the bundled one when reachable
@@ -47,29 +51,62 @@ function App () {
     return url ? { url: url } : null
   })
 
+  var lang = filters.lang === 'all' || filters.lang === 'vose' || Object.keys(languages).includes(filters.lang)
+    ? filters.lang : imdb ? 'all' : Object.keys(languages)[0] || 'all'
+  var searchLang = imdb ? 'all' : lang, searchSeeds = imdb ? 0 : minSeeds
+
+  function changeFilters (patch) {
+    var next = Object.assign({}, filters, patch)
+    var href = filterUrl(location.href, next)
+    if (href !== location.href) {
+      try { history.pushState(null, '', href) } catch (error) {
+        if (error.name !== 'SecurityError') throw error // Some local TV widgets disallow URL changes.
+      }
+    }
+    setFilters(next)
+    setView('catalog')
+  }
+  function clearFilters () {
+    setDraft('')
+    changeFilters(readFilters(location.href.split(/[?#]/)[0]))
+    document.querySelector('#q').focus()
+  }
   useEffect(function () {
-    searchTimer.current = setTimeout(function () { setQuery(draft.trim()) }, 250)
+    function restore () {
+      var next = readFilters(location.href)
+      setDraft(next.query)
+      setFilters(next)
+      setView('catalog')
+    }
+    window.addEventListener('popstate', restore)
+    return function () { window.removeEventListener('popstate', restore) }
+  }, [])
+  useEffect(function () {
+    if (draft.trim() === filters.query) return
+    searchTimer.current = setTimeout(function () { changeFilters({ query: draft.trim() }) }, 250)
     return function () { clearTimeout(searchTimer.current) }
-  }, [draft])
+  }, [draft, filters])
   useEffect(function () {
     if (view !== 'catalog') return
     var active = true
+    setMetadata(null)
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
     var search = source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
-      searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: lang, languages: languages, minSeeds: minSeeds, query: query })
+      searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
     search.then(function (results) {
       if (!active) return
       setItems(results)
-      setSearchStatus(results.length ? '' : 'Sin resultados con estos filtros')
+      setSearchStatus('')
+      if (results.length) catalogMetadata(results, imdb).then(function (data) { if (active) setMetadata(data) })
     }).catch(function () {
       if (!active) return
       if (source === 'imdb') { setSource('rarbg'); return } // static browsing remains available without the media API
       setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
-  }, [source, searchType, lang, minSeeds, query, view]) // sources/languages only matter when source/lang change
+  }, [source, searchType, searchLang, searchSeeds, query, view]) // sources/languages only matter when source/lang change
 
   function selectProfile (id) {
     var version = ++profileReq.current
@@ -108,7 +145,6 @@ function App () {
     if (apiBase) api('/api/languages').then(function (data) {
       if (!data.languages || typeof data.languages !== 'object') return
       setLanguages(data.languages)
-      setLang(function (current) { return current === 'all' || data.languages[current] ? current : Object.keys(data.languages)[0] || 'all' })
     }).catch(function () {})
     if (apiBase) loadProfiles().catch(function () {})
     else setAccountStatus('Listas no disponibles: falta configurar la URL del backend.')
@@ -177,8 +213,12 @@ function App () {
     return function () { document.removeEventListener('keydown', onKey) }
   }, [])
 
-  var visible = view === 'catalog' ? items : lists && lists[view] ? lists[view] : []
-  var gridStatus = view === 'catalog' ? searchStatus : lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
+  var page = catalogPage(items, metadata, filters, imdb)
+  var filtered = type !== 'all' || filters.genre || filters.lang || filters.quality || filters.order || query
+  var pending = filters.genre && !metadata && items.length
+  var visible = view === 'catalog' ? page.items : lists && lists[view] ? lists[view] : []
+  var gridStatus = pending ? 'Cargando géneros…' : searchStatus
+  if (view !== 'catalog') gridStatus = lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   var profile = (profiles || []).find(function (p) { return p.id === profileId })
   function openDownload (result) {
     setTorrent(null)
@@ -189,15 +229,15 @@ function App () {
   function closePanel () { setPanel('') }
   return <>
     <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
-      onCatalog={function (value) { setType(value); setView('catalog') }} onList={setView}
+      onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       profile={profile} panel={panel} onPanel={setPanel} onPlay={function () { setPlayer({ url: '' }) }}>
       <input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar torrents…'}
-        maxLength={source === 'imdb' ? 200 : undefined} value={draft} onChange={function (e) {
+        maxLength={imdb ? 200 : undefined} value={draft} onChange={function (e) {
           setDraft(e.target.value)
           setView('catalog')
         }} onKeyDown={function (e) {
-          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); setDraft(''); setQuery('') }
-          if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(searchTimer.current); setQuery(draft.trim()); setView('catalog') }
+          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); setDraft(''); changeFilters({ query: '' }) }
+          if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(searchTimer.current); changeFilters({ query: draft.trim() }) }
         }} />
     </AppHeader>
     {panel === 'settings' && <HeaderPanel title="Ajustes y fuentes" initial="#view" trigger="#settings" onClose={closePanel}>
@@ -211,6 +251,9 @@ function App () {
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
         {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
       </Select></label>
+      <label>Ocultar fuentes con menos de <Select id="seeds" aria-label="Seeds mínimos" value={minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
+        {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
+      </Select> seeds</label>
       <Button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</Button>
       <p>Perfiles compartidos entre dispositivos y redes · Descargados se marca manualmente.</p>
     </HeaderPanel>}
@@ -226,25 +269,23 @@ function App () {
       }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</Button>
       {accountStatus && <p role="status">{accountStatus}</p>}
     </HeaderPanel>}
-    <div id="filters" className="container">
-      <label>Tipo <Select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
-        <option value="all">Todos</option><option value="movie">Películas</option><option value="series">Series</option>
-      </Select></label>
-      <label>Idioma <Select id="lang" disabled={source === 'imdb'} aria-label="Idioma" value={source === 'imdb' ? 'all' : lang} onChange={function (e) { setLang(e.target.value) }}>
-        {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
-        <option value="all">Cualquiera</option>
-      </Select></label>
-      <label>Seeds ≥ <Select id="seeds" disabled={source === 'imdb'} aria-label="Seeds mínimos" value={source === 'imdb' ? 0 : minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
-        {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
-      </Select></label>
-    </div>
+    {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
+      genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
+    {view === 'catalog' && !gridStatus && <div className="container catalog-count">
+      <h2 role="status">Catálogo · {visible.length} {visible.length === 1 ? 'título' : 'títulos'}</h2>
+      {filtered && visible.length > 0 && <Button className="clear-filters" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button>}
+    </div>}
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
       if (view === 'catalog' && source === 'imdb') return <MediaCard key={item.id} item={item} onOpen={setMedia} />
       return <TorrentCard key={item.id} item={item} wiki={wikiOf(lang)} progress={progressOf(item.id)} onOpen={setTorrent} />
-    }) : gridStatus}</main>}
+    }) : gridStatus || <div className="empty-catalog">
+      <h2>Sin resultados</h2>
+      <p>Prueba con otro término o quita algún filtro.</p>
+      <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
+    </div>}</main>}
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
-    {media && <MediaDialog key={media.id} item={media} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
+    {media && <MediaDialog key={media.id} item={media} lang={lang} languages={languages} quality={filters.quality} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}

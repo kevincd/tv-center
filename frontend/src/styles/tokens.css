@@ -3,6 +3,9 @@
   --surface: #16181D;
   --surface-2: #1A1C21;
   --surface-hover: #262931;
+  --segment-active: #2E323B;
+  --filter-height: 34px;
+  --segment-padding: 3px;
   --border: #2A2D35;
   --divider: #22252C;
   --text: #ECEDEF;

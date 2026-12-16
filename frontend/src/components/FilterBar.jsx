@@ -1,0 +1,43 @@
+import React from 'react'
+import { Button } from './Button.jsx'
+import { Chip } from './Chip.jsx'
+import { Select } from './Select.jsx'
+
+export function FilterBar ({ filters, type, typeSupported, genres, lang, languages, imdb, onChange }) {
+  var keys = Object.keys(genres), types = { all: 'Todos', movie: 'Películas', series: 'Series' }
+  var extra = keys.slice(7)
+  return <div id="filters" className="container">
+    <div id="type" role="group" aria-label="Tipo">
+      {Object.keys(types).map(function (key) {
+        return <Button key={key} disabled={!typeSupported} aria-pressed={type === key}
+          onClick={function () { onChange({ type: key }) }}>{types[key]}</Button>
+      })}
+    </div>
+    {keys.length > 0 && <div className="genres" role="group" aria-label="Géneros">
+      <Chip pressed={!filters.genre} onClick={function () { onChange({ genre: '' }) }}>Todos</Chip>
+      {keys.slice(0, 7).map(function (key) {
+        return <Chip key={key} pressed={filters.genre === key} onClick={function () { onChange({ genre: key }) }}>{genres[key]}</Chip>
+      })}
+      {extra.length > 0 && <Select aria-label="Más géneros" className={extra.includes(filters.genre) ? 'chip select selected' : 'chip select'} value={extra.includes(filters.genre) ? filters.genre : ''}
+        onChange={function (e) { onChange({ genre: e.target.value }) }}>
+        <option value="" disabled>Más…</option>
+        {extra.map(function (key) { return <option key={key} value={key}>{genres[key]}</option> })}
+      </Select>}
+    </div>}
+    <div className="filter-selects">
+      <label>Idioma <Select id="lang" value={lang} onChange={function (e) { onChange({ lang: e.target.value }) }}>
+        <option value="all">Cualquiera</option>
+        {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
+        <option value="vose">VOSE</option>
+      </Select></label>
+      <label>Calidad <Select id="quality" value={filters.quality} onChange={function (e) { onChange({ quality: e.target.value }) }}>
+        <option value="">Todas</option><option value="4k">4K</option><option>1080p</option><option>720p</option>
+      </Select></label>
+      <label>Orden <Select id="order" value={filters.order || (imdb ? 'rating' : '')}
+        onChange={function (e) { onChange({ order: e.target.value }) }}>
+        {!imdb && <option value="">De la fuente</option>}
+        <option value="rating">Mejor valoradas</option><option value="year">Más recientes</option><option value="title">A–Z</option>
+      </Select></label>
+    </div>
+  </div>
+}

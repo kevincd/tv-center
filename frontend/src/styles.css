@@ -129,7 +129,7 @@
   .avatar-2 { background: var(--ok) }
   .avatar-3 { background: var(--warn) }
   .profile-name { max-width: 8em; overflow: hidden; text-overflow: ellipsis }
-  #filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-4) 0 }
+  #filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-4) 0; margin-bottom: var(--space-5); border-bottom: 1px solid var(--divider) }
   #hpanel { position: fixed; inset: 0; z-index: 4; background: var(--overlay); padding: var(--space-16) var(--gutter) var(--space-4) }
   .header-panel { display: flex; flex-direction: column; gap: var(--space-3); max-height: 100%; overflow: auto; margin-left: auto; max-width: var(--search-max); background: var(--surface); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg) }
   .header-panel > * { flex-shrink: 0 }
@@ -139,7 +139,7 @@
   .header-panel small, .header-panel p { color: var(--muted) }
   .header-panel button { overflow-wrap: anywhere }
   .header-panel [aria-pressed=true] { background: var(--divider); border-color: var(--focus) }
-  #filters select, #downloads-config > * { scroll-margin-top: var(--space-16) }
+  #filters button, #filters select, .clear-filters, #downloads-config > * { scroll-margin-top: var(--space-16) }
   .tv .header-row { font-size: var(--size-section) }
   .tv .profile-name { max-width: 5em }
   @media (max-width: 1350px) {
@@ -155,7 +155,7 @@
     .header-search { flex-basis: 0; width: auto }
     .header-row { flex-wrap: wrap; height: auto; padding: var(--space-2) 0; gap: var(--space-1) }
     header nav { order: 1; width: 100%; overflow-x: auto; padding: var(--space-1) }
-    #filters select, #downloads-config > * { scroll-margin-top: calc(2 * var(--space-16)) }
+    #filters button, #filters select, .clear-filters, #downloads-config > * { scroll-margin-top: calc(2 * var(--space-16)) }
   }
   @media (max-width: 560px) {
     .brand span { display: none }
@@ -164,3 +164,20 @@
     #filters label { flex: 1 1 auto }
     #filters select { width: auto }
   }
+
+  #type, .genres, .filter-selects, .catalog-count { display: flex; align-items: center }
+  #type { background: var(--surface); border: 1px solid var(--border); padding: var(--segment-padding); border-radius: var(--radius-control) }
+  #type button, #filters .chip, #filters select { min-height: var(--filter-height); padding: 0 var(--space-3); font-size: var(--size-label) }
+  #type button { background: transparent; border: 0; border-radius: var(--radius-md); color: var(--text-2) }
+  #type button:hover { background: var(--surface-hover) }
+  #type button[aria-pressed=true] { background: var(--segment-active); color: var(--white) }
+  .genres, .filter-selects, .catalog-count { flex-wrap: wrap; gap: var(--space-2) }
+  .filter-selects { margin-left: auto; gap: var(--space-3) }
+  #filters .selected { color: var(--bg); background: var(--text) }
+  #filters label { font-size: var(--size-label) }
+  #filters select { padding: 0 var(--space-2); border-width: 1px }
+  .catalog-count h2 { margin: 0 }
+  .clear-filters { color: var(--text-2); font-size: var(--size-body) }
+  .empty-catalog { grid-column: 1 / -1; text-align: center; padding: var(--space-8); border: 1px dashed var(--border); border-radius: var(--radius-lg) }
+  .empty-catalog p { color: var(--text-2) }
+  #seeds { flex: none; width: auto }

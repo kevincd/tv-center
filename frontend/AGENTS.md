@@ -32,7 +32,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
   - Views/dialogs: `view` (`catalog` | `downloads` | `favorites` | `downloaded` | `wishlist`),
     `torrent` (open TorrentDialog), `player` (`{ url }`, seeded from `?play=`).
 - `AppHeader`: `#q` (Ctrl/Cmd+K outside dialogs), `#vopen`, `#profile` (opens `#pnew` and profiles),
-  `#settings` (opens `#view`, `#source`, `#sopen`). Filters: `#type`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
+  `#settings` (opens `#view`, `#source`, `#sopen`). FilterBar: `#type`, genres, `#lang`, `#quality`, `#order`. Settings include `#seeds`. Status line `#account-status`. Grid `#grid`.
 - On mount: if `apiBase` is set, loads `/api/sources` and `/api/languages` (errors ignored) and profiles.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
@@ -59,7 +59,7 @@ Business rules:
 - `#type` filters the source query: Todos (`all`, default), Películas (`movie`), Series (`series`). Changing
   it starts a new search. Never filter returned torrents by Cinemeta's classification: unidentified results
   must remain visible. RarBg uses `category=movies,tv|movies|tv`; YourBittorrent uses no category, `1` or `3`.
-  The control is disabled and displays Todos outside the catalog or for CSV/custom sources, which have no
+  The control is hidden outside the catalog and disabled with Todos for CSV/custom sources, which have no
   supported type query. The chosen type is retained for returning to a supported catalog source.
 
 Sources (client-side, must allow CORS):
@@ -264,7 +264,10 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   `MediaDialog` (`#mdlg`) loads `/api/media/:imdb/torrents`, permits retry and ignores stale responses.
   Selecting a release closes it and opens the existing TorrentDialog. Lists/downloads still receive infohash items.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping.
-- Typing a search returns to the catalog. Escape clears it. Language/seeds are disabled
-  and display Cualquiera/0; they do not filter the media module. Direct source preferences are retained.
+- Typing a search returns to the catalog. Escape clears it. Language and quality filter release names in MediaDialog.
+  The seed threshold applies to direct sources only. VOSE is a local release marker, never a RarBg language.
+- `src/filters.js` handles web query parameters, genres and sorting on the loaded page.
+  IMDb uses a typed Cinemeta lookup per title. Direct sources share the card metadata cache.
+  Missing metadata never blocks unfiltered results.
 - If media list loading fails, switch to RarBg so static torrent browsing remains available.
 - Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh.

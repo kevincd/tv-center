@@ -16,7 +16,7 @@ function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
   var category = options.type === 'movie' ? 'movies' : options.type === 'series' ? 'tv' : 'movies,tv'
   var qs = 'category=' + category + '&sort=seeders&limit=50&q=' + enc(q)
-  if (lang !== 'all') qs += '&language=' + enc(lang)
+  if (lang !== 'all' && lang !== 'vose') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
     if (!options.proxy) throw error
@@ -71,6 +71,7 @@ function marks (pattern, title) { return !!pattern && new RegExp(pattern, 'i').t
 function keep (it, options) {
   var language = options.lang === 'all' ? null : options.languages[options.lang]
   if (it.seeds < options.minSeeds) return false
+  if (options.lang === 'vose') return /\bvose\b/i.test(it.title)
   if (!language) return true
   if (options.source === 'rarbg') return !marks(language.exclude, it.title)
   if (marks(language.prefer, it.title)) return true
@@ -96,9 +97,12 @@ function titleOf (name) {
 // Cinemeta metadata is shared by classification and posters, including pending requests.
 var CM = 'https://v3-cinemeta.strem.io/'
 function metadataFor (it) {
+  return catalogMatch(it).then(function (m) { return m ? { type: m.type, poster: m.poster || null } : null })
+}
+export function catalogMatch (it, typed) {
   var t = titleOf(it.title)
-  var imdb = /^tt\d+$/.test(it.imdb || '') ? it.imdb : ''
-  var key = imdb || t.toLowerCase()
+  var imdb = typed ? it.id : /^tt\d+$/.test(it.imdb || '') ? it.imdb : ''
+  var key = typed ? it.type + '/' + imdb : imdb || t.toLowerCase()
   var year = (t.match(/\b(19\d\d|20\d\d)\b/g) || []).pop() || ''
   var name = year ? t.slice(0, -5).trim() : t
   function normalized (value) {
@@ -112,10 +116,10 @@ function metadataFor (it) {
     var matches = result.matches
     // Wrong-type IMDb endpoints can return unrelated content with the requested ID.
     if (imdb && (matches.length > 1 || result.incomplete)) matches = matches.filter(matchesTitle)
-    return matches.length === 1 ? { type: matches[0].type, poster: matches[0].poster || null } : null
+    return matches.length === 1 ? matches[0] : null
   }
   if (metadata[key]) return metadata[key].then(pick)
-  var request = Promise.all(['movie', 'series'].map(function (type) {
+  var request = Promise.all((typed ? [it.type] : ['movie', 'series']).map(function (type) {
     var url = imdb ? 'meta/' + type + '/' + imdb + '.json' : 'catalog/' + type + '/top/search=' + enc(name) + '.json'
     return getJSON(CM + url).then(function (j) {
       var list = imdb ? (j.meta ? [j.meta] : []) : (Array.isArray(j.metas) ? j.metas : [])
@@ -132,7 +136,7 @@ function metadataFor (it) {
     var matches = (lists[0] || []).concat(lists[1] || []).filter(function (m, i, all) {
       return all.findIndex(function (other) { return other.id === m.id && other.type === m.type }) === i
     })
-    return { matches: matches, incomplete: !lists[0] || !lists[1] }
+    return { matches: matches, incomplete: !typed && (!lists[0] || !lists[1]) }
   })
   // A slow/unavailable metadata service must not leave the type filter loading forever.
   metadata[key] = new Promise(function (resolve) {
@@ -185,9 +189,9 @@ function libraryItem (it, options) {
 
 function searchTorrents (options) {
   var source = options.source, query = options.query, language = options.languages[options.lang]
-  var q = query || (language ? language.query : '1080p')
+  var q = query || (options.lang === 'vose' ? 'vose' : language ? language.query : '1080p')
   var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source] || searchCustom
-  return fn(source === 'rarbg' ? query : q, options).then(function (items) {
+  return fn(source === 'rarbg' && options.lang !== 'vose' ? query : q, options).then(function (items) {
     return items.filter(function (it) { return keep(it, options) }).slice(0, 48)
   })
 }
