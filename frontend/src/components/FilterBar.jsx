@@ -3,9 +3,10 @@ import { Button } from './Button.jsx'
 import { Chip } from './Chip.jsx'
 import { Select } from './Select.jsx'
 
-export function FilterBar ({ filters, type, typeSupported, genres, lang, languages, imdb, onChange }) {
+export function FilterBar ({ filters, type, typeSupported, genres, lang, languages, imdb, onChange, onSheet }) {
   var keys = Object.keys(genres), types = { all: 'Todos', movie: 'Películas', series: 'Series' }
   var extra = keys.slice(7)
+  var active = [filters.genre, filters.lang && filters.lang !== 'all', filters.quality, filters.order].filter(Boolean).length
   return <div id="filters" className="container">
     <div id="type" role="group" aria-label="Tipo">
       {Object.keys(types).map(function (key) {
@@ -13,6 +14,7 @@ export function FilterBar ({ filters, type, typeSupported, genres, lang, languag
           onClick={function () { onChange({ type: key }) }}>{types[key]}</Button>
       })}
     </div>
+    <Button className="filters-button" aria-haspopup="dialog" onClick={onSheet}>Filtros{active ? ' · ' + active : ''}</Button>
     {keys.length > 0 && <div className="genres" role="group" aria-label="Géneros">
       <Chip pressed={!filters.genre} onClick={function () { onChange({ genre: '' }) }}>Todos</Chip>
       {keys.slice(0, 7).map(function (key) {

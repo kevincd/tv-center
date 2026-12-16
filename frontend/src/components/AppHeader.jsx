@@ -1,13 +1,20 @@
 import React from 'react'
 import { Button } from './Button.jsx'
 
+export var icons = {
+  home: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></>,
+  list: <path d="M6 3h12v18l-6-4-6 4z" />
+}
+
 export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists, profile, panel, onPanel, onPlay, children }) {
-  function section (name, label) {
+  function section (name, label, icon) {
     var catalog = name === 'all' || name === 'movie' || name === 'series'
     var active = catalog ? view === 'catalog' && type === name : view === name
-    return <Button variant="ghost" aria-current={active ? 'page' : undefined}
+    return <Button variant="ghost" aria-current={active ? 'page' : undefined} title={label}
       disabled={catalog ? name !== 'all' && !typeSupported : !lists}
-      onClick={function () { if (catalog) onCatalog(name); else onList(name) }}>{label}</Button>
+      onClick={function () { if (catalog) onCatalog(name); else onList(name) }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">{icon}</svg><span className="nav-label">{label}</span>
+    </Button>
   }
   var name = profile ? profile.name : 'Sin perfil'
   var color = profile ? profile.id.charCodeAt(0) % 4 : 0
@@ -22,11 +29,11 @@ export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists
         <span>TV Center</span>
       </a>
       <nav aria-label="Secciones">
-        {section('all', 'Inicio')}
-        {section('movie', 'Películas')}
-        {section('series', 'Series')}
-        {section('favorites', 'Mi lista')}
-        {section('downloaded', 'Vistos')}
+        {section('all', 'Inicio', icons.home)}
+        {section('movie', 'Películas', <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4" /></>)}
+        {section('series', 'Series', <><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8M12 17v4" /></>)}
+        {section('favorites', 'Mi lista', icons.list)}
+        {section('downloaded', 'Vistos', <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>)}
       </nav>
       <div className="header-search">
         <label className="sr-only" htmlFor="q">Buscar en el catálogo</label>

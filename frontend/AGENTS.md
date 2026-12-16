@@ -238,7 +238,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 - Header/download controls cycle with arrows; selectors keep native Up/Down/Enter
   and text inputs keep editing Left/Right. `#q` Down enters cards. Body focus is
   recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
-- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#hpanel`.
+- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
   Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
   TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except
@@ -253,6 +253,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   | PlayerDialog | `#vdlg` | `#vurl` | previous, else `#vopen` |
   | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
   | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
+  | FilterSheet (phones) | `#fsheet` | `#fapply` | previous, else `.filters-button` |
   | SourcesDialog | `#sdlg` | `#sname` | previous, else `#sopen` |
 - A new dialog needs: its own id, `useDialogFocus(initial, fallback)`, its id in `remoteKey`'s selector and a
   close branch in App's key handler. New clickable cards need class `card` and `tabIndex={0}`.
@@ -260,12 +261,18 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 ## Layout and styles
 File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled to `assets/app.css`).
 - Dark, Netflix-like theme; Spanish UI.
-- `#grid.container` uses auto-fill with a 176px minimum and two columns on narrow phones.
+- Breakpoints (redesign phase 7): desktop ≥ 1024 px, tablet 768–1023 px, phone < 768 px. The TV is desktop width.
+- `#grid.container` uses auto-fill with a 176px minimum; phones use 3 fixed columns and show only the rating badge.
   Downloads retain separate text cards. Remote navigation reads the columns from `#grid`.
-- Header is sticky by default (focused cards scroll into view below it).
-- `@media (max-width: 980px)`: section navigation wraps onto a second sticky row.
+- Header is sticky by default (focused cards scroll into view below it). Tablet: section buttons are icon-only
+  (`.nav-label` stays for screen readers) and filter selects take their own line.
+- Phone: logo + settings + avatar, full-width search; type chips + "Filtros · N" (`FilterSheet`, `#fsheet`: genres,
+  language, quality, order; Aplicar/Limpiar; defaults are not counted). `BottomNav` (`#bottom-nav`, 72 px + safe area,
+  phones only) has Inicio, Mi lista, Descargas (TorrServer view) and Abrir URL; the body gets matching bottom padding.
+  Continuar viendo becomes a 220 px scroll-snap carousel. Touch targets are ≥ 44 px; `(hover: none)` hides the
+  poster play overlay. `index.html` uses `viewport-fit=cover` for `env(safe-area-inset-bottom)`.
 - `.tv …` rules (class on `<html>`): bigger fonts and padding, strong blue/red focus ring on cards.
-- Check 390, 1366 and 1920 px (with a TV UA) after UI changes.
+- Check 390, 768, 1366 and 1920 px (with a TV UA) after UI changes.
 
 ## IMDb media catalog
 - Default source `imdb`: GET `/api/media` with optional `type=movie|series` and `name` (title, up to 200 characters);

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
+import { FilterSheet } from './components/FilterSheet.jsx'
+import { BottomNav } from './components/BottomNav.jsx'
 import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
@@ -39,6 +41,7 @@ function App () {
   var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
+  var [sheet, setSheet] = useState(false) // phone filter sheet
   var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
   var [media, setMedia] = useState(null), mediaRef = useRef(null) // media: title open in the drawer (?titulo=)
   mediaRef.current = media
@@ -264,6 +267,7 @@ function App () {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
+        else if (id === 'fsheet') setSheet(false)
         else if (id === 'hpanel') { setPanel(''); setResume(null) }
         else if (id === 'mdlg') closeMedia()
         else { setTorrent(null); setDownload(null) }
@@ -348,7 +352,9 @@ function App () {
     </HeaderPanel>}
     {continuing.length > 0 && <ContinueWatching entries={continuing} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
-      genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} />}
+      genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} onSheet={function () { setSheet(true) }} />}
+    {sheet && view === 'catalog' && <FilterSheet filters={filters} genres={page.genres} lang={lang} languages={languages} imdb={imdb}
+      onChange={changeFilters} onClose={function () { setSheet(false) }} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'catalog' && !gridStatus && <div className="container catalog-count">
       <h2 role="status">Catálogo · {visible.length} {visible.length === 1 ? 'título' : 'títulos'}</h2>
@@ -373,6 +379,8 @@ function App () {
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
+    <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
+      onPlay={function () { setPlayer({ url: '' }) }} />
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress}
