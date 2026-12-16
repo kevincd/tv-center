@@ -30,8 +30,8 @@ function ContinueCard ({ entry, wiki, onPlay, onOptions }) {
 export function ContinueWatching ({ entries, wiki, onPlay, onOptions }) {
   return <section className="container continue" aria-labelledby="continue-title">
     <h2 id="continue-title">Continuar viendo</h2>
-    <div id="continue">{entries.map(function (entry) {
+    <div id="continue" aria-busy={!entries}>{entries ? entries.map(function (entry) {
       return <ContinueCard key={entry.progress.id + '/' + entry.progress.file + (entry.next ? '/next' : '')} entry={entry} wiki={wiki} onPlay={onPlay} onOptions={onOptions} />
-    })}</div>
+    }) : [0, 1, 2].map(function (n) { return <div key={n} className="continue-card skeleton" aria-hidden="true" /> })}</div>
   </section>
 }

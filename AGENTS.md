@@ -58,7 +58,8 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   Every frontend origin must be in `ALLOWED_ORIGINS` (`backend/wrangler.jsonc`).
 - **TorrServer base**: configured per platform in `frontend/config/*.js`: Pi `/torrent`, remote empty,
   TV absolute Pi proxy. A valid URL stored per browser takes priority; HTTPS pages need HTTPS/CORS.
-- **Browser storage keys** (never rename): `tv-center-profile:<apiBase>`, `tv-center-torrserver`.
+- **Browser storage keys** (never rename): `tv-center-profile:<apiBase>`, `tv-center-torrserver`,
+  `tv-center-continue:<profile id>` (`'1'` when that profile last had Continuar viendo items; reserves its skeleton).
 
 ## Verify
 - Frontend: `cd frontend && npm ci && npm test && npm run build` (Node.js 24+).

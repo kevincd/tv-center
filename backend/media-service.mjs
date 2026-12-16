@@ -36,7 +36,7 @@ export function mediaService(repository, fail) {
       try {
         result = await json(url, 60)
         if (!Array.isArray(result.results)) throw new Error('Invalid torrent response')
-      } catch (_) { fail(502, 'No se pudieron cargar los torrents. Inténtalo de nuevo.') }
+      } catch (_) { fail(502, 'No se pudieron cargar las fuentes. Inténtalo de nuevo.') }
       var artwork = await poster(item), seen = new Set()
       var torrents = result.results.filter(function (torrent) {
         return torrent && torrent.imdb === id && typeof torrent.name === 'string' &&

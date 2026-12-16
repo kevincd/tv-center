@@ -80,7 +80,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       <strong id="vheading">Reproducir vídeo</strong>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
       <input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
-      {/^magnet:/i.test(value.trim()) && <span>El torrent se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
+      {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
       <div className="row">
         <button type="submit" disabled={adding}>Reproducir</button>
         <button id="vpause" type="button" onClick={togglePlayback}>Pausar / continuar</button>

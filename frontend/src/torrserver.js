@@ -6,7 +6,7 @@ export function torrServerUrl (value, pageUrl) {
   return url.href.replace(/\/$/, '')
 }
 function torrentHash (hash) {
-  if (typeof hash !== 'string' || !/^[a-f\d]{40}$/i.test(hash)) throw new Error('TorrServer devolvió un torrent no válido.')
+  if (typeof hash !== 'string' || !/^[a-f\d]{40}$/i.test(hash)) throw new Error('TorrServer devolvió una fuente no válida.')
   return hash
 }
 export function torrentStream (base, hash, id) {
@@ -23,7 +23,7 @@ export async function torrRequest (base, action, item) {
   if (!base) throw new Error('Configura la dirección de TorrServer en Ajustes y fuentes → Ver → Descargas.')
   var path = '/torrents', body = { action: action }
   if (action === 'add') {
-    if (!item || !/^magnet:\?/.test(item.magnet) || !/[?&]xt=urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})(?:&|$)/i.test(item.magnet)) throw new Error('El torrent no tiene un magnet válido.')
+    if (!item || !/^magnet:\?/.test(item.magnet) || !/[?&]xt=urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})(?:&|$)/i.test(item.magnet)) throw new Error('La fuente no tiene un magnet válido.')
     body.link = item.magnet
     body.title = item.title || new URLSearchParams(item.magnet.slice(8)).get('dn') || ''
     body.save_to_db = true
@@ -44,7 +44,7 @@ export async function torrRequest (base, action, item) {
   var timer, timeout = new Promise(function (_, reject) {
     timer = setTimeout(function () {
       if (controller) controller.abort()
-      reject(new Error('TorrServer tarda demasiado. Reintenta y comprueba los peers del torrent.'))
+      reject(new Error('TorrServer tarda demasiado. Reintenta y comprueba los peers de la fuente.'))
     }, action === 'stat' ? 90000 : action === 'subtitle' ? 70000 : 15000)
   })
   try {
@@ -83,7 +83,7 @@ export async function torrRequest (base, action, item) {
     }
     return data
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('TorrServer tarda demasiado. Reintenta y comprueba los peers del torrent.')
+    if (error.name === 'AbortError') throw new Error('TorrServer tarda demasiado. Reintenta y comprueba los peers de la fuente.')
     if (error instanceof TypeError || error instanceof SyntaxError) throw new Error('No se pudo conectar con TorrServer. Revisa su dirección en Descargas y la conexión (HTTPS y CORS si usas otro servidor).')
     throw error
   } finally { clearTimeout(timer) }

@@ -20,14 +20,14 @@ export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists
   var color = profile ? profile.id.charCodeAt(0) % 4 : 0
   return <header>
     <div className="container header-row">
-      <a className="brand" href="./" aria-label="TV Center · Inicio" onClick={function (e) {
+      <h1 className="brand-title"><a className="brand" href="./" aria-label="TV Center · Inicio" onClick={function (e) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
         e.preventDefault()
         onCatalog('all')
       }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="15" rx="3" /><path d="M8 21h8M10 7l5 3.5-5 3.5z" fill="currentColor" /></svg>
         <span>TV Center</span>
-      </a>
+      </a></h1>
       <nav aria-label="Secciones">
         {section('all', 'Inicio', icons.home)}
         {section('movie', 'Películas', <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4" /></>)}
@@ -49,10 +49,10 @@ export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists
           aria-expanded={panel === 'settings'} onClick={function () { onPanel('settings') }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3" /><circle cx="8.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" /></svg>
         </Button>
-        <Button id="profile" variant="ghost" aria-label={'Usuario: ' + name} title={name} aria-haspopup="dialog"
+        <Button id="profile" variant="ghost" title={name} aria-haspopup="dialog"
           aria-expanded={panel === 'profile'} onClick={function () { onPanel('profile') }}>
-          <span className={'avatar avatar-' + color}>{profile ? (Array.from(name)[0] || '?').toUpperCase() : '?'}</span>
-          <span className="profile-name">{name}</span>
+          <span aria-hidden="true" className={'avatar avatar-' + color}>{profile ? (Array.from(name)[0] || '?').toUpperCase() : '?'}</span>
+          <span className="sr-only">Usuario: </span><span className="profile-name">{name}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </Button>
       </div>

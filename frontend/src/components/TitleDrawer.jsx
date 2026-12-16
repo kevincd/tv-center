@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import { remember } from '../cache.js'
 import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { genreLabel, parseReleaseName, rankSources } from '../filters.js'
@@ -59,7 +60,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     var active = true
     setLoading(true)
     setStatus('')
-    api('/api/media/' + encodeURIComponent(item.id) + '/torrents').then(function (data) {
+    remember('sources|' + item.id, function () { return api('/api/media/' + encodeURIComponent(item.id) + '/torrents') }).then(function (data) {
       if (!active) return
       onReleases(item.id, data.items)
       setItems(data.items)
@@ -92,7 +93,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   }
   function toggle (name, entry) {
     setMessage('Guardando…')
-    onToggle(name, entry).then(setMessage).catch(function (error) { setMessage(error.message) })
+    onToggle(name, entry).then(function () { setMessage('') }).catch(function (error) { setMessage(error.message) }) // the toast confirms it
   }
   return <section id="mdlg" className="open drawer-backdrop" role="dialog" aria-modal="true" aria-label={item.title}
     onClick={function (e) { if (e.target === e.currentTarget) onClose() }}>

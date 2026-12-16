@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
 import { FilterSheet } from './components/FilterSheet.jsx'
 import { BottomNav } from './components/BottomNav.jsx'
+import { Toast } from './components/Toast.jsx'
 import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
@@ -11,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
 import { mediaPath } from './media.js'
+import { remember } from './cache.js'
 import { remoteKey } from './remote.js'
 import { rememberedServer } from './config.js'
 import { torrRequest, torrentStream } from './torrserver.js'
@@ -33,7 +35,7 @@ function App () {
   var [filters, setFilters] = useState(function () { return readFilters(location.href) })
   var [draft, setDraft] = useState(filters.query), searchTimer = useRef(null)
   var [metadata, setMetadata] = useState(null)
-  var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…')
+  var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…'), [retry, setRetry] = useState(0)
   var imdb = source === 'imdb', type = filters.type, query = filters.query
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
@@ -42,6 +44,7 @@ function App () {
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [sheet, setSheet] = useState(false) // phone filter sheet
+  var [toast, setToast] = useState(null), latest = useRef({}) // latest: current toggleList/saveProgress for Deshacer
   var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
   var [media, setMedia] = useState(null), mediaRef = useRef(null) // media: title open in the drawer (?titulo=)
   mediaRef.current = media
@@ -51,6 +54,7 @@ function App () {
     setBadges(function (current) { return { ...current, [id]: summary } })
   }
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
+  var [progressReady, setProgressReady] = useState(false)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
   var [profileOpen, setProfileOpen] = useState(false), [listBusy, setListBusy] = useState(false)
@@ -130,8 +134,10 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    var search = source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
-      searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
+    var search = remember([source, searchType, searchLang, searchSeeds, query].join('|'), function () {
+      return source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
+        searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
+    })
     search.then(function (results) {
       if (!active) return
       setItems(results)
@@ -143,17 +149,25 @@ function App () {
       setSearchStatus('No se pudo cargar la fuente. Prueba con otra o revisa la conexión.')
     })
     return function () { active = false }
-  }, [source, searchType, searchLang, searchSeeds, query, view]) // sources/languages only matter when source/lang change
+  }, [source, searchType, searchLang, searchSeeds, query, view, retry]) // sources/languages only matter when source/lang change
 
   function selectProfile (id) {
     var version = ++profileReq.current
     setProfileId(id)
     setLists(null)
     setProgress([])
+    setProgressReady(false)
     rememberedProfile(id)
     if (id) api('/api/profiles/' + enc(id) + '/progress').then(function (data) {
-      if (version === profileReq.current) setProgress(data.progress)
-    }).catch(function () {}) // optional: older Workers have no progress route
+      if (version !== profileReq.current) return
+      setProgress(data.progress)
+      try { // remembers whether to reserve Continuar viendo (skeleton) on the next load, so an empty profile never shifts the page
+        if (continueItems(data.progress, null).length) localStorage.setItem('tv-center-continue:' + id, '1')
+        else localStorage.removeItem('tv-center-continue:' + id)
+      } catch (_) {}
+    }).catch(function () {}).then(function () { // optional: older Workers have no progress route
+      if (version === profileReq.current) setProgressReady(true)
+    })
     if (!id) { setAccountStatus('Crea un usuario para guardar tus listas.'); return Promise.resolve() }
     setAccountStatus('Cargando listas…')
     return api('/api/profiles/' + enc(id) + '/lists').then(function (data) {
@@ -218,6 +232,20 @@ function App () {
     })
   }
 
+  latest.current = { toggleList: toggleList, saveProgress: saveProgress }
+  var toastText = { favorites: ['Añadido a Mi lista', 'Quitado de Mi lista'], downloaded: ['Marcado como visto', 'Quitada la marca de visto'], wishlist: ['Añadido a la lista de deseos', 'Quitado de la lista de deseos'] }
+  function showToast (message, undo) { setToast({ message: message, undo: undo }) }
+  function toggleWithToast (name, item) {
+    var hash = String(item.id).toLowerCase()
+    var removing = !!lists && lists[name].some(function (it) { return it.id.toLowerCase() === hash })
+    return toggleList(name, item).then(function (message) {
+      if (!message) return message
+      showToast(toastText[name][removing ? 1 : 0], function () {
+        latest.current.toggleList(name, item).catch(function (error) { showToast(error.message) })
+      })
+      return toastText[name][removing ? 1 : 0]
+    })
+  }
   function wikiOf (key) { return (languages[key] || {}).wiki || 'en' }
   function progressOf (id, file) {
     id = String(id).toLowerCase()
@@ -285,6 +313,13 @@ function App () {
   var gridStatus = pending ? 'Cargando géneros…' : searchStatus
   if (view !== 'catalog') gridStatus = lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   var profile = (profiles || []).find(function (p) { return p.id === profileId })
+  var hadContinue = false
+  try { hadContinue = !!profileId && localStorage.getItem('tv-center-continue:' + profileId) === '1' } catch (_) {}
+  var count = visible.length + ' ' + (visible.length === 1 ? 'título' : 'títulos')
+  var loading = view === 'catalog' && (searchStatus === 'Cargando…' || !!pending), failed = view === 'catalog' && !loading && !!searchStatus
+  var skeletons = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (n) {
+    return <article key={n} className="title-card skeleton" aria-hidden="true"><span className="card"><span className="poster-loading" /></span><div className="title-info"><div><strong>&nbsp;</strong><small>&nbsp;</small></div></div></article>
+  })
   function openDownload (result) {
     setTorrent(null)
     setMedia(null)
@@ -299,7 +334,7 @@ function App () {
     <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
       onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       profile={profile} panel={panel} onPanel={setPanel} onPlay={function () { setPlayer({ url: '' }) }}>
-      <input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar torrents…'}
+      <input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar fuentes…'}
         maxLength={imdb ? 200 : undefined} value={draft} onChange={function (e) {
           setDraft(e.target.value)
           setView('catalog')
@@ -344,48 +379,59 @@ function App () {
         if (next && item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, next) } else setTorrent(item)
       }}>Ver ficha</Button>
       {!resume.next && <Button onClick={function () {
+        var removed = resume.progress
         removeProgress(resume).then(function () {
+          showToast('Quitado de Continuar viendo', function () {
+            latest.current.saveProgress({ hash: removed.id, file: removed.file, path: removed.path }, removed.position, removed.duration)
+          })
           closePanel()
           requestAnimationFrame(function () { (document.querySelector('#continue .card') || document.querySelector('#q')).focus() }) // the removed card took the focus target with it
         }).catch(function (error) { setAccountStatus(error.message); closePanel() })
       }}>Quitar de Continuar viendo</Button>}
     </HeaderPanel>}
-    {continuing.length > 0 && <ContinueWatching entries={continuing} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
+    {(continuing.length > 0 || (view === 'catalog' && !query && profileId && !progressReady && hadContinue)) &&
+      <ContinueWatching entries={progressReady ? continuing : null} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
       genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} onSheet={function () { setSheet(true) }} />}
     {sheet && view === 'catalog' && <FilterSheet filters={filters} genres={page.genres} lang={lang} languages={languages} imdb={imdb}
       onChange={changeFilters} onClose={function () { setSheet(false) }} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
-    {view === 'catalog' && !gridStatus && <div className="container catalog-count">
-      <h2 role="status">Catálogo · {visible.length} {visible.length === 1 ? 'título' : 'títulos'}</h2>
+    {view === 'catalog' && <div className="container catalog-count">
+      <h2>Catálogo{gridStatus ? '' : ' · ' + count}</h2>
       {filtered && visible.length > 0 && <Button className="clear-filters" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button>}
     </div>}
-    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" className="container" aria-live="polite">{visible.length ? visible.map(function (item) {
+    <p className="sr-only" role="status" aria-live="polite">{view === 'catalog' && !gridStatus ? count : ''}</p>
+    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" className="container" aria-busy={loading}>{loading ? skeletons : failed ? <div className="empty-catalog" role="alert">
+      <h2>No se pudo cargar el catálogo</h2>
+      <p>{searchStatus}</p>
+      <Button className="clear-filters" onClick={function () { setRetry(retry + 1) }}>Reintentar</Button>
+    </div> : visible.length ? visible.map(function (item, index) {
       var mediaItem = view === 'catalog' && imdb
       var saved = lists && lists.downloaded.find(function (entry) {
         return mediaItem ? entry.imdb === item.id : entry.id.toLowerCase() === item.id.toLowerCase()
       })
-      return <TitleCard key={item.id} item={item} imdb={mediaItem} wiki={wikiOf(lang)}
+      return <TitleCard key={item.id} item={item} imdb={mediaItem} wiki={wikiOf(lang)} priority={index < 6}
         onOpen={mediaItem ? function (it) { openMedia(it) } : setTorrent} progress={!mediaItem && progressOf(item.id)}
         badges={mediaItem ? badges[item.id] || {} : releaseBadges([item])} seen={!!saved}
         onSeen={lists && function () {
           if (listLock.current) return
           if (mediaItem && !saved) { openMedia({ ...item, markingSeen: true }); return }
           setAccountStatus('')
-          toggleList('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
+          toggleWithToast('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
     }) : gridStatus || <div className="empty-catalog">
       <h2>Sin resultados</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
+    <Toast toast={toast} onClose={function () { setToast(null) }} />
     <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       onPlay={function () { setPlayer({ url: '' }) }} />
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress}
-      onPlay={playSource} onToggle={toggleList} onSelect={setTorrent} onClose={closeMedia} />}
-    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
+      onPlay={playSource} onToggle={toggleWithToast} onSelect={setTorrent} onClose={closeMedia} />}
+    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={function (name) { return toggleWithToast(name, torrent) }} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {

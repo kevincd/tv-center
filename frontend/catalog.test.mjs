@@ -415,3 +415,16 @@ test('rankSources puts preferred language/quality first, then seeds, hides low s
   assert.deepEqual(episode.hidden.map(r => r.item.title), ['Show Complete Series 720p'])
   assert.equal(episode.shown[0].release.language, 'Castellano')
 })
+
+test('remember caches a load for 10 minutes and forgets failures', async () => {
+  const { remember } = await import('./src/cache.js')
+  let calls = 0
+  const load = () => { calls++; return Promise.resolve(calls) }
+  assert.equal(await remember('k', load, 0), 1)
+  assert.equal(await remember('k', load, 599999), 1)
+  assert.equal(await remember('k', load, 600000), 2)
+  const failing = () => { calls++; return Promise.reject(new Error('x')) }
+  await assert.rejects(remember('f', failing, 0))
+  await new Promise(resolve => setTimeout(resolve))
+  assert.equal(await remember('f', load, 1), calls)
+})

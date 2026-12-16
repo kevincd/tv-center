@@ -12,7 +12,8 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 - Style: `var`, `function () {}` callbacks, no semicolons, Promise chains (`async` only in `torrserver.js`).
 - Build: `npm run build` → `build.mjs` bundles `src/app.jsx` into `assets/app.js` + `assets/app.css`
   (minified, target `chrome55` for old Tizen: no newer syntax survives, no polyfills are added) and
-  rewrites `index.html` (`./assets/` → `./frontend/assets/`) into root `index.html`. `npm run dev` watches
+  rewrites `index.html` (`./assets/` → `./frontend/assets/`) into root `index.html`. One bundle, no code splitting:
+  Tizen's Chrome 55 has no dynamic `import()` (redesign phase 8 decision; the drawer and URL dialog are not lazy). `npm run dev` watches
   and serves at http://127.0.0.1:8000.
 - `index.html` is the canonical entry (`<div id="app">`, relative asset paths so it works under
   `/tv-center/` and at the Pi root).
@@ -34,6 +35,13 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 - `AppHeader`: `#q` (Ctrl/Cmd+K outside dialogs), `#vopen`, `#profile` (opens `#pnew` and profiles),
   `#settings` (opens `#view`, `#source`, `#sopen`). FilterBar: `#type`, genres, `#lang`, `#quality`, `#order`. Settings include `#seeds`. Status line `#account-status`. Grid `#grid`.
 - On mount: if `apiBase` is set, loads `/api/sources` and `/api/languages` (errors ignored) and profiles.
+- Phase 8 polish: `src/cache.js` `remember(key, load)` keeps catalog searches and drawer sources 10 min in memory
+  (failures are forgotten, so Reintentar refetches). The grid shows 12 skeleton cards while loading and an error block
+  with Reintentar (`retry`) when a source fails. A hidden `role=status` announces "N títulos"; `Toast` (`#toast`,
+  always mounted live region) confirms list changes and Quitar with Deshacer for 5 s (`toggleWithToast`, `latest` ref).
+  Layout stability: the filter bar is two fixed rows (genres scroll horizontally), `#account-status` and
+  `.catalog-count` reserve their height, the first 6 posters load eagerly with high priority, and `index.html`
+  preconnects to the poster and Cinemeta hosts. Headings: the logo is the page's only `<h1>`.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
 ## Catalog search

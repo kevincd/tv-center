@@ -45,7 +45,7 @@ test('removes a download by hash and accepts the empty response', async () => {
   assert.equal(await torrRequest(base, 'rem', { hash }), undefined)
   assert.equal(request.url, base + '/torrents')
   assert.deepEqual(JSON.parse(request.options.body), { action: 'rem', hash })
-  await assert.rejects(torrRequest(base, 'rem', { hash: '../x' }), /torrent no válido/)
+  await assert.rejects(torrRequest(base, 'rem', { hash: '../x' }), /fuente no válida/)
 })
 
 test('server configuration resolves the local proxy and rejects mixed content and credentials', () => {
@@ -74,7 +74,7 @@ test('reports HTTP, network and JSON errors and validates magnet and file bounda
   globalThis.fetch = async () => ({ ok: true, json: async () => { throw new SyntaxError('HTML') } })
   await assert.rejects(torrRequest(base, 'list'), /dirección en Descargas/)
   await assert.rejects(torrRequest(base, 'add', { magnet: 'https://file.test' }), /magnet válido/)
-  await assert.rejects(torrRequest(base, 'stat', { hash: '../settings' }), /torrent no válido/)
+  await assert.rejects(torrRequest(base, 'stat', { hash: '../settings' }), /fuente no válida/)
   for (const id of [0, -1, 1.5, '2']) assert.throws(() => torrentStream(base, hash, id))
 })
 

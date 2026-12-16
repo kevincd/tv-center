@@ -15,7 +15,7 @@ export function Downloads ({ base, onServer, onOpen }) {
       torrRequest(base, 'list').then(function (data) {
         if (!active) return
         setItems(data)
-        setStatus(data.length ? '' : 'Todavía no hay descargas. Abre un torrent del catálogo y pulsa Descargar.')
+        setStatus(data.length ? '' : 'Todavía no hay descargas. Abre una fuente del catálogo y pulsa Descargar.')
       }).catch(function (error) { if (active) setStatus(error.message) }).then(function () {
         if (active) timer = setTimeout(load, 5000)
       })
@@ -36,14 +36,14 @@ export function Downloads ({ base, onServer, onOpen }) {
       <label htmlFor="tserver">Servidor de descargas</label>
       <input id="tserver" value={value} required onChange={function (e) { setValue(e.target.value) }} />
       <button type="submit">Conectar / actualizar</button>
-      <p>TorrServer guarda los torrents y reproduce mientras descarga. Su caché no es una copia permanente del vídeo.</p>
+      <p>TorrServer guarda las fuentes y reproduce mientras descarga. Su caché no es una copia permanente del vídeo.</p>
       <p role="status">{status}</p>
     </form>
     <main id="grid">{items.map(function (item) {
-      return <div key={item.hash} className="card txt" tabIndex={0} role="button" onClick={function () { onOpen(item) }}>
+      return <button type="button" key={item.hash} className="card txt" onClick={function () { onOpen(item) }}>
         <span className="name">{item.title || item.name || item.hash}</span>
         <span className="meta">{downloadStatus(item)}</span>
-      </div>
+      </button>
     })}</main>
   </>
 }
@@ -66,9 +66,9 @@ export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClos
           played.current = true
           var auto = pickVideo(files, item.autoplay.episode)
           if (auto) { onPlay(torrentStream(base, data.hash, auto.id), auto); return }
-          setStatus('No encuentro ese episodio en el torrent. Elige el archivo.')
+          setStatus('No encuentro ese episodio en la fuente. Elige el archivo.')
         } else if (!(played.current && files.length)) {
-          setStatus(files.length ? '' : item.autoplay ? 'Preparando reproducción… buscando los archivos del torrent.' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
+          setStatus(files.length ? '' : item.autoplay ? 'Preparando reproducción… buscando los archivos de la fuente.' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
         }
         timer = setTimeout(load, 5000)
       }).catch(function (error) { if (active) setStatus(error.message) })

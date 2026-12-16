@@ -13,7 +13,7 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClos
     var result = navigator.clipboard ? navigator.clipboard.writeText(input.value) : document.execCommand('copy')
     Promise.resolve(result).then(function () { setCopied(true) }).catch(function () { setStatus('No se pudo copiar el magnet.') })
   }
-  return <section id="tdlg" className="open" role="dialog" aria-modal="true" aria-label="Torrent">
+  return <section id="tdlg" className="open" role="dialog" aria-modal="true" aria-label="Fuente">
     <div className="box">
       <strong id="tname">{item.title}</strong>
       <span id="tmeta" className="meta">{item.description}</span>
@@ -30,7 +30,7 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClos
       <div className="row">
         <button id="tdownload" disabled={downloading} onClick={function () {
           setDownloading(true)
-          setStatus('Enviando torrent…')
+          setStatus('Enviando fuente…')
           onDownload(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
         }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>

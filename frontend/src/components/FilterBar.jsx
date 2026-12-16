@@ -15,7 +15,7 @@ export function FilterBar ({ filters, type, typeSupported, genres, lang, languag
       })}
     </div>
     <Button className="filters-button" aria-haspopup="dialog" onClick={onSheet}>Filtros{active ? ' · ' + active : ''}</Button>
-    {keys.length > 0 && <div className="genres" role="group" aria-label="Géneros">
+    <div className="genres" role="group" aria-label="Géneros">
       <Chip pressed={!filters.genre} onClick={function () { onChange({ genre: '' }) }}>Todos</Chip>
       {keys.slice(0, 7).map(function (key) {
         return <Chip key={key} pressed={filters.genre === key} onClick={function () { onChange({ genre: key }) }}>{genres[key]}</Chip>
@@ -25,7 +25,7 @@ export function FilterBar ({ filters, type, typeSupported, genres, lang, languag
         <option value="" disabled>Más…</option>
         {extra.map(function (key) { return <option key={key} value={key}>{genres[key]}</option> })}
       </Select>}
-    </div>}
+    </div>
     <div className="filter-selects">
       <label>Idioma <Select id="lang" value={lang} onChange={function (e) { onChange({ lang: e.target.value }) }}>
         <option value="all">Cualquiera</option>

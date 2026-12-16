@@ -3,23 +3,23 @@ import { catalogMatch, posterFor, titleOf } from '../catalog.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
 
-export function Poster ({ src, title }) {
+export function Poster ({ src, title, priority }) {
   var [state, setState] = useState('loading')
   if (src === null || state === 'error') {
     var color = 0
     for (var i = 0; i < title.length; i++) color = (color * 31 + title.charCodeAt(i)) % 4
-    return <span className={'poster-fallback poster-' + color}>{title}</span>
+    return <span className={'poster-fallback poster-' + color} aria-hidden="true">{title}</span>
   }
   var responsive = /^https:\/\/images\.metahub\.space\/poster\/small\/tt\d+\/img$/.test(src)
   return <>
-    {src && <img src={src} alt="" loading="lazy" decoding="async"
+    {src && <img src={src} alt="" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async"
       srcSet={responsive ? src + ' 300w, ' + src.replace('/small/', '/medium/') + ' 500w' : undefined}
       sizes={responsive ? '200px' : undefined} onLoad={function () { setState('loaded') }} onError={function () { setState('error') }} />}
     {state === 'loading' && <span className="poster-loading" />}
   </>
 }
 
-export function TitleCard ({ item, imdb, wiki, progress, onOpen, seen, onSeen, badges }) {
+export function TitleCard ({ item, imdb, wiki, progress, onOpen, seen, onSeen, badges, priority }) {
   var [poster, setPoster] = useState(item.poster), [meta, setMeta] = useState()
   useEffect(function () {
     if (imdb) return
@@ -40,10 +40,10 @@ export function TitleCard ({ item, imdb, wiki, progress, onOpen, seen, onSeen, b
   var src = imdb ? item.poster || null : poster
   var percent = progress && (progress.finished ? 100 : Math.round(100 * progress.position / progress.duration))
   return <article className="title-card">
-    <button type="button" className="card" aria-label={'Abrir ficha de ' + title} aria-describedby={'meta-' + item.id} onClick={function () { onOpen(item) }}>
-      <Poster key={src} src={src} title={title} />
-      {seen && <span className="poster-seen"><Badge>✓ Visto</Badge></span>}
-      <span className="poster-badges">
+    <button type="button" className="card" aria-label={'Abrir ficha de ' + title + (rating > 0 ? ', nota ' + rating.toFixed(1) : '') + (seen ? ', visto' : '')} aria-describedby={'meta-' + item.id} onClick={function () { onOpen(item) }}>
+      <Poster key={src} src={src} title={title} priority={priority} />
+      {seen && <span className="poster-seen" aria-hidden="true"><Badge>✓ Visto</Badge></span>}
+      <span className="poster-badges" aria-hidden="true">
         {badges.quality && <Badge>{badges.quality}</Badge>}
         {badges.language && <Badge>{badges.language}</Badge>}
         {rating > 0 && <Badge className="rating">★ {rating.toFixed(1)}</Badge>}

@@ -33,7 +33,7 @@
   #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
   .card { background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; cursor: pointer; transition: transform var(--transition) }
   .card.txt:focus, .card.txt:hover { transform: scale(1.06) }
-  .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
+  .card.txt { aspect-ratio: 2/3; width: 100%; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; border: 0 }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: var(--muted); font-size: var(--size-label); margin-top: 8px }
   #tdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
@@ -43,7 +43,8 @@
   #tdlg input { width: 100%; max-width: none; font-size: var(--size-body) }
   #tdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   button:disabled, select:disabled { opacity: .5; cursor: default }
-  #account-status { color: var(--muted); font-size: 16px }
+  #account-status { color: var(--muted); font-size: 16px; min-height: 1.4em } /* reserved: status text appearing must not shift the grid */
+  .brand-title { margin: 0; font: inherit }
   #tstatus, #pstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
   #tdlg button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover) }
   #pdlg, #sdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
@@ -140,7 +141,8 @@
   @media (max-width: 1250px) {
     .header-row { gap: var(--space-2) }
     header nav button, .tv header nav button { padding: var(--space-2) }
-    .profile-name, #profile svg, .header-search kbd { display: none }
+    #profile svg, .header-search kbd { display: none }
+    .profile-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap } /* still names the button */
     .header-search #q { padding-right: var(--space-2) }
   }
   header nav svg { display: none }
@@ -159,7 +161,7 @@
   @media (max-width: 767px) {
     header nav, #vopen, #filters .genres, #filters .filter-selects { display: none }
     .header-row { flex-wrap: wrap; height: auto; padding: var(--space-2) 0; gap: var(--space-2) }
-    .brand { flex: 1 }
+    .brand-title { flex: 1 }
     .header-search { order: 1; flex: 1 1 100%; max-width: none; margin-left: 0 }
     #profile { margin-left: 0 }
     #filters { flex-wrap: nowrap; gap: var(--space-2); padding: var(--space-3) 0; margin-bottom: var(--space-3) }
@@ -184,7 +186,12 @@
   #filters .selected { color: var(--bg); background: var(--text) }
   #filters label { font-size: var(--size-label) }
   #filters select { padding: 0 var(--space-2); border-width: 1px }
-  .catalog-count h2 { margin: 0 }
+  .catalog-count { min-height: var(--control-height) }
+  .catalog-count h2 { margin: 0; font-size: var(--size-section) }
+  /* Fixed two-row bar (type + genres, then selects): genres arriving later must not change its height. */
+  #filters .genres { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: var(--filter-height) }
+  #filters .genres > * { flex: none }
+  #filters .filter-selects { width: 100%; justify-content: flex-end }
   .clear-filters { color: var(--text-2); font-size: var(--size-body) }
   .empty-catalog { grid-column: 1 / -1; text-align: center; padding: var(--space-8); border: 1px dashed var(--border); border-radius: var(--radius-lg) }
   .empty-catalog p { color: var(--text-2) }
@@ -236,6 +243,9 @@
   .continue-info .progress { position: static; display: block; height: var(--space-1); background: var(--track); border-radius: 2px; overflow: hidden }
   .continue-card .card-options { min-height: var(--space-8); min-width: var(--space-8); padding: var(--space-1); color: var(--muted) }
   .continue-card .card-options svg { fill: currentColor; stroke: none }
+  .continue-card.skeleton { height: 160px; border-radius: var(--radius-lg) }
+  .skeleton.continue-card, .title-card.skeleton .card { background: linear-gradient(110deg, var(--surface) 30%, var(--surface-hover) 50%, var(--surface) 70%); background-size: 250% 100%; animation: shimmer 1.8s linear infinite }
+  .title-card.skeleton strong, .title-card.skeleton small { background: var(--surface); border-radius: var(--radius-sm); width: 70% }
   #mdlg { position: fixed; inset: 0; z-index: 5; display: flex; justify-content: flex-end; background: rgba(0,0,0,.6) }
   .drawer { width: 560px; max-width: 100%; height: 100%; overflow-y: auto; background: var(--surface); box-shadow: var(--shadow-panel); animation: drawer-in 200ms ease-out }
   @keyframes drawer-in { from { transform: translateX(100%) } to { transform: translateX(0) } }
@@ -279,6 +289,10 @@
   .source-more svg { width: 20px; height: 20px; fill: currentColor; stroke: none }
   .source-row.skeleton { background: linear-gradient(110deg, var(--surface-2) 30%, var(--surface-hover) 50%, var(--surface-2) 70%); background-size: 250% 100%; animation: shimmer 1.8s linear infinite }
   .sources-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; color: var(--muted) }
+  #toast { position: fixed; left: 50%; bottom: var(--space-6); z-index: 6; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2 * var(--space-4)) }
+  .toast { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--text); color: var(--bg); border-radius: var(--radius-control); box-shadow: var(--shadow-panel); font-weight: 600 }
+  .toast button { min-height: 40px; background: transparent; border-color: transparent; color: var(--accent); font-weight: 700 }
+  @media (max-width: 767px) { #toast { bottom: calc(72px + env(safe-area-inset-bottom) + var(--space-3)) } }
   #fsheet { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; background: rgba(0,0,0,.6) }
   .sheet { width: 100%; max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom)); background: var(--surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; animation: sheet-in 200ms ease-out }
   @keyframes sheet-in { from { transform: translateY(100%) } to { transform: translateY(0) } }
