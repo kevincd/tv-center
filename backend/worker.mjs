@@ -135,6 +135,10 @@ async function route(request, env) {
       await data.saveProgress(progressMatch[1], progressMatch[2].toLowerCase(), file, progressInput(await bodyJSON(request)))
       return { ok: true }
     }
+    if (progressMatch[2] && request.method === 'DELETE') {
+      await data.removeProgress(progressMatch[1], progressMatch[2].toLowerCase(), +progressMatch[3])
+      return { ok: true }
+    }
     fail(405, 'Método no permitido')
   }
   var match = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/lists(?:\/(favorites|downloaded|wishlist)\/([a-f0-9]{40}|[a-z2-7]{32}))?$/i)

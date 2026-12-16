@@ -261,7 +261,10 @@ test('progress is saved per profile, torrent and file, updated in place and mark
     assert.equal((await f.request(path + '/' + hash + '/1', 'PUT', bad)).status, 400)
   }
   assert.equal((await f.request(path + '/' + hash + '/0', 'PUT', { path: 'x', position: 1, duration: 10 })).status, 400)
-  assert.equal((await f.request(path + '/' + hash + '/1', 'DELETE')).status, 405)
+  assert.equal((await f.request(path + '/' + hash.toUpperCase() + '/1', 'DELETE')).status, 200)
+  assert.equal((await f.request(path + '/' + hash + '/1', 'DELETE')).status, 200) // idempotent
+  assert.deepEqual((await f.request(path)).data.progress.map(function (p) { return p.file }), [2])
+  assert.equal((await f.request(path, 'DELETE')).status, 405)
   assert.equal((await f.request('/profiles/' + crypto.randomUUID() + '/progress')).status, 404)
 })
 

@@ -196,4 +196,26 @@ function searchTorrents (options) {
   })
 }
 
-export { fmtSize, magnetFor, keep, titleOf, metadataFor, posterFor, libraryItem, searchTorrents }
+// The saved list entry of a progress entry's torrent, else a minimal torrent item named after the file.
+function progressItem (p, lists) {
+  var saved = lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist) : []
+  var file = p.path.split('/').pop()
+  return saved.filter(function (it) { return it.id.toLowerCase() === p.id })[0] ||
+    { id: p.id, title: file, description: '', magnet: magnetFor(p.id, file), seeds: 0 }
+}
+// Continuar viendo: unfinished progress, newest first, at most 6.
+function continueItems (progress, lists) {
+  return progress.filter(function (p) { return !p.finished }).slice(0, 6).map(function (p) {
+    var item = progressItem(p, lists)
+    var episode = p.path.match(/S(\d{1,2})E(\d{1,3})/i)
+    return {
+      progress: p,
+      item: item,
+      title: item.name || titleOf(item.title).replace(/ (19|20)\d\d$/, '') || item.title,
+      episode: episode ? 'T' + +episode[1] + ' · E' + +episode[2] : 'Película',
+      remaining: Math.max(1, Math.round((p.duration - p.position) / 60)) + ' min restantes'
+    }
+  })
+}
+
+export { continueItems, progressItem, fmtSize, magnetFor, keep, titleOf, metadataFor, posterFor, libraryItem, searchTorrents }

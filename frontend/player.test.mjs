@@ -10,7 +10,7 @@ function setup() {
   const cards = []
   function element(id, tagName = 'BUTTON', card = false) {
     const el = { id, tagName, classList: { contains: value => card && value === 'card' },
-      focus() { document.activeElement = el }, click() { el.clicked = true },
+      focus() { document.activeElement = el }, click() { el.clicked = true }, closest: () => null,
       parentElement: { querySelector: () => null },
       querySelectorAll: () => [elements['#vurl'], elements['#vclose'], elements['#player']] }
     elements['#' + id] = el
@@ -23,9 +23,10 @@ function setup() {
   element('q', 'INPUT')
   element('source', 'SELECT')
   element('grid', 'MAIN')
+  elements['#grid'].querySelectorAll = () => cards
   for (let i = 0; i < 4; i++) element('card' + i, 'DIV', true)
   const document = { activeElement: elements['#q'],
-    querySelector: selector => selector === '.card' ? cards[0] : elements[selector] || null,
+    querySelector: selector => selector === '.card' || selector === '#grid .card' ? cards[0] : elements[selector] || null,
     querySelectorAll: () => cards }
   globalThis.document = document
   globalThis.getComputedStyle = () => ({ gridTemplateColumns: '200px 200px' })
@@ -94,6 +95,28 @@ test('search ArrowDown enters cards, Enter opens a card and grid arrows preserve
   remoteKey(event('ArrowDown'))
   assert.equal(document.activeElement, cards[2])
   remoteKey(event('ArrowUp'))
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, elements['#q'])
+})
+
+test('Continuar viendo cards navigate with their own columns and connect to search and the grid', () => {
+  const { elements, cards, element, document } = setup()
+  const section = element('continue', 'DIV')
+  const resume = [element('resume0', 'BUTTON', true), element('resume1', 'BUTTON', true)]
+  cards.splice(cards.indexOf(resume[0]), 2)
+  section.querySelectorAll = () => resume
+  for (const card of resume) card.closest = selector => selector === '#continue' ? section : null
+  globalThis.getComputedStyle = el => ({ gridTemplateColumns: el === section ? '300px 300px 300px' : '200px 200px' })
+  const query = document.querySelector
+  document.querySelector = selector => selector === '#continue .card' ? resume[0] : query(selector)
+  const event = key => ({ key, preventDefault() {} })
+  resume[0].focus()
+  remoteKey(event('ArrowRight'))
+  assert.equal(document.activeElement, resume[1])
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, cards[0])
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, resume[0])
   remoteKey(event('ArrowUp'))
   assert.equal(document.activeElement, elements['#q'])
 })

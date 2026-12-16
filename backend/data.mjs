@@ -35,6 +35,9 @@ export function repository(db) {
     async saveProgress(profile, id, file, entry) {
       await db.prepare("INSERT INTO progress (profile_id, item_id, file_id, path, position, duration, finished) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, item_id, file_id) DO UPDATE SET path = excluded.path, position = excluded.position, duration = excluded.duration, finished = excluded.finished, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(profile, id, file, entry.path, entry.position, entry.duration, entry.finished ? 1 : 0).run()
     },
+    async removeProgress(profile, id, file) {
+      await db.prepare('DELETE FROM progress WHERE profile_id = ? AND item_id = ? AND file_id = ?').bind(profile, id, file).run()
+    },
     async sources() {
       var result = await db.prepare('SELECT id, config_json FROM sources ORDER BY created_at, id').all()
       return result.results.map(function (row) { return Object.assign({ id: row.id }, JSON.parse(row.config_json)) })

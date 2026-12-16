@@ -51,7 +51,7 @@ decisions and rollback: `ADR.md`.
   newest first.
 - `PUT /api/profiles/:uuid/progress/:hash/:file` (`:hash` 40-hex, stored lowercase; `:file` TorrServer file id ≥ 1)
   with `{ path, position, duration }` → `{ ok: true }`; upsert per (profile, torrent, file), refreshes `updated_at`.
-  Other methods 405 (no delete yet). Profile must exist (404).
+  `DELETE` same path → `{ ok: true }`, idempotent (Continuar viendo → Quitar). Other methods 405. Profile must exist (404).
 - `progressInput`: `path` 1-500 chars; `position`/`duration` numbers in seconds, 0 < duration ≤ 360000,
   0 ≤ position ≤ duration. `finished` is computed here: position ≥ 90 % of duration.
 - Business rules: progress belongs to the profile, not to a list, so it survives removing the title from a list

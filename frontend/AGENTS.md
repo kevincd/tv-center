@@ -115,7 +115,8 @@ from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
 ## Profiles and lists
 Files: `src/config.js` (platform API/server defaults), `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
 list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` / `saveProgress` /
-`progressOf` in `app.jsx`, `libraryItem` in `src/catalog.js`, progress bar in `components/TitleCard.jsx`.
+`progressOf` / `resumeProgress` / `removeProgress` in `app.jsx`, `libraryItem` / `progressItem` / `continueItems` in `src/catalog.js`,
+progress bar in `components/TitleCard.jsx`, `components/ContinueWatching.jsx`.
 Backend side: `backend/AGENTS.md` → Profiles, Lists, Progress. Tests: `catalog.test.mjs` (`libraryItem`).
 
 Business rules:
@@ -133,6 +134,12 @@ Business rules:
   profile). Cards (catalog and lists) show a red bar with the latest file's progress ("Visto N%", full when
   finished); DownloadDialog file buttons show "Visto N%" / "Visto". Opening an unfinished file resumes 5 s
   before the saved position.
+- Continuar viendo (`#continue`, above the filters): only in the catalog view with a profile and no search query.
+  Up to 6 unfinished entries, newest first. Title/poster come from the same torrent in any list, else the file name;
+  "T2 · E5" comes from `SxxEyy` in the path, otherwise "Película". OK re-adds the torrent to TorrServer (`add`, harmless
+  if present) and plays the saved file 5 s before its position. The options button opens `#hpanel` with Ver ficha
+  (TorrentDialog) and Quitar (`DELETE …/progress/:hash/:file`). A save at ≥ 90 % adds the torrent to Vistos if missing.
+  Deferred: jumping to the next episode at 0 % (needs TorrServer's file list).
 
 Implementation details:
 - `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
@@ -198,8 +205,8 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   optional `subtitles: { base, hash, file }` supplied only when playing a file from Descargas.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
   are not tracked, and typing another URL in the dialog stops tracking.
-- Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 30 s
-  of `timeupdate`. The 30 s timer starts when playback starts, so position 0 is never saved before the resume seek.
+- Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 15 s
+  of `timeupdate` (redesign phase 5). The 15 s timer starts when playback starts, so position 0 is never saved before the resume seek.
 - `mediaUrl`: HTTP/HTTPS only (no magnet, data or script URLs); relative URLs resolve against the page
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
@@ -224,6 +231,8 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 - Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
   Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (opens `TorrentDialog`).
   ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
+  Continuar viendo cards use `#continue`'s own columns; Down past its last row enters `#grid`, Up from the grid's
+  first row returns to the first `#continue` card, Up from `#continue` focuses `#q`.
 - Header/download controls cycle with arrows; selectors keep native Up/Down/Enter
   and text inputs keep editing Left/Right. `#q` Down enters cards. Body focus is
   recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.

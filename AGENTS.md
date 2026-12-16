@@ -44,7 +44,7 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   **library entry**: plus optional `poster` (HTTPS), `name`, `year`, `source`, `lang` (`libraryItem` in
   `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in D1; the API adds `savedAt`.
 - **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt }` per profile, torrent and
-  TorrServer file id: `PUT/GET /api/profiles/:id/progress` (Worker), `progress` table, `saveProgress` /
+  TorrServer file id: `PUT/GET/DELETE /api/profiles/:id/progress` (Worker), `progress` table, `saveProgress` /
   `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.

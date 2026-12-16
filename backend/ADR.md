@@ -64,7 +64,11 @@ Progress is a new table (`0003_progress.sql`) keyed by profile, torrent infohash
 episodes of one torrent keep separate positions and progress is independent of list membership. The client
 sends `{ path, position, duration }` while playing from Descargas; the Worker validates it and computes
 `finished` at 90 %. Only our player reports progress: external players cannot. Writes happen on
-pause, end, close and every 30 s, well inside the D1 free write quota for a household.
+pause, end, close and every 15 s (30 s before redesign phase 5), well inside the D1 free write quota for a household.
+
+At the user's request (redesign phase 5, "Quitar de Continuar viendo"), `DELETE /api/profiles/:id/progress/:hash/:file`
+removes one entry, idempotently. Discarded: faking removal by saving position = duration, which would show the
+title as watched. Older Workers answer 405; the frontend keeps the entry and shows the error.
 
 The change is additive: older clients ignore the new fields and route, and the new client ignores a missing
 progress route. Deploy order: `migrate:remote`, Worker, then frontend. Rollback: revert the code; the extra

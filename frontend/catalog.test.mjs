@@ -1,7 +1,7 @@
 import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, readFilters } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
 import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
@@ -359,4 +359,20 @@ test('card badges report the highest known resolution and explicit language tags
     assert.deepEqual(releaseBadges([{ title }]), { quality, language })
   })
   assert.deepEqual(releaseBadges([{ title: 'Film.720p' }, { title: 'Film.4k' }, { title: 'Film.1080p' }]), { quality: '4K', language: '' })
+})
+
+test('continueItems keeps the 6 newest unfinished entries and labels episodes from saved or file names', () => {
+  const hash = 'a'.repeat(40), other = 'b'.repeat(40)
+  const progress = [
+    { id: hash, file: 2, path: 'Show.S02E05.1080p/Show.S02E05.1080p.mkv', position: 600, duration: 2040, finished: false },
+    { id: other, file: 1, path: 'Interstellar.2014.2160p.mkv', position: 6000, duration: 6060, finished: false },
+    { id: hash, file: 1, path: 'Show.S02E04.mkv', position: 2000, duration: 2040, finished: true }
+  ].concat(Array.from({ length: 6 }, (_, i) => ({ id: other, file: i + 2, path: 'x.mkv', position: 1, duration: 60, finished: false })))
+  const saved = { id: hash.toUpperCase(), title: 'Show S02 1080p', name: 'Show', magnet: 'magnet:?xt=urn:btih:' + hash }
+  const items = continueItems(progress, { favorites: [saved], downloaded: [], wishlist: [] })
+  assert.equal(items.length, 6)
+  assert.deepEqual(items.slice(0, 2).map(e => [e.title, e.episode, e.remaining]), [['Show', 'T2 · E5', '24 min restantes'], ['Interstellar', 'Película', '1 min restantes']])
+  assert.equal(items[0].item, saved)
+  assert.match(items[1].item.magnet, new RegExp('^magnet:\\?xt=urn:btih:' + other + '&dn=Interstellar'))
+  assert.equal(continueItems(progress, null)[0].item.title, 'Show.S02E05.1080p.mkv')
 })

@@ -3,7 +3,7 @@ import { catalogMatch, posterFor, titleOf } from '../catalog.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
 
-function Poster ({ src, title }) {
+export function Poster ({ src, title }) {
   var [state, setState] = useState('loading')
   if (src === null || state === 'error') {
     var color = 0

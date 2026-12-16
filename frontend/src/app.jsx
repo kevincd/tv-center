@@ -7,16 +7,17 @@ import { Button } from './components/Button.jsx'
 import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
-import { libraryItem, searchTorrents } from './catalog.js'
+import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
 import { mediaPath } from './media.js'
 import { remoteKey } from './remote.js'
 import { rememberedServer } from './config.js'
-import { torrRequest } from './torrserver.js'
+import { torrRequest, torrentStream } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TitleCard } from './components/TitleCard.jsx'
+import { ContinueWatching } from './components/ContinueWatching.jsx'
 import { MediaDialog } from './components/MediaDialog.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import defaultLanguages from '../../backend/languages.mjs'
@@ -38,7 +39,7 @@ function App () {
   var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
-  var [panel, setPanel] = useState('')
+  var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
   var [media, setMedia] = useState(null)
   var [badges, setBadges] = useState({})
   function rememberBadges (id, releases) {
@@ -199,6 +200,22 @@ function App () {
       return [entry].concat(list.filter(function (p) { return p.id !== entry.id || p.file !== entry.file }))
     })
     api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration }).catch(function () {})
+    var seen = lists && lists.downloaded.some(function (it) { return it.id.toLowerCase() === entry.id })
+    if (entry.finished && lists && !seen) toggleList('downloaded', progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
+  }
+  function resumeProgress (entry) {
+    var p = entry.progress
+    setAccountStatus('Preparando vídeo…')
+    torrRequest(server, 'add', entry.item).then(function () { // re-adds it if it was removed from Descargas
+      setAccountStatus('')
+      setPlayer({ url: torrentStream(server, p.id, p.file), start: Math.max(0, p.position - 5), target: { hash: p.id, file: p.file, path: p.path }, subtitles: { base: server, hash: p.id, file: p.file } })
+    }).catch(function (error) { setAccountStatus(error.message) })
+  }
+  function removeProgress (entry) {
+    var id = profileId, version = profileReq.current, p = entry.progress
+    return api('/api/profiles/' + enc(id) + '/progress/' + p.id + '/' + p.file, 'DELETE').then(function () {
+      if (version === profileReq.current) setProgress(function (list) { return list.filter(function (it) { return it.id !== p.id || it.file !== p.file }) })
+    })
   }
 
   useEffect(function () {
@@ -207,7 +224,7 @@ function App () {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
-        else if (id === 'hpanel') setPanel('')
+        else if (id === 'hpanel') { setPanel(''); setResume(null) }
         else if (id === 'mdlg') setMedia(null)
         else { setTorrent(null); setDownload(null) }
       })
@@ -230,7 +247,8 @@ function App () {
     setView('downloads')
     setDownload(result)
   }
-  function closePanel () { setPanel('') }
+  function closePanel () { setPanel(''); setResume(null) }
+  var continuing = view === 'catalog' && !query && profileId ? continueItems(progress, lists) : []
   return <>
     <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
       onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
@@ -273,6 +291,16 @@ function App () {
       }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</Button>
       {accountStatus && <p role="status">{accountStatus}</p>}
     </HeaderPanel>}
+    {resume && <HeaderPanel title={resume.title} initial="#hpanel button" trigger="#continue .card" onClose={closePanel}>
+      <Button onClick={function () { var item = resume.item; closePanel(); setTorrent(item) }}>Ver ficha</Button>
+      <Button onClick={function () {
+        removeProgress(resume).then(function () {
+          closePanel()
+          requestAnimationFrame(function () { (document.querySelector('#continue .card') || document.querySelector('#q')).focus() }) // the removed card took the focus target with it
+        }).catch(function (error) { setAccountStatus(error.message); closePanel() })
+      }}>Quitar de Continuar viendo</Button>
+    </HeaderPanel>}
+    {continuing.length > 0 && <ContinueWatching entries={continuing} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
       genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>

@@ -45,11 +45,14 @@ export function remoteKey (e, closeDialog) {
     if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return
   }
-  var cards = Array.prototype.slice.call(document.querySelectorAll('.card')), i = cards.indexOf(a)
-  var cols = getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length
+  var section = a.closest('#continue') || $('#grid') // Continuar viendo has its own columns above the grid
+  var cards = Array.prototype.slice.call(section.querySelectorAll('.card')), i = cards.indexOf(a)
+  var cols = getComputedStyle(section).gridTemplateColumns.split(' ').length
   var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[key]
   if (n === undefined) return
   e.preventDefault()
-  if (n < 0) return $('#q').focus()
+  var other = section.id === 'continue' ? $('#grid .card') : $('#continue .card')
+  if (n < 0) return (section.id === 'grid' && key === 'ArrowUp' && other || $('#q')).focus()
   if (cards[n]) cards[n].focus()
+  else if (section.id === 'continue' && key === 'ArrowDown' && other) other.focus()
 }

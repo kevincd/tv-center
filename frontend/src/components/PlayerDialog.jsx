@@ -51,7 +51,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     report()
     tracked.current = value === initialUrl
     setPlayingUrl(value)
-    lastReport.current = Date.now() // first periodic save after 30 s, never before the resume seek
+    lastReport.current = Date.now() // first periodic save after 15 s, never before the resume seek
     setStatus('Cargando vídeo…')
     video.src = url
     if (tracked.current && start > 0) video.addEventListener('loadedmetadata', function () {
@@ -90,7 +90,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       </div>
       <video id="player" ref={videoRef} controls playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
         onPlaying={function () { setStatus('') }} onPause={report} onEnded={report}
-        onTimeUpdate={function () { if (Date.now() - lastReport.current >= 30000) report() }} onError={function () {
+        onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
       <span id="vstatus" role="status" aria-live="polite">{status}</span>
