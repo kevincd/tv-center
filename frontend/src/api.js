@@ -1,6 +1,5 @@
-// Set the deployed workers.dev URL here. Local previews use Wrangler automatically.
-var API_BASE = 'https://tv-center-api.tv-center-api.workers.dev'
-export var apiBase = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : API_BASE
+import { apiBase } from './config.js'
+export { apiBase } from './config.js'
 export var listNames = { favorites: 'Favoritos', downloaded: 'Descargados', wishlist: 'Lista de deseos' }
 
 export function api (path, method, body) {

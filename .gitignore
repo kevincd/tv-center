@@ -1,4 +1,10 @@
 node_modules/
+tizen/dist/
+tizen/*.wgt
+tizen/.buildResult/
+*.p12
+profiles.xml
+/workspace/.metadata/
 .wrangler/
 .dev.vars
 .dev.vars.*

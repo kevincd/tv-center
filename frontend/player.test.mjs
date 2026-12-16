@@ -104,6 +104,45 @@ test('native header select keys are not intercepted', () => {
   remoteKey({ key: 'ArrowDown', preventDefault() { assert.fail('header control was intercepted') } })
 })
 
+test('key-code-only remotes recover focus and open cards', () => {
+  const { element, cards, document } = setup()
+  document.activeElement = element('body', 'BODY')
+  remoteKey({ keyCode: 40, preventDefault() {} })
+  assert.equal(document.activeElement.id, 'q')
+  remoteKey({ keyCode: 40, preventDefault() {} })
+  remoteKey({ keyCode: 13, preventDefault() {} })
+  assert.ok(cards[0].clicked)
+})
+
+test('header and download controls are reachable without Tab; text editing stays native', () => {
+  const { elements, element, document } = setup()
+  const play = element('vopen'), server = element('tserver', 'INPUT'), connect = element('connect')
+  const controls = [play, elements['#q'], elements['#source'], server, connect]
+  document.querySelectorAll = () => controls
+  play.focus()
+  remoteKey({ key: 'ArrowRight', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#q'])
+  remoteKey({ key: 'ArrowUp', preventDefault() {} })
+  assert.equal(document.activeElement, play)
+  remoteKey({ key: 'ArrowLeft', preventDefault() {} })
+  assert.equal(document.activeElement, connect)
+  server.focus()
+  remoteKey({ key: 'ArrowLeft', preventDefault() { assert.fail('text editing intercepted') } })
+  remoteKey({ key: 'ArrowDown', preventDefault() {} })
+  assert.equal(document.activeElement, connect)
+})
+
+test('video Up/Down reaches controls and media key activates the pause button', () => {
+  const { elements, element, document } = setup()
+  element('vdlg')
+  const toggle = element('vpause')
+  elements['#player'].focus()
+  remoteKey({ key: 'ArrowUp', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vclose'])
+  remoteKey({ keyCode: 10252, preventDefault() {} })
+  assert.ok(toggle.clicked)
+})
+
 test('dialog subtitle selects use native Up/Down and keep Left/Right and Tab navigation', () => {
   const { elements, element, document } = setup()
   const dialog = element('vdlg')

@@ -15,7 +15,7 @@ decisions and rollback: `ADR.md`.
 
 ## HTTP layer (`worker.mjs`)
 - CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
-  localhost/127.0.0.1 on 8000 and 8080, and the Pi). Unknown origins → 403. Requests without `Origin` pass.
+  localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass.
   Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.
 - Responses: JSON, `Cache-Control: no-store`, `Vary: Origin`, `nosniff`.
   Errors: `{ error: '<Spanish message>' }` with `fail`'s status; unexpected errors → 503 with a generic message.
@@ -106,7 +106,7 @@ decisions and rollback: `ADR.md`.
 - Production: `https://tv-center-api.tv-center-api.workers.dev`, D1 `tv-center` (id in `wrangler.jsonc`; reuse it).
 - Code: `npm run deploy`. Schema: `npm run migrate:remote` first, then deploy.
 - A new frontend origin needs `ALLOWED_ORIGINS` updated and a deploy. Changing the Worker URL needs
-  `API_BASE` in `frontend/src/api.js` plus a frontend build.
+  `apiBase` in `frontend/config/*.js` plus a frontend build.
 - Free quotas: 100k requests/day, D1 5M row reads, 100k writes/day, 5 GB. Over quota → errors, never charges.
 
 ## Media (IMDb catalog)

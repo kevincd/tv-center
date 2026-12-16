@@ -169,6 +169,21 @@ test('CORS and storage failures are handled; IP headers and secrets are no longe
   assert.ok(!JSON.stringify(failed.data).includes('private database'))
 })
 
+test('deployment CORS permits web, Pi and packaged TV origins but rejects other sites', async function (t) {
+  var f = fixture(t)
+  f.env.ALLOWED_ORIGINS = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8')).vars.ALLOWED_ORIGINS
+  for (var origin of ['https://kevincd.github.io', 'http://192.168.1.140:8080', 'null', 'file://']) {
+    var headers = { Origin: origin }
+    var preflight = await f.request('/profiles', 'OPTIONS', undefined, undefined, headers)
+    assert.equal(preflight.status, 204)
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
+    var response = await f.request('/profiles', 'GET', undefined, undefined, headers)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin)
+  }
+  assert.equal((await f.request('/profiles', 'GET', undefined, undefined, { Origin: 'https://other.example' })).status, 403)
+})
+
 test('sources: create, list after restart, reject duplicates and invalid configs, delete', async function (t) {
   var f = fixture(t)
   var source = { name: 'Mi fuente', url: 'https://api.example/search?q={q}', results: 'data.items', hash: 'info_hash', title: 'name', seeds: 'stats.seeders', size: 'bytes' }

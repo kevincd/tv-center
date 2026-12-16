@@ -16,6 +16,17 @@ export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClos
     onProgress(Math.min(video.currentTime, video.duration), video.duration)
   }
   useDialogFocus('#vurl', '#vopen')
+  function togglePlayback () {
+    var video = videoRef.current
+    if (!video.getAttribute('src')) return
+    if (!video.paused) { video.pause(); return }
+    var result = video.play()
+    if (result && result.catch) result.catch(function () { setStatus('No se pudo continuar la reproducción.') })
+  }
+  function seek (seconds) {
+    var video = videoRef.current
+    if (isFinite(video.duration) && video.duration > 0) video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds))
+  }
   function play (value) {
     var url
     try { url = mediaUrl(value, location.href) } catch (error) { setStatus(error.message); return }
@@ -52,7 +63,13 @@ export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClos
       <strong id="vheading">Reproducir vídeo</strong>
       <label htmlFor="vurl">URL del vídeo o del stream</label>
       <input id="vurl" required autoComplete="off" placeholder="https://… o /media/pelicula.mp4" value={value} onChange={function (e) { setValue(e.target.value) }} />
-      <div className="row"><button type="submit">Reproducir</button><button id="vclose" type="button" onClick={onClose}>Cerrar</button></div>
+      <div className="row">
+        <button type="submit">Reproducir</button>
+        <button id="vpause" type="button" onClick={togglePlayback}>Pausar / continuar</button>
+        <button type="button" onClick={function () { seek(-10) }}>Retroceder 10 s</button>
+        <button type="button" onClick={function () { seek(10) }}>Avanzar 10 s</button>
+        <button id="vclose" type="button" onClick={onClose}>Cerrar</button>
+      </div>
       <video id="player" ref={videoRef} controls playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
         onPlaying={function () { setStatus('') }} onPause={report} onEnded={report}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 30000) report() }} onError={function () {

@@ -1,0 +1,111 @@
+# TV Center for Samsung Tizen
+
+Packaged version of the same React frontend used by GitHub Pages and the Pi.
+Targets Tizen 6.0+ (including the 2021 Q70A). No hosted scripts, extra runtime
+dependencies, paid services or separate UI. The web build still works with mouse,
+touch and keyboard. The app also keeps pointer support enabled.
+
+## Build
+
+Use Node.js 24+ and the `zip` command:
+
+```sh
+npm ci --prefix frontend
+npm test --prefix frontend
+npm run build:tizen --prefix frontend
+```
+
+This builds the web assets, then copies only the entry, assets, startup script,
+manifest and icon into `tizen/dist/`. It also creates
+`tizen/TV-Center-unsigned.wgt`. **The unsigned archive cannot be installed on a TV.**
+Generated output and certificates are ignored by git. Rebuild after frontend
+changes; the installed app does not download new web code automatically.
+
+## Sign and install on your TV
+
+1. Install Tizen Studio with the Samsung TV and Samsung Certificate extensions.
+2. Connect the computer and TV to the same LAN. On the TV open Apps (App Settings
+   if required by the firmware), enter `12345`, enable Developer Mode, enter the
+   computer's IP address and restart the TV.
+3. Add the TV in Tizen Studio Device Manager using its LAN address, port `26101`.
+4. In Certificate Manager create a **Samsung TV** certificate profile with your
+   Samsung account and include the TV's **DUID** in the distributor certificate.
+   Keep the author certificate to sign future updates. Never commit certificates.
+5. With the SDK tools on PATH, sign the generated directory (replace `TVCenter`
+   with your certificate profile name):
+
+   ```sh
+   tizen package -t wgt -s TVCenter -- tizen/dist
+   cp 'tizen/dist/TV Center.wgt' tizen/TV-Center.wgt
+   sdb devices
+   tizen install-permit -s TV_SERIAL
+   tizen install -s TV_SERIAL -n TV-Center.wgt -- tizen
+   tizen run -s TV_SERIAL -p TVCenter01.TVCenter
+   ```
+
+   Use the package filename printed by `tizen package` as the copy source if it
+   differs from `TV Center.wgt`. Keep the copied filename free of spaces for the
+   TV installer. `TV_SERIAL` is the identifier printed by `sdb devices`.
+   Device Manager's **Permit to install applications** is the GUI equivalent of
+   `tizen install-permit`.
+
+Samsung's guides: [TV connection and Developer Mode](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html),
+[certificates](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/creating-certificates.html),
+[CLI packaging/install/run](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/command-line-interface.html).
+This is a personal developer installation, not a Samsung Store submission.
+
+## Remote and playback
+
+- Initial focus is Search. Down enters the grid; Up from its first row returns to Search.
+- Header: Left/Right moves between controls, wrapping at the ends. Up/Down changes
+  a native selector's value; OK opens/accepts it. In editable text fields Left/Right
+  edits text; Up leaves the field, Down leaves it or enters the grid from Search.
+- Cards: arrows navigate, OK opens. Torrent cards retain the existing Options
+  button to the right; Left returns to the card.
+- Dialogs: arrows move between buttons. Selectors keep native Up/Down/OK and
+  Left/Right leaves them. Back closes the topmost dialog and restores focus.
+- Player: Up/Down leaves the video to reach buttons and subtitles. Pause/resume
+  and ten-second seek buttons work with both clicks and OK. The remote's
+  Play/Pause key toggles playback. Backgrounding the app pauses the video and
+  triggers the existing progress reporting. Back on the main screen hides the app.
+
+The package loads `frontend/config/tv.js` as `config.js` before the shared
+application. Its default TorrServer is `http://192.168.1.140:8080/torrent`, the
+Pi's scoped Nginx proxy. Port 8090 stays internal to Docker. Change the configured
+IP if your Pi differs, then rebuild and reinstall the WGT. In **Ver → Descargas**,
+a valid previously saved URL takes priority; reconnect there to replace it.
+App storage is separate from the TV browser's storage.
+
+The Pi proxy permits `null` and `file://` origins for torrent POST, stream GET
+and subtitle GET, including OPTIONS preflights. Recreate the web container after
+pulling to mount the new configuration: `docker compose up -d web` in `infra/`.
+Public sources retain their own CORS and availability limits.
+
+HTTP LAN media URLs are permitted in the local package. HTTPS web pages still
+reject HTTP media as before. Container/codec compatibility depends on the TV;
+there is no transcoding or AVPlay integration in this version.
+
+## Backend connection
+
+The Worker configuration now permits `null` and `file://` alongside the existing
+web origins, explicitly authorized by the owner for the packaged app. Deploy
+with `npm run deploy --prefix backend`; changing files alone does not update
+the live Worker. IMDb, profiles, lists, progress and custom sources depend on it.
+These origins also permit other local files and opaque-origin pages; they do
+not identify TV Center. The shared API remains anonymous without authentication.
+Verify the actual Origin and live requests with the TV Web Inspector after deployment.
+
+## Verification and rollback
+
+Unit tests cover key-code fallback, focus recovery, header/download navigation,
+player escape via Up/Down, media key dispatch, startup, background pause and root
+Back. Build and inspect both outputs. Serve the frontend over HTTP at 390, 1366
+and 1920 pixels (TV UA for the latter), checking clicks, arrows, OK and Back.
+
+Before calling the TV app ready, install the signed WGT on the Q70A and verify
+opening/reopening it, native selectors and virtual keyboard, catalog and dialogs,
+TorrServer configuration after reopening, playback, subtitles, pause/seek, saved
+progress and Back. Desktop tests do not validate Tizen installation or codecs.
+
+Rollback: uninstall `TVCenter01.TVCenter` via the SDK or TV Apps and revert the
+Tizen/frontend change. No database or saved list data is migrated or deleted.

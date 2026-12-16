@@ -114,7 +114,7 @@ from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
   Wikipedia's fallback can still show unrelated art. Metadata failures are retried on page reload.
 
 ## Profiles and lists
-Files: `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
+Files: `src/config.js` (platform API/server defaults), `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
 list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` / `saveProgress` /
 `progressOf` in `app.jsx`, `libraryItem` in `src/catalog.js`, progress bar in `components/TorrentCard.jsx`.
 Backend side: `backend/AGENTS.md` → Profiles, Lists, Progress. Tests: `catalog.test.mjs` (`libraryItem`).
@@ -172,8 +172,8 @@ Business rules:
 - `Ver → Descargas` lists the server's torrents (including earlier visits) every 5 s; a card opens
   `DownloadDialog`, which polls `stat` every 5 s, lists video files and plays one in `PlayerDialog`.
 - TorrServer keeps entries and a streaming cache, not complete videos; cache bytes are not progress.
-- The server address (`#tserver`) defaults to `/torrent` (Pi Nginx proxy). From GitHub Pages it must be
-  HTTPS with CORS. Stored in `localStorage['tv-center-torrserver']`.
+- Defaults come from `config/rpi.js` (`/torrent`), `config/remote.js` (empty) or `config/tv.js`
+  (absolute Pi proxy URL). GitHub Pages needs HTTPS with CORS. Stored in `localStorage['tv-center-torrserver']`.
 
 Implementation details:
 - `torrServerUrl(value, pageUrl)`: `mediaUrl` rules plus no credentials, query or hash; strips the trailing slash.
@@ -223,11 +223,14 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 - Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
   Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (opens `TorrentDialog`).
   ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
-- Header form controls keep native keys (only `#q` ArrowDown is intercepted).
+- Header/download controls cycle with arrows; selectors keep native Up/Down/Enter
+  and text inputs keep editing Left/Right. `#q` Down enters cards. Body focus is
+  recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`.
   Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
-  TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except Tab.
+  TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except
+  Tab/Up/Down, which leave it. `MediaPlayPause`/10252 activates `#vpause`.
 - `TorrentDialog` and `DownloadDialog` share id `#tdlg` (never open together).
 - Dialogs render as `<section id=… className="open" role="dialog" aria-modal="true">`.
   | Dialog | Id | Initial focus | Focus returns to |

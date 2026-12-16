@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { libraryItem, searchTorrents } from './catalog.js'
 import { remoteKey } from './remote.js'
-import { torrRequest, torrServerUrl } from './torrserver.js'
+import { rememberedServer } from './config.js'
+import { torrRequest } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
@@ -26,9 +27,7 @@ function App () {
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
   var [languages, setLanguages] = useState(defaultLanguages) // the API copy replaces the bundled one when reachable
-  var [server, setServer] = useState(function () {
-    try { return torrServerUrl(localStorage.getItem('tv-center-torrserver') || '/torrent', location.href) } catch (_) { return new URL('/torrent', location.href).href }
-  })
+  var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [media, setMedia] = useState(null)
@@ -166,6 +165,7 @@ function App () {
         else { setTorrent(null); setDownload(null) }
       })
     }
+    if (document.documentElement.classList.contains('tv') && document.activeElement === document.body) document.querySelector('#q').focus()
     document.addEventListener('keydown', onKey)
     return function () { document.removeEventListener('keydown', onKey) }
   }, [])

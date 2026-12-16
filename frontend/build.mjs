@@ -11,7 +11,7 @@ var options = {
 
 // GitHub Pages keeps its root entry; Docker and development serve frontend/ directly.
 var html = readFileSync('index.html', 'utf8')
-writeFileSync('../index.html', html.replaceAll('./assets/', './frontend/assets/'))
+writeFileSync('../index.html', html.replaceAll('./assets/', './frontend/assets/').replace('./config/rpi.js', './frontend/config/remote.js'))
 
 if (process.argv.includes('--dev')) {
   var server = await context(options)

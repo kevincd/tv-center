@@ -1,37 +1,48 @@
 export function remoteKey (e, closeDialog) {
   var $ = function (selector) { return document.querySelector(selector) }
+  var key = { 13: 'Enter', 27: 'Escape', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 10009: 'Escape', 10252: 'MediaPlayPause' }[e.keyCode] || e.key
   var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg')
-  if (e.keyCode === 10009 || e.key === 'Escape') {
+  if (key === 'Escape') {
     if (dialog) { closeDialog(dialog.id); e.preventDefault() }
     return
   }
+  if (key === 'MediaPlayPause' && $('#vpause')) { e.preventDefault(); $('#vpause').click(); return }
   var a = document.activeElement
   if (dialog) {
     var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, select:not(:disabled), a[href], video'))
-    var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.key]
-    if (a.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
-    if (a.tagName === 'SELECT' && e.key !== 'Tab' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-    if (a.tagName === 'VIDEO' && e.key !== 'Tab') return
-    if (e.key === 'Tab') step = e.shiftKey ? -1 : 1
-    if (step) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
+    var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[key]
+    if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight')) return
+    if (a.tagName === 'SELECT' && key !== 'Tab' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+    if (a.tagName === 'VIDEO' && key !== 'Tab' && key !== 'ArrowUp' && key !== 'ArrowDown') return
+    if (key === 'Tab') step = e.shiftKey ? -1 : 1
+    if (step && controls.length) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
     return
   }
   if (a.classList.contains('card-options')) {
     var card = a.closest('.card')
-    if (e.key === 'ArrowLeft') { e.preventDefault(); card.focus(); return }
-    if (/^Arrow/.test(e.key)) a = card
-  } else if (e.key === 'ArrowRight' && a.classList.contains('card')) {
+    if (key === 'ArrowLeft') { e.preventDefault(); card.focus(); return }
+    if (/^Arrow/.test(key)) a = card
+  } else if (key === 'ArrowRight' && a.classList.contains('card')) {
     var options = a.querySelector('.card-options')
     if (options) { e.preventDefault(); options.focus(); return }
   }
-  if (e.key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }
+  if (key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }
   if (!a.classList.contains('card')) {
-    if (e.key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault() } }
+    if (a.tagName === 'BODY' || a.tagName === 'HTML') {
+      if (/^Arrow|^Enter$/.test(key)) { e.preventDefault(); $('#q').focus() }
+      return
+    }
+    if (key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault(); return } }
+    if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight') && !a.readOnly) return
+    if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+    var header = Array.prototype.slice.call(document.querySelectorAll('header button:not(:disabled), header input, header select:not(:disabled), #downloads-config input, #downloads-config button:not(:disabled)'))
+    var position = header.indexOf(a), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[key]
+    if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return
   }
   var cards = Array.prototype.slice.call(document.querySelectorAll('.card')), i = cards.indexOf(a)
   var cols = getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length
-  var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[e.key]
+  var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[key]
   if (n === undefined) return
   e.preventDefault()
   if (n < 0) return $('#q').focus()

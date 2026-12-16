@@ -147,3 +147,29 @@ The images track upstream `stable-alpine` / `latest` tags. Before updating,
 stop the stack and back up the `tv-center_torrserver` Docker volume if you need
 to preserve its settings. Normal `down` preserves that volume and your media;
 `down -v` deletes TorrServer's state. Back up the media disk separately.
+
+## Platform configuration and TV access
+
+`frontend/config/rpi.js` supplies the Pi web defaults; Nginx serves it without
+caching. `frontend/config/tv.js` supplies the installed TV app's absolute proxy
+URL, currently `http://192.168.1.140:8080/torrent`. Set `PI_IP` in the local `.env`
+and the TV config to your actual reserved LAN address. The example address is
+only a template. Update the Worker's allowed Pi origin when changing this address.
+
+The three scoped `/torrent` routes allow CORS for local widget origins `null`
+and `file://` via `torrent-cors.conf`. OPTIONS is handled locally; POST/GET
+restrictions and the private TorrServer administration UI are retained. Other
+origins receive no CORS permission. Other local files/opaque pages share these
+origins, so this remains a trusted-LAN service.
+
+After pulling, recreate `web` once to add the new bind mounts:
+
+```sh
+docker compose config --quiet
+docker compose up -d web
+docker compose exec web nginx -t
+```
+
+The GitHub Pages configuration has no default download server: the LAN HTTP
+proxy cannot be used from that HTTPS page. Configure a separate HTTPS endpoint
+with CORS there if remote downloads are needed.

@@ -28,6 +28,45 @@ keep the TorrServer volume and media directory.
 
 Device-specific codec and remote behavior remain a hardware verification step.
 
+## Packaged Tizen app alongside the web
+
+Accepted by the explicit request to create a Tizen app while retaining web
+compatibility. Bundle the existing frontend into a local WGT with Tizen 6.0 as
+the minimum version for the user's 2021 Q70A. Reuse shared click handlers, dialogs,
+storage keys and APIs. Complete remote traversal and expose pause/seek as normal
+buttons. Only the package loads `tizen/start.js` for key registration, root Back
+and background pause. Keep pointing-device support enabled. Reject a hosted-only
+wrapper: it depends on loading remote code and has additional Samsung restrictions.
+
+`npm run build:tizen --prefix frontend` generates the existing web assets plus an
+ignored unsigned WGT. Signing remains local to the Samsung certificate owner;
+On-device interaction and playback testing are pending. Distribution is personal
+Developer Mode installation, not Samsung Store publication.
+
+The local package needs an explicit TorrServer URL rather than the web's relative
+proxy. It may also need opaque/local origins allowed by the Worker. Automatic
+approval review rejected adding `null,file://`; the Worker configuration remains
+unchanged. Approval and the TV's actual Origin are pending before that change or
+deployment. See `tizen/README.md` for the concrete proposal and installation steps.
+No schema, list format or authentication changes. Uninstall/revert to roll back.
+
+Local verification: 53 tests pass and both builds complete. Chrome checks at
+390/1366/1920 px (TV UA at 1920) pass for clicks, grid/header/dialog navigation,
+OK/Back and player traversal; API responses and playback are simulated. The
+local file entry prompts for TorrServer configuration. The unsigned archive has
+valid XML, matching web assets and only the intended package files. These checks
+do not establish signing, live API access or on-device playback. Subsequent local
+setup installed the official Tizen CLI, Samsung TV tools and Samsung Certificate
+Extension 2.0.75. `tizen build-web` succeeds against the generated app. Certificate
+Manager launches. The owner enabled Developer Mode and created the Samsung
+certificate profile `kevincd`. The Q70A confirms Tizen 6.0; the app is signed,
+installed and launched successfully as `TVCenter01.TVCenter`. Installation first
+failed with an empty platform log; granting `tizen install-permit` and using the
+space-free `TV-Center.wgt` filename succeeded. Updated the installation guide.
+Private certificates remain outside the repository; the SDK's local workspace
+metadata is ignored. Rendered behavior, real remote input, live API access and
+playback on the TV remain unverified. Worker CORS is unchanged.
+
 ## IMDb-first media browsing
 
 Default to the new backend media catalog with only the existing type filter wired
@@ -40,3 +79,33 @@ IMDb mode. Keep the read-only search input focusable for the existing grid bridg
 No runtime dependencies, storage keys or player contracts change. Revert this
 frontend commit to return to the direct torrent default; the additive backend
 catalog can remain deployed. Backend phase/release evidence lives in MEDIA-PLAN.md.
+
+## Separate deployment configuration
+
+Accepted by the request for remote, Pi and TV configuration and the owner's
+explicit approval of local-origin CORS. Keep one shared app bundle and load
+`frontend/config/remote.js`, `rpi.js` or `tv.js` before it. The Pages entry is
+generated with the remote path; Docker serves the Pi path; Tizen copies its
+configuration into the WGT. Keep localhost's Wrangler override and all existing
+storage keys. Saved valid server addresses retain priority.
+
+Remote has no default TorrServer because HTTPS Pages cannot use the HTTP LAN
+proxy. Pi uses `/torrent`; TV uses `http://192.168.1.140:8080/torrent` because
+8090 is not published. No public streaming infrastructure is added.
+
+This supersedes the pending approval above: the owner authorized `null,file://`
+for the Worker and only the three scoped Nginx torrent routes. Those origins
+also cover other local/opaque pages. Authentication and the schema are unchanged.
+Deploy the Worker, recreate the Pi web container and rebuild/reinstall the TV
+package to activate all parts. Hardware playback and live origins still need
+verification. Roll back configuration, entry/build wiring and Nginx changes
+together, redeploy/recreate/reinstall; no stored data needs migration.
+
+Local verification for separate configuration: 55 frontend/Tizen tests and 15
+backend tests pass; web and unsigned WGT builds succeed. Compose validates with
+the example environment and Nginx passes `nginx -t`. An isolated Nginx container
+serves the Pi configuration without caching, permits both widget origins on
+all three preflights, omits CORS permission for unrelated sites, enforces route
+methods, keeps admin paths at 404 and includes CORS on upstream errors. WGT
+inspection confirms the TV configuration, script order and matching app bundle.
+No live deployment, TV reinstall or hardware playback test was performed here.

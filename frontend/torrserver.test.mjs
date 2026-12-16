@@ -9,6 +9,13 @@ const originalFetch = globalThis.fetch
 
 test.afterEach(() => { globalThis.fetch = originalFetch })
 
+test('packaged apps require an absolute server URL and never fetch local widget files', async () => {
+  globalThis.fetch = () => assert.fail('unconfigured server fetched')
+  await assert.rejects(torrRequest('', 'list'), /Configura la dirección/)
+  assert.equal(torrServerUrl(base, 'file:///app/index.html'), base)
+  assert.throws(() => torrServerUrl('/torrent', 'file:///app/index.html'))
+})
+
 test('adds the exact magnet persistently, lists server downloads and reads returned file IDs', async () => {
   const requests = []
   const torrent = { hash, title: 'Serie', stat: 3, file_stats: [

@@ -24,6 +24,7 @@ the files your change affects (table below); open source files only for the deta
 | Languages (labels, markers, empty-search terms) | `backend/languages.mjs`; `frontend/AGENTS.md` → Catalog search |
 | RarBg DNS fallback | `frontend/AGENTS.md` → Catalog search; `backend/AGENTS.md` → RarBg proxy |
 | Docker, Nginx, Pi | `infra/AGENTS.md` |
+| Samsung Tizen app packaging/install | `tizen/README.md`; `frontend/AGENTS.md` → Remote navigation and dialogs, Player |
 
 Human guides (setup steps) are each folder's `README.md`; decisions and rollbacks are in each `ADR.md`.
 
@@ -53,10 +54,10 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   then deploying the Worker and rebuilding/pushing the frontend (for the offline copy).
 - **Custom source config** `{ name, url, results, hash, title, seeds, size }`: `SourcesDialog` form,
   `sourceInput` in the Worker, `searchCustom` in `catalog.js`.
-- **API base**: `API_BASE` in `frontend/src/api.js`; localhost uses `http://localhost:8787`.
+- **API base**: `apiBase` in `frontend/config/remote.js`, `rpi.js`, `tv.js`; localhost uses `http://localhost:8787`.
   Every frontend origin must be in `ALLOWED_ORIGINS` (`backend/wrangler.jsonc`).
-- **TorrServer base**: default `/torrent` (Nginx proxy in `infra/nginx.conf`), or an HTTPS/CORS URL
-  stored per browser.
+- **TorrServer base**: configured per platform in `frontend/config/*.js`: Pi `/torrent`, remote empty,
+  TV absolute Pi proxy. A valid URL stored per browser takes priority; HTTPS pages need HTTPS/CORS.
 - **Browser storage keys** (never rename): `tv-center-profile:<apiBase>`, `tv-center-torrserver`.
 
 ## Verify

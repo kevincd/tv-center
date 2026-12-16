@@ -7,6 +7,7 @@ export function Downloads ({ base, onServer, onOpen }) {
   var [value, setValue] = useState(base), [items, setItems] = useState([]), [status, setStatus] = useState('Cargando descargas…')
   var [refresh, setRefresh] = useState(0)
   useEffect(function () {
+    if (!base) { setStatus('Escribe la dirección de TorrServer y pulsa Conectar / actualizar.'); return }
     var active = true, timer
     setItems([])
     setStatus('Cargando descargas…')

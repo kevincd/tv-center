@@ -23,7 +23,7 @@ backend. For profiles and lists, start Wrangler using [the backend guide](../bac
 
 - `src/app.jsx`: React App state and request lifecycle.
 - `src/components/`: one file per component; dialogs own focus (`src/dialog.js`) and video cleanup.
-- `src/api.js`: backend client, `API_BASE` and remembered profile.
+- `src/api.js`: backend client and remembered profile; `src/config.js`: deployment settings.
 - `src/catalog.js`: torrent sources, filters, titles and in-memory metadata/poster caches.
 - `src/media.js`, `src/remote.js`: URL validation and remote navigation.
 - `src/torrserver.js`: magnet submission, saved downloads, file metadata and stream URLs.
@@ -36,6 +36,11 @@ polyfills or media codecs. Validate on the actual Tizen model. Remote arrows,
 Enter, Escape/Back (10009), native header controls and native video controls are
 preserved. URLs can open the player using `?play=` as before.
 
+For the installable Samsung TV build, signing instructions and current network
+limitations, see [Tizen app](../tizen/README.md). Run `npm run build:tizen` here to
+produce the web build and an unsigned WGT from the same frontend. Header controls
+now support arrow traversal; Up/Down leaves the video for player controls.
+
 ## Publish and run on the Pi
 
 From `frontend/`, run `npm run build` after source edits, and **commit source,
@@ -43,9 +48,9 @@ From `frontend/`, run `npm run build` after source edits, and **commit source,
 `main`, without a new Actions workflow or hosting setting. Asset paths are relative
 so the site works under `/tv-center/` as well as at the Pi's root URL.
 
-Docker mounts `frontend/index.html` and `frontend/assets/` read-only. The Pi needs Docker, not Node.js.
+Docker mounts `frontend/index.html`, `frontend/assets/` and `frontend/config/` read-only. The Pi needs Docker, not Node.js.
 See [infra/README.md](../infra/README.md) for files, TorrServer and networking.
-Set the deployed backend URL in `src/api.js` (`API_BASE`) and rebuild when changing it.
+Set the deployed backend URL in the corresponding `config/*.js` file. Web settings take effect on reload; rebuild and reinstall the WGT for TV settings.
 Worker deployment remains separate.
 
 Existing profile IDs, lists, API requests and the `tv-center-profile:<API URL>`
@@ -107,3 +112,17 @@ work statically without the backend. The initial IMDb import contains the 20,000
 most-voted eligible titles; each response shows up to 24 by vote count. There is
 no automatic refresh or pagination. Import/update instructions are in the backend
 README. IMDb data is for personal, non-commercial use.
+
+## Platform configuration
+
+| Entry | Configuration | API | Default TorrServer |
+|---|---|---|---|
+| GitHub Pages (root `index.html`) | `config/remote.js` | Production Worker | Empty; configure an HTTPS/CORS endpoint in Downloads |
+| Pi / development (`frontend/index.html`) | `config/rpi.js` | Production Worker; localhost uses port 8787 | Same-origin `/torrent` |
+| Packaged Tizen (`tizen/dist/index.html`) | `config/tv.js`, copied to `config.js` | Production Worker | `http://192.168.1.140:8080/torrent` |
+
+Each entry loads its configuration before the shared app. A valid saved
+`tv-center-torrserver` value takes priority; invalid/mixed-content values fall
+back to that platform's default. No saved data is renamed or deleted. Update
+`config/tv.js` if the Pi address changes; also update the Worker's exact allowed
+Pi origin. GitHub Pages cannot stream from the HTTP LAN proxy.
