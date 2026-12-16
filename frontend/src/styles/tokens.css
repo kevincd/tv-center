@@ -21,6 +21,14 @@
   --white: #fff;
   --black: #000;
   --header-bg: rgba(13,14,17,.92);
+  --poster-overlay: rgba(0,0,0,.55);
+  --poster-blue: #203659;
+  --poster-green: #17473F;
+  --poster-purple: #432850;
+  --poster-red: #55262F;
+  --poster-size: 176px;
+  --poster-title: 22px;
+  --poster-gap: 18px;
   --badge-bg: rgba(0,0,0,.62);
   --overlay: rgba(0,0,0,.8);
   --player-overlay: rgba(0,0,0,.93);

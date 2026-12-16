@@ -11,7 +11,7 @@ function setup() {
   function element(id, tagName = 'BUTTON', card = false) {
     const el = { id, tagName, classList: { contains: value => card && value === 'card' },
       focus() { document.activeElement = el }, click() { el.clicked = true },
-      querySelector: () => null,
+      parentElement: { querySelector: () => null },
       querySelectorAll: () => [elements['#vurl'], elements['#vclose'], elements['#player']] }
     elements['#' + id] = el
     if (card) cards.push(el)
@@ -172,8 +172,8 @@ test('remote enters card options, activates them natively and returns to the gri
   const { cards, element, document } = setup()
   const options = element('options')
   options.classList.contains = value => value === 'card-options'
-  options.closest = () => cards[0]
-  cards[0].querySelector = () => options
+  options.closest = () => ({ querySelector: () => cards[0] })
+  cards[0].parentElement.querySelector = () => options
   const event = key => ({ key, preventDefault() {} })
   cards[0].focus()
   remoteKey(event('ArrowRight'))

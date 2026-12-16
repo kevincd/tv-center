@@ -28,15 +28,11 @@
   .chip[aria-pressed="true"], .chip[aria-pressed="true"]:hover { background: var(--text); color: var(--bg) }
   .badge { display: inline-block; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--badge-bg); color: var(--white); font-size: var(--size-badge); font-weight: 700 }
 
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
+  #grid { display: grid; align-items: start }
+  #grid.container { grid-template-columns: repeat(auto-fill, minmax(var(--poster-size), 1fr)); gap: var(--space-6) var(--poster-gap); padding: var(--space-5) 0 }
+  #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
   .card { background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; cursor: pointer; transition: transform var(--transition) }
-  .card-options { margin: 8px; padding: 8px; font-size: var(--size-body) }
-  .card:focus, .card:hover { transform: scale(1.06) }
-  .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: var(--border) }
-  .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .card .m { color: var(--muted); font-size: var(--size-meta); padding-top: 0 }
-  .card .progress { display: block; height: 4px; background: var(--track) }
-  .card .progress span { display: block; height: 100%; background: var(--accent) }
+  .card.txt:focus, .card.txt:hover { transform: scale(1.06) }
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: var(--muted); font-size: var(--size-label); margin-top: 8px }
@@ -78,15 +74,14 @@
 
   /* Remote focus scrolls a card into view below the sticky header. */
   .card { scroll-margin: 140px 0 40px }
-  @media (hover: none) { .card:hover { transform: none } .card:focus { transform: scale(1.06) } }
+  @media (hover: none) { .card.txt:hover { transform: none } }
 
   @media (max-width: 600px) {
     button, input, select { padding: 8px 10px; min-width: 0 }
     label { min-width: 0; font-size: var(--size-label); gap: 6px }
     label select { flex: 1; width: 100% }
     #downloads-config { padding-left: 12px; padding-right: 12px }
-    #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
-    .card div { font-size: var(--size-body) }
+    #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
     #tdlg, #mdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
     #tdlg .box, #mdlg .box, #pdlg form, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
@@ -96,18 +91,15 @@
   .tv body { font-size: 22px }
   .tv button, .tv input, .tv select { padding: 8px 12px }
   .tv label { gap: 6px }
-  .tv #grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; padding: 24px 48px }
-  .tv .card div { font-size: 20px }
-  .tv .card .m { font-size: 16px }
-  .tv .card:focus { outline: 6px solid var(--focus); box-shadow: 0 0 0 12px var(--accent); transform: scale(1.08) }
-  .tv .card-options { font-size: 18px }
+  .tv #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; padding: 24px 48px }
+  .tv .card:focus { outline: 6px solid var(--focus); box-shadow: 0 0 0 12px var(--accent) }
 
   .media-credit { padding: 0 20px 20px; color: var(--muted); font-size: var(--size-body) }
   .media-credit a { color: inherit }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
-    .card:hover, .card:focus, .tv .card:focus { transform: none }
+    .card.txt:hover, .card.txt:focus, .title-card:hover, .title-card:focus-within { transform: none !important }
   }
 
   header { position: sticky; top: 0; z-index: 2; background: var(--header-bg); backdrop-filter: blur(var(--space-3)); border-bottom: 1px solid var(--divider) }
@@ -181,3 +173,39 @@
   .empty-catalog { grid-column: 1 / -1; text-align: center; padding: var(--space-8); border: 1px dashed var(--border); border-radius: var(--radius-lg) }
   .empty-catalog p { color: var(--text-2) }
   #seeds { flex: none; width: auto }
+
+  .title-card { min-width: 0; transition: transform var(--transition) }
+  .title-card:hover { transform: translateY(calc(-1 * var(--space-1))) }
+  .title-card:focus-within { transform: translateY(calc(-1 * var(--space-1))) }
+  .title-card .card { isolation: isolate; position: relative; display: block; width: 100%; padding: 0; border: 0; background: var(--surface); aspect-ratio: 2 / 3 }
+  .title-card .card::before { content: ''; display: block; padding-top: 150% }
+  .title-card img, .poster-fallback, .poster-play, .poster-loading, .poster-seen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover }
+  .poster-loading { background: linear-gradient(110deg, var(--surface) 30%, var(--surface-hover) 50%, var(--surface) 70%); background-size: 250% 100%; animation: shimmer 1.8s linear infinite }
+  @keyframes shimmer { to { background-position: -175% 0 } }
+  .poster-fallback, .poster-play, .poster-seen { display: flex; align-items: center; justify-content: center }
+  .poster-fallback { overflow: hidden; padding: var(--space-3); font: 700 var(--poster-title) var(--font-heading); overflow-wrap: anywhere }
+  .poster-0 { background: var(--poster-blue) }
+  .poster-1 { background: var(--poster-green) }
+  .poster-2 { background: var(--poster-purple) }
+  .poster-3 { background: var(--poster-red) }
+  .poster-badges { z-index: 1; position: absolute; top: var(--space-2); left: var(--space-2); right: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-1) }
+  .poster-badges .rating { margin-left: auto; color: var(--rating) }
+  .poster-play, .poster-seen { background: var(--poster-overlay) }
+  .poster-seen .badge { background: var(--seen); color: var(--black) }
+  .poster-play { opacity: 0; transition: opacity var(--transition) }
+  .poster-play svg { width: var(--space-14); height: var(--space-14); background: var(--accent); fill: var(--white); border-radius: 50% }
+  .title-card:hover .poster-play, .card:focus .poster-play { opacity: 1 }
+  .card:focus-visible .poster-play { opacity: 1 }
+  .card .progress { position: absolute; bottom: 0; left: 0; width: 100%; height: var(--space-1); background: var(--track) }
+  .progress span { display: block; height: 100%; background: var(--accent) }
+  .title-info { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2) }
+  .title-info > div { flex: 1; min-width: 0 }
+  .title-info strong, .title-info small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .title-info strong { font-size: var(--size-body); font-weight: 600 }
+  .title-info small { font-size: var(--size-meta); color: var(--muted); margin-top: var(--space-1) }
+  .title-info .card-options { min-height: var(--space-8); min-width: var(--space-8); padding: var(--space-1); color: var(--muted) }
+  .card-options[aria-pressed=true] { color: var(--seen) }
+  .card-options svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor }
+  @media (max-width: 400px) {
+    #grid.container { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-3) }
+  }

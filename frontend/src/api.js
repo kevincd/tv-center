@@ -1,6 +1,6 @@
 import { apiBase } from './config.js'
 export { apiBase } from './config.js'
-export var listNames = { favorites: 'Favoritos', downloaded: 'Descargados', wishlist: 'Lista de deseos' }
+export var listNames = { favorites: 'Favoritos', downloaded: 'Vistos', wishlist: 'Lista de deseos' }
 
 export function api (path, method, body) {
   return fetch(apiBase + path, {

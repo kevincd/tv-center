@@ -24,11 +24,11 @@ export function remoteKey (e, closeDialog) {
     return
   }
   if (a.classList.contains('card-options')) {
-    var card = a.closest('.card')
+    var card = a.closest('article').querySelector('.card')
     if (key === 'ArrowLeft') { e.preventDefault(); card.focus(); return }
     if (/^Arrow/.test(key)) a = card
   } else if (key === 'ArrowRight' && a.classList.contains('card')) {
-    var options = a.querySelector('.card-options')
+    var options = a.parentElement.querySelector('.card-options:not(:disabled)')
     if (options) { e.preventDefault(); options.focus(); return }
   }
   if (key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }

@@ -1,5 +1,5 @@
 import React from 'react'
 
-export function Badge ({ children }) {
-  return <span className="badge">{children}</span>
+export function Badge ({ children, className = '' }) {
+  return <span className={'badge ' + className}>{children}</span>
 }

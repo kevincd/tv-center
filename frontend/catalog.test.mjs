@@ -1,4 +1,4 @@
-import { catalogMetadata, catalogPage, filterReleases, filterUrl, readFilters } from './src/filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, readFilters } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -346,4 +346,17 @@ test('VOSE stays local and quality applies to both releases and direct searches'
   assert.deepEqual(filterReleases(items, 'vose', languages, '4k'), items)
   assert.deepEqual(filterReleases(items, 'English', languages, '4k'), [])
   assert.deepEqual(catalogPage(items, null, { quality: '720p' }, false).items, [])
+})
+
+test('card badges report the highest known resolution and explicit language tags only', function () {
+  var cases = [
+    ['Film.2160p.VOSE', '4K', 'VOSE'], ['Film.UHD.Castellano', '4K', 'ES'],
+    ['Film 4K', '4K', ''], ['Film.1080p.SPA', '1080p', 'ES'], ['Film_720p_ES', '720p', 'ES'],
+    ['Film.[Español]', '', 'ES'], ['Film 720p English', '720p', ''], ['Film 480p', '', ''],
+    ['Film.1080pExtra', '', ''], ['Film MULTI', '', '']
+  ]
+  cases.forEach(function ([title, quality, language]) {
+    assert.deepEqual(releaseBadges([{ title }]), { quality, language })
+  })
+  assert.deepEqual(releaseBadges([{ title: 'Film.720p' }, { title: 'Film.4k' }, { title: 'Film.1080p' }]), { quality: '4K', language: '' })
 })

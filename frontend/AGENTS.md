@@ -37,7 +37,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
 ## Catalog search
-Files: `src/catalog.js` (`searchTorrents`, `keep`, `titleOf`, `fmtSize`, `magnetFor`), `components/TorrentCard.jsx`,
+Files: `src/catalog.js` (`searchTorrents`, `keep`, `titleOf`, `fmtSize`, `magnetFor`), `components/TitleCard.jsx`,
 search state in `app.jsx`. Tests: `catalog.test.mjs`.
 
 Business rules:
@@ -83,17 +83,16 @@ Implementation details:
   `[source, searchType, lang, minSeeds, query, view]` and only while `view === 'catalog'`.
 - `titleOf(name)` → `"Title year"`: drops site prefixes, extensions and bracketed tags, and cuts at the
   first quality/codec token (`JUNK`) or at the year.
-- `TorrentCard`: click/Enter opens `TorrentDialog`; the `.card-options` button ("Opciones") does the same
-  (stops propagation). The card gets class `txt` (text-only)
-  when no poster is found or the image fails.
-- Cards resolve `metadataFor` for an informational Película / Serie / Sin identificar label. Pending lookup
+- `TitleCard`: click/Enter on the poster opens `TorrentDialog`. The sibling `.card-options` button toggles Visto.
+  Missing or broken images show the title on a color derived from its text.
+- Cards resolve `catalogMatch` for an informational Película / Serie / Sin identificar label. Pending lookup
   shows Identificando…; no match, ambiguity, failure or a 10 s timeout shows Sin identificar.
 - Status texts: `Cargando…`, `Sin resultados con estos filtros`, `No se pudo cargar la fuente…`.
 - Limitation: YourBittorrent, torrents-csv and custom sources hide releases without language tags
   unless `Cualquiera` (`all`) is chosen.
 
 ## Posters
-Files: `posterFor(it, wiki)`, `metadataFor(it)`, `wikiPoster` in `src/catalog.js`; used by `TorrentCard` (`wiki` prop
+Files: `posterFor(it, wiki)`, `metadataFor(it)`, `wikiPoster` in `src/catalog.js`; used by `TitleCard` (`wiki` prop
 from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
 - Cinemeta (`https://v3-cinemeta.strem.io/`, no key): queries both `meta/movie|series/<imdb>.json` for valid
   IMDb IDs, else `catalog/movie|series/top/search=<clean title without year>.json`. `metadataFor` returns
@@ -116,12 +115,12 @@ from the selected language, `en` for `all`). Tests: `catalog.test.mjs`.
 ## Profiles and lists
 Files: `src/config.js` (platform API/server defaults), `src/api.js` (`api`, `apiBase`, `listNames`, `rememberedProfile`), `components/ProfileDialog.jsx`,
 list buttons in `components/TorrentDialog.jsx`, `selectProfile` / `loadProfiles` / `toggleList` / `saveProgress` /
-`progressOf` in `app.jsx`, `libraryItem` in `src/catalog.js`, progress bar in `components/TorrentCard.jsx`.
+`progressOf` in `app.jsx`, `libraryItem` in `src/catalog.js`, progress bar in `components/TitleCard.jsx`.
 Backend side: `backend/AGENTS.md` → Profiles, Lists, Progress. Tests: `catalog.test.mjs` (`libraryItem`).
 
 Business rules:
 - Anonymous, password-less profiles shared by every device and network. Three independent lists per
-  profile: Favoritos, Descargados (a manual mark, unrelated to TorrServer), Lista de deseos.
+  profile: Favoritos, Vistos (stored as `downloaded`, a manual mark, unrelated to TorrServer), Lista de deseos.
 - The selected profile is remembered per backend in `localStorage['tv-center-profile:' + apiBase]`;
   on load it is reselected if it still exists, otherwise the first profile.
 - The profile panel shows the first 8 ID characters for each alias. Mi lista opens Favoritos.
@@ -249,9 +248,8 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 ## Layout and styles
 File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled to `assets/app.css`).
 - Dark, Netflix-like theme; Spanish UI.
-- Responsive grid of `.card` (poster + `.t` title + `.m` meta, or `.txt` text-only); focus scales the card.
-- `#grid` columns: `minmax(200px, 1fr)` default, `140px` on phones, `240px` on TV. The remote reads this value,
-  so a grid change must stay a CSS grid on `#grid`.
+- `#grid.container` uses auto-fill with a 176px minimum and two columns on narrow phones.
+  Downloads retain separate text cards. Remote navigation reads the columns from `#grid`.
 - Header is sticky by default (focused cards scroll into view below it).
 - `@media (max-width: 980px)`: section navigation wraps onto a second sticky row.
 - `.tv …` rules (class on `<html>`): bigger fonts and padding, strong blue/red focus ring on cards.
@@ -260,7 +258,7 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 ## IMDb media catalog
 - Default source `imdb`: GET `/api/media` with optional `type=movie|series` and `name` (title, up to 200 characters);
   cards represent titles (IMDb IDs), not torrents. Backend returns title/type/year/rating/votes/poster.
-- `MediaCard` renders trusted type and backend artwork without client metadata queries.
+- `TitleCard` renders trusted type and backend artwork without client metadata queries.
   `MediaDialog` (`#mdlg`) loads `/api/media/:imdb/torrents`, permits retry and ignores stale responses.
   Selecting a release closes it and opens the existing TorrentDialog. Lists/downloads still receive infohash items.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping.

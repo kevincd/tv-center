@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
-import { catalogMetadata, catalogPage, filterUrl, readFilters } from './filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterUrl, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
 import { Button } from './components/Button.jsx'
@@ -16,8 +16,7 @@ import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
-import { TorrentCard } from './components/TorrentCard.jsx'
-import { MediaCard } from './components/MediaCard.jsx'
+import { TitleCard } from './components/TitleCard.jsx'
 import { MediaDialog } from './components/MediaDialog.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import defaultLanguages from '../../backend/languages.mjs'
@@ -41,6 +40,11 @@ function App () {
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [panel, setPanel] = useState('')
   var [media, setMedia] = useState(null)
+  var [badges, setBadges] = useState({})
+  function rememberBadges (id, releases) {
+    var summary = releaseBadges(releases)
+    setBadges(function (current) { return { ...current, [id]: summary } })
+  }
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
@@ -149,9 +153,9 @@ function App () {
     if (apiBase) loadProfiles().catch(function () {})
     else setAccountStatus('Listas no disponibles: falta configurar la URL del backend.')
   }, [])
-  function toggleList (name) {
-    if (!lists || !torrent || listLock.current) return Promise.resolve('')
-    var item = torrent, id = profileId, version = profileReq.current
+  function toggleList (name, item = torrent) {
+    if (!lists || !item || listLock.current) return Promise.resolve('')
+    var id = profileId, version = profileReq.current
     var hash = String(item.id).toLowerCase()
     var exists = lists[name].some(function (it) { return it.id.toLowerCase() === hash })
     listLock.current = true
@@ -255,7 +259,7 @@ function App () {
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
       </Select> seeds</label>
       <Button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</Button>
-      <p>Perfiles compartidos entre dispositivos y redes · Descargados se marca manualmente.</p>
+      <p>Perfiles compartidos entre dispositivos y redes · Visto se marca manualmente.</p>
     </HeaderPanel>}
     {panel === 'profile' && <HeaderPanel title="Perfiles" initial="#hpanel button" trigger="#profile" onClose={closePanel}>
       <Button variant="ghost" aria-pressed={!profileId} onClick={function () { selectProfile(''); closePanel() }}>Sin perfil</Button>
@@ -276,16 +280,27 @@ function App () {
       <h2 role="status">Catálogo · {visible.length} {visible.length === 1 ? 'título' : 'títulos'}</h2>
       {filtered && visible.length > 0 && <Button className="clear-filters" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button>}
     </div>}
-    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
-      if (view === 'catalog' && source === 'imdb') return <MediaCard key={item.id} item={item} onOpen={setMedia} />
-      return <TorrentCard key={item.id} item={item} wiki={wikiOf(lang)} progress={progressOf(item.id)} onOpen={setTorrent} />
+    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" className="container" aria-live="polite">{visible.length ? visible.map(function (item) {
+      var mediaItem = view === 'catalog' && imdb
+      var saved = lists && lists.downloaded.find(function (entry) {
+        return mediaItem ? entry.imdb === item.id : entry.id.toLowerCase() === item.id.toLowerCase()
+      })
+      return <TitleCard key={item.id} item={item} imdb={mediaItem} wiki={wikiOf(lang)}
+        onOpen={mediaItem ? setMedia : setTorrent} progress={!mediaItem && progressOf(item.id)}
+        badges={mediaItem ? badges[item.id] || {} : releaseBadges([item])} seen={!!saved}
+        onSeen={lists && function () {
+          if (listLock.current) return
+          if (mediaItem && !saved) { setMedia({ ...item, markingSeen: true }); return }
+          setAccountStatus('')
+          toggleList('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
+        }} />
     }) : gridStatus || <div className="empty-catalog">
       <h2>Sin resultados</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
-    {media && <MediaDialog key={media.id} item={media} lang={lang} languages={languages} quality={filters.quality} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
+    {media && <MediaDialog key={media.id} item={media} onReleases={rememberBadges} lang={lang} languages={languages} quality={filters.quality} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}

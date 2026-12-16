@@ -67,15 +67,16 @@ Reload the page to retry failed lookups.
 ## Downloads
 
 Click a catalog or profile-list card (or press Enter) to open its options
-dialog for lists, TorrServer and copying the magnet. The **Options** (**Opciones**)
-button opens the same dialog; on the remote, Right enters it and Left returns to the card.
+dialog for lists, TorrServer and copying the magnet. On the remote, Right focuses the **Visto**
+button and Left returns to the poster. Select a profile to enable manual marks.
 
 Use **Reproducir desde URL o magnet** to play an HTTP(S) URL or paste a BTIH magnet.
 Submitting a magnet saves it in TorrServer and opens the file picker. The `?play=` link accepts video URLs only.
 Choose **Descargar** in the Options dialog, or **Ajustes y fuentes → Ver → Descargas** to reopen
 TorrServer's saved torrents. Select a video file or episode to play it.
 Downloads are shared by everyone using that TorrServer, independently of profiles.
-The **Descargados** profile list remains a manual mark.
+The **Vistos** profile list reuses all previous manual marks in **Descargados**.
+For an IMDb title, select a release and confirm **Marcar como visto**. Each mark still identifies one torrent.
 
 The Pi uses the same-origin `/torrent` proxy. For GitHub Pages, configure an
 HTTPS TorrServer/proxy base URL in Descargas; it must support CORS for the site.
@@ -103,12 +104,13 @@ The default **Fuente → IMDb** browses movies/series from the backend's officia
 IMDb dataset import, with posters from Cinemeta and IMDb ratings. Use Ctrl/Cmd+K to search by title
 or original title, optionally combined with **Películas** or **Series**. Enter applies the search
 immediately and Escape clears it. Genre and sorting apply to the loaded page. Genres come from Cinemeta.
-Language and quality narrow the releases in **Ver torrents** and direct torrent searches.
+Language and quality narrow the releases in the title dialog and direct torrent searches.
+Opening a title updates its quality and language badges for this session using available release tags.
 Releases without matching tags can be hidden. **Ajustes → Seeds mínimos** applies only to direct searches.
 The web URL keeps `tipo`, `genero`, `idioma`, `calidad`, `orden` and `q` for sharing and Back navigation.
 **Mi lista** opens **Favoritos**. All three profile lists are available under **Ajustes y fuentes → Ver**.
 
-Select **Ver torrents** on a media card, choose a release, then use the existing
+Select a media poster, choose a release, then use the existing
 list, copy-magnet or TorrServer download controls. The releases dialog supports
 arrows, Enter, Escape/TV Back and retry. It only lists torrents with a verified
 IMDb association; an empty result does not prove that no release exists anywhere.

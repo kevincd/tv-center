@@ -26,7 +26,7 @@ export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists
         {section('movie', 'Películas')}
         {section('series', 'Series')}
         {section('favorites', 'Mi lista')}
-        {section('downloaded', 'Descargados')}
+        {section('downloaded', 'Vistos')}
       </nav>
       <div className="header-search">
         <label className="sr-only" htmlFor="q">Buscar en el catálogo</label>

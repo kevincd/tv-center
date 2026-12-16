@@ -3,7 +3,7 @@ import { filterReleases } from '../filters.js'
 import { api } from '../api.js'
 import { useDialogFocus } from '../dialog.js'
 
-export function MediaDialog ({ item, lang, languages, quality, onSelect, onClose }) {
+export function MediaDialog ({ item, lang, languages, quality, onReleases, onSelect, onClose }) {
   var [items, setItems] = useState([]), [status, setStatus] = useState('Cargando torrents…')
   var [attempt, setAttempt] = useState(0), [loading, setLoading] = useState(true)
   useDialogFocus('#mclose', '.card, #q')
@@ -14,6 +14,7 @@ export function MediaDialog ({ item, lang, languages, quality, onSelect, onClose
     setStatus('Cargando torrents…')
     api('/api/media/' + encodeURIComponent(item.id) + '/torrents').then(function (data) {
       if (!active) return
+      onReleases(item.id, data.items)
       setItems(data.items)
       setStatus(data.items.length ? '' : 'No hay torrents verificados para este título.')
     }).catch(function (error) {
@@ -26,6 +27,7 @@ export function MediaDialog ({ item, lang, languages, quality, onSelect, onClose
     <div className="box">
       <strong>{item.title + (item.year ? ' (' + item.year + ')' : '')}</strong>
       <span className="meta">{'IMDb ' + item.rating + '/10 · ' + item.votes.toLocaleString('es') + ' votos'}</span>
+      {item.markingSeen && <strong>Elige una fuente y pulsa «Marcar como visto».</strong>}
       <span role="status" aria-live="polite">{status || (!releases.length && 'Sin torrents para el idioma y la calidad seleccionados.')}</span>
       <div className="row">
         <button disabled={loading} onClick={function () { setAttempt(attempt + 1) }}>Actualizar torrents</button>

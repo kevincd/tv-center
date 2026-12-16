@@ -24,9 +24,9 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClos
           aria-pressed={!!present} disabled={!lists || busy} onClick={function () {
             setStatus('Guardando…')
             onToggle(name).then(setStatus).catch(function (error) { setStatus(error.message) })
-          }}>{(present ? 'Quitar de ' : 'Añadir a ') + listNames[name].toLowerCase()}</button>
+          }}>{name === 'downloaded' ? (present ? 'Quitar marca de visto' : 'Marcar como visto') : (present ? 'Quitar de ' : 'Añadir a ') + listNames[name].toLowerCase()}</button>
       })}</div>
-      <span id="tstatus" role="status" aria-live="polite">{status || (lists ? 'Descargado es una marca manual.' : 'Selecciona un usuario para guardar tus listas.')}</span>
+      <span id="tstatus" role="status" aria-live="polite">{status || (lists ? 'Visto es una marca manual.' : 'Selecciona un usuario para guardar tus listas.')}</span>
       <div className="row">
         <button id="tdownload" disabled={downloading} onClick={function () {
           setDownloading(true)

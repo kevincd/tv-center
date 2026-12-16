@@ -71,3 +71,16 @@ export function filterReleases (items, lang, languages, quality) {
     return keep(item, { lang: lang, languages: languages, minSeeds: 0 }) && matchesQuality(item, quality)
   })
 }
+
+export function releaseBadges (items) {
+  var quality = '', language = ''
+  items.forEach(function (item) {
+    if (matchesQuality(item, '4k')) quality = '4K'
+    else if (quality !== '4K' && matchesQuality(item, '1080p')) quality = '1080p'
+    else if (!quality && matchesQuality(item, '720p')) quality = '720p'
+    var title = item.title.replace(/_/g, ' ')
+    if (/\bvose\b/i.test(title)) language = 'VOSE'
+    else if (!language && /\b(castellano|espa[nñ]ol|spanish|esp|spa|es)\b/i.test(title)) language = 'ES'
+  })
+  return { quality: quality, language: language }
+}
