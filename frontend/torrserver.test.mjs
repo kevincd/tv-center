@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
+import { pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
 
 const hash = '0123456789abcdef0123456789abcdef01234567'
 const base = 'http://pi.test:8080/torrent'
@@ -149,4 +149,13 @@ test('pasted magnets use the display name and reject invalid hashes before conta
   const link = magnet.replace('Serie', 'Mi%20serie')
   await torrRequest(base, 'add', { magnet: link })
   assert.deepEqual(bodies, [{ action: 'add', link, title: 'Mi serie', save_to_db: true }])
+})
+
+test('pickVideo plays the requested episode or the largest file, and gives up when the episode is missing', () => {
+  const files = [{ id: 1, path: 'Show/Show.S02E04.mkv', length: 9 }, { id: 2, path: 'Show/Show.S02E05.mkv', length: 5 }, { id: 3, path: 'Show/sample.mkv', length: 1 }]
+  assert.equal(pickVideo(files).id, 1)
+  assert.equal(pickVideo(files, { season: 2, episode: 5 }).id, 2)
+  assert.equal(pickVideo([{ id: 4, path: 'Friends 2x05.avi' }], { season: 2, episode: 5 }).id, 4)
+  assert.equal(pickVideo(files, { season: 2, episode: 6 }), null)
+  assert.equal(pickVideo([]), null)
 })

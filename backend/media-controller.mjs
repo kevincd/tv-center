@@ -6,10 +6,10 @@ export async function mediaController(request, env, fail) {
   var path = new URL(request.url).pathname
   var service = mediaService(mediaRepository(env.DB), fail)
   if (path !== '/api/media') {
-    var match = path.match(/^\/api\/media\/(tt\d{5,12})\/torrents$/)
+    var match = path.match(/^\/api\/media\/(tt\d{5,12})(\/torrents)?$/)
     if (!match) fail(404, 'Ruta no encontrada')
     if (new URL(request.url).search) fail(400, 'Filtro no válido')
-    return service.torrents(match[1])
+    return match[2] ? service.torrents(match[1]) : service.get(match[1])
   }
   var params = new URL(request.url).searchParams, filters = {}
   for (var key of params.keys()) {

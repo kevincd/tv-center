@@ -96,6 +96,11 @@ The requested media module uses controller → service → repository. The contr
 owns query validation, the service owns enrichment, and media-repository.mjs owns
 its SQL. Existing profile/list/source persistence stays in data.mjs.
 
+Redesign phase 6 adds `GET /api/media/:imdb` (the stored title plus its Cinemeta poster) so a shared
+`?titulo=` link opens the drawer for titles outside the loaded page. Additive; older Workers answer 404 and the
+link then only works for loaded titles. Discarded: guessing the type from Cinemeta, whose wrong-type endpoints
+can return unrelated content.
+
 Import official non-commercial IMDb title.basics/title.ratings TSV snapshots with
 an offline Node streaming script. Do not fetch/decompress the complete datasets in
 a Free Worker request. Import the 20,000 most-voted non-adult movies and TV series

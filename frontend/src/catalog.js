@@ -203,17 +203,25 @@ function progressItem (p, lists) {
   return saved.filter(function (it) { return it.id.toLowerCase() === p.id })[0] ||
     { id: p.id, title: file, description: '', magnet: magnetFor(p.id, file), seeds: 0 }
 }
-// Continuar viendo: unfinished progress, newest first, at most 6.
+// Continuar viendo: unfinished progress, newest first, at most 6. When a torrent's latest entry is a finished
+// episode, it suggests the next one (shortcut: E+1 even after a season finale; the file picker covers a miss).
 function continueItems (progress, lists) {
-  return progress.filter(function (p) { return !p.finished }).slice(0, 6).map(function (p) {
+  var latest = {}
+  return progress.filter(function (p) {
+    var first = !latest[p.id]
+    latest[p.id] = true
+    return !p.finished || (first && /S\d{1,2}E\d{1,3}/i.test(p.path))
+  }).slice(0, 6).map(function (p) {
     var item = progressItem(p, lists)
     var episode = p.path.match(/S(\d{1,2})E(\d{1,3})/i)
+    var next = p.finished ? { season: +episode[1], episode: +episode[2] + 1 } : null
     return {
       progress: p,
       item: item,
+      next: next,
       title: item.name || titleOf(item.title).replace(/ (19|20)\d\d$/, '') || item.title,
-      episode: episode ? 'T' + +episode[1] + ' · E' + +episode[2] : 'Película',
-      remaining: Math.max(1, Math.round((p.duration - p.position) / 60)) + ' min restantes'
+      episode: next ? 'Siguiente: T' + next.season + ' · E' + next.episode : episode ? 'T' + +episode[1] + ' · E' + +episode[2] : 'Película',
+      remaining: next ? 'Sin empezar' : Math.max(1, Math.round((p.duration - p.position) / 60)) + ' min restantes'
     }
   })
 }

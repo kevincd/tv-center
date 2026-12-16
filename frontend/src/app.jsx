@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
-import { releaseBadges, catalogMetadata, catalogPage, filterUrl, readFilters } from './filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
 import { Button } from './components/Button.jsx'
@@ -18,7 +18,7 @@ import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TitleCard } from './components/TitleCard.jsx'
 import { ContinueWatching } from './components/ContinueWatching.jsx'
-import { MediaDialog } from './components/MediaDialog.jsx'
+import { TitleDrawer } from './components/TitleDrawer.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import defaultLanguages from '../../backend/languages.mjs'
 import './styles.css'
@@ -40,7 +40,8 @@ function App () {
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
   var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
-  var [media, setMedia] = useState(null)
+  var [media, setMedia] = useState(null), mediaRef = useRef(null) // media: title open in the drawer (?titulo=)
+  mediaRef.current = media
   var [badges, setBadges] = useState({})
   function rememberBadges (id, releases) {
     var summary = releaseBadges(releases)
@@ -60,16 +61,40 @@ function App () {
     ? filters.lang : imdb ? 'all' : Object.keys(languages)[0] || 'all'
   var searchLang = imdb ? 'all' : lang, searchSeeds = imdb ? 0 : minSeeds
 
+  function changeUrl (href, state, replace) {
+    if (href === location.href) return
+    try { history[replace ? 'replaceState' : 'pushState'](state, '', href) } catch (error) {
+      if (error.name !== 'SecurityError') throw error // Some local TV widgets disallow URL changes.
+    }
+  }
   function changeFilters (patch) {
     var next = Object.assign({}, filters, patch)
-    var href = filterUrl(location.href, next)
-    if (href !== location.href) {
-      try { history.pushState(null, '', href) } catch (error) {
-        if (error.name !== 'SecurityError') throw error // Some local TV widgets disallow URL changes.
-      }
-    }
+    changeUrl(filterUrl(location.href, next), null)
     setFilters(next)
     setView('catalog')
+  }
+  function titleUrl (id) {
+    var url = new URL(location.href)
+    if (id) url.searchParams.set('titulo', id)
+    else url.searchParams.delete('titulo')
+    return url.href
+  }
+  function openMedia (item, episode) {
+    setMedia(Object.assign({}, item, episode ? { episode: episode } : {}))
+    changeUrl(titleUrl(item.id), { drawer: true })
+  }
+  function closeMedia () {
+    setMedia(null)
+    if (!new URL(location.href).searchParams.get('titulo')) return
+    if (history.state && history.state.drawer) history.back() // Back and ✕ leave the same history
+    else changeUrl(titleUrl(''), null, true)
+  }
+  function loadTitle (id, episode) {
+    var loaded = items.filter(function (it) { return it.id === id && it.type })[0]
+    if (loaded) { setMedia(Object.assign({}, loaded, episode ? { episode: episode } : {})); return }
+    api('/api/media/' + enc(id)).then(function (data) {
+      if (new URL(location.href).searchParams.get('titulo') === id || episode) setMedia(Object.assign({}, data.item, episode ? { episode: episode } : {}))
+    }).catch(function (error) { setAccountStatus(error.message) })
   }
   function clearFilters () {
     setDraft('')
@@ -78,11 +103,15 @@ function App () {
   }
   useEffect(function () {
     function restore () {
-      var next = readFilters(location.href)
+      var next = readFilters(location.href), title = new URL(location.href).searchParams.get('titulo')
       setDraft(next.query)
       setFilters(next)
       setView('catalog')
+      if (!title) setMedia(null)
+      else if (!mediaRef.current || mediaRef.current.id !== title) loadTitle(title)
     }
+    var title = new URL(location.href).searchParams.get('titulo')
+    if (/^tt\d{5,12}$/.test(title || '') && apiBase) loadTitle(title)
     window.addEventListener('popstate', restore)
     return function () { window.removeEventListener('popstate', restore) }
   }, [])
@@ -201,10 +230,21 @@ function App () {
     })
     api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration }).catch(function () {})
     var seen = lists && lists.downloaded.some(function (it) { return it.id.toLowerCase() === entry.id })
-    if (entry.finished && lists && !seen) toggleList('downloaded', progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
+    var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
+    if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
+  }
+  function playSource (source, episode) { // rejects with a Spanish message for the caller to show
+    return torrRequest(server, 'add', source).then(function (result) {
+      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source } }))
+    })
   }
   function resumeProgress (entry) {
     var p = entry.progress
+    if (entry.next) {
+      setAccountStatus('Preparando vídeo…')
+      playSource(entry.item, entry.next).then(function () { setAccountStatus('') }, function (error) { setAccountStatus(error.message) })
+      return
+    }
     setAccountStatus('Preparando vídeo…')
     torrRequest(server, 'add', entry.item).then(function () { // re-adds it if it was removed from Descargas
       setAccountStatus('')
@@ -225,7 +265,7 @@ function App () {
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
         else if (id === 'hpanel') { setPanel(''); setResume(null) }
-        else if (id === 'mdlg') setMedia(null)
+        else if (id === 'mdlg') closeMedia()
         else { setTorrent(null); setDownload(null) }
       })
     }
@@ -243,6 +283,8 @@ function App () {
   var profile = (profiles || []).find(function (p) { return p.id === profileId })
   function openDownload (result) {
     setTorrent(null)
+    setMedia(null)
+    changeUrl(titleUrl(''), null, true) // leaving the catalog: no drawer to come back to
     setPlayer(null)
     setView('downloads')
     setDownload(result)
@@ -292,13 +334,17 @@ function App () {
       {accountStatus && <p role="status">{accountStatus}</p>}
     </HeaderPanel>}
     {resume && <HeaderPanel title={resume.title} initial="#hpanel button" trigger="#continue .card" onClose={closePanel}>
-      <Button onClick={function () { var item = resume.item; closePanel(); setTorrent(item) }}>Ver ficha</Button>
       <Button onClick={function () {
+        var item = resume.item, next = resume.next
+        closePanel()
+        if (next && item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, next) } else setTorrent(item)
+      }}>Ver ficha</Button>
+      {!resume.next && <Button onClick={function () {
         removeProgress(resume).then(function () {
           closePanel()
           requestAnimationFrame(function () { (document.querySelector('#continue .card') || document.querySelector('#q')).focus() }) // the removed card took the focus target with it
         }).catch(function (error) { setAccountStatus(error.message); closePanel() })
-      }}>Quitar de Continuar viendo</Button>
+      }}>Quitar de Continuar viendo</Button>}
     </HeaderPanel>}
     {continuing.length > 0 && <ContinueWatching entries={continuing} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
@@ -314,11 +360,11 @@ function App () {
         return mediaItem ? entry.imdb === item.id : entry.id.toLowerCase() === item.id.toLowerCase()
       })
       return <TitleCard key={item.id} item={item} imdb={mediaItem} wiki={wikiOf(lang)}
-        onOpen={mediaItem ? setMedia : setTorrent} progress={!mediaItem && progressOf(item.id)}
+        onOpen={mediaItem ? function (it) { openMedia(it) } : setTorrent} progress={!mediaItem && progressOf(item.id)}
         badges={mediaItem ? badges[item.id] || {} : releaseBadges([item])} seen={!!saved}
         onSeen={lists && function () {
           if (listLock.current) return
-          if (mediaItem && !saved) { setMedia({ ...item, markingSeen: true }); return }
+          if (mediaItem && !saved) { openMedia({ ...item, markingSeen: true }); return }
           setAccountStatus('')
           toggleList('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
@@ -328,13 +374,16 @@ function App () {
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
-    {media && <MediaDialog key={media.id} item={media} onReleases={rememberBadges} lang={lang} languages={languages} quality={filters.quality} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
+    {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
+      lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress}
+      onPlay={playSource} onToggle={toggleList} onSelect={setTorrent} onClose={closeMedia} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
-      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path }, subtitles: { base: server, hash: hash, file: file.id } })
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id } })
+      if (download.autoplay) setDownload(null) // autoplay found the file: the picker is not needed behind the player
     }} onRemove={function () {
       setDownload(null)
       setRemoved(function (n) { return n + 1 }) // remount reloads the list now instead of on the next 5s poll

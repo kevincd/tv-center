@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
-import { torrRequest, torrServerUrl, torrentStream, videoFiles } from '../torrserver.js'
+import { pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from '../torrserver.js'
 
 export function Downloads ({ base, onServer, onOpen }) {
   var [value, setValue] = useState(base), [items, setItems] = useState([]), [status, setStatus] = useState('Cargando descargas…')
@@ -53,7 +53,7 @@ function downloadStatus (item) {
 }
 export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClose }) {
   var [info, setInfo] = useState(item), [status, setStatus] = useState('Buscando archivos…'), [refresh, setRefresh] = useState(0)
-  var [removing, setRemoving] = useState(false)
+  var [removing, setRemoving] = useState(false), played = useRef(false)
   useDialogFocus('#dclose', '.card, #settings')
   useEffect(function () {
     var active = true, timer
@@ -61,7 +61,15 @@ export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClos
       torrRequest(base, 'stat', item).then(function (data) {
         if (!active) return
         setInfo(data)
-        setStatus(videoFiles(data).length ? '' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
+        var files = videoFiles(data)
+        if (item.autoplay && !played.current && files.length) { // autoplay: play the drawer's episode or the main video once
+          played.current = true
+          var auto = pickVideo(files, item.autoplay.episode)
+          if (auto) { onPlay(torrentStream(base, data.hash, auto.id), auto); return }
+          setStatus('No encuentro ese episodio en el torrent. Elige el archivo.')
+        } else if (!(played.current && files.length)) {
+          setStatus(files.length ? '' : item.autoplay ? 'Preparando reproducción… buscando los archivos del torrent.' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
+        }
         timer = setTimeout(load, 5000)
       }).catch(function (error) { if (active) setStatus(error.message) })
     }

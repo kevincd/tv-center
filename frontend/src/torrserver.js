@@ -88,3 +88,11 @@ export async function torrRequest (base, action, item) {
     throw error
   } finally { clearTimeout(timer) }
 }
+// The file to autoplay: the requested episode (SxxEyy or NxMM), otherwise the largest video; null when unsure.
+export function pickVideo (files, episode) {
+  if (!episode) return files.slice().sort(function (a, b) { return (b.length || 0) - (a.length || 0) })[0] || null
+  return files.filter(function (file) {
+    var match = file.path.match(/S(\d{1,2})[ .]?E(\d{1,3})/i) || file.path.match(/\b(\d{1,2})x(\d{2,3})\b/)
+    return match && +match[1] === episode.season && +match[2] === episode.episode
+  })[0] || null
+}

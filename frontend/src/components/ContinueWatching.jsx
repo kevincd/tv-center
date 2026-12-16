@@ -10,7 +10,7 @@ function ContinueCard ({ entry, wiki, onPlay, onOptions }) {
     posterFor(entry.item, wiki).then(function (url) { if (active) setPoster(url || null) })
     return function () { active = false }
   }, [entry.item.id, wiki])
-  var p = entry.progress, percent = Math.round(100 * p.position / p.duration)
+  var p = entry.progress, percent = entry.next ? 0 : Math.round(100 * p.position / p.duration)
   return <article className="continue-card">
     <button type="button" className="card" aria-label={'Continuar ' + entry.title + ', ' + entry.episode + ', ' + entry.remaining} onClick={function () { onPlay(entry) }}>
       <span className="continue-thumb"><Poster key={poster} src={poster} title={entry.title} /></span>
@@ -31,7 +31,7 @@ export function ContinueWatching ({ entries, wiki, onPlay, onOptions }) {
   return <section className="container continue" aria-labelledby="continue-title">
     <h2 id="continue-title">Continuar viendo</h2>
     <div id="continue">{entries.map(function (entry) {
-      return <ContinueCard key={entry.progress.id + '/' + entry.progress.file} entry={entry} wiki={wiki} onPlay={onPlay} onOptions={onOptions} />
+      return <ContinueCard key={entry.progress.id + '/' + entry.progress.file + (entry.next ? '/next' : '')} entry={entry} wiki={wiki} onPlay={onPlay} onOptions={onOptions} />
     })}</div>
   </section>
 }

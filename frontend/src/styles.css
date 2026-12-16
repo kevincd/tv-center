@@ -36,12 +36,12 @@
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
   .card.txt .meta { color: var(--muted); font-size: var(--size-label); margin-top: 8px }
-  #tdlg, #mdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
-  #tdlg.open, #mdlg.open { display: flex }
-  #tdlg .box, #mdlg .box { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
-  #tdlg .meta, #mdlg .meta { color: var(--muted); font-size: 15px }
+  #tdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
+  #tdlg.open { display: flex }
+  #tdlg .box { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
+  #tdlg .meta { color: var(--muted); font-size: 15px }
   #tdlg input { width: 100%; max-width: none; font-size: var(--size-body) }
-  #tdlg .row, #mdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
+  #tdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   button:disabled, select:disabled { opacity: .5; cursor: default }
   #account-status { color: var(--muted); font-size: 16px }
   #tstatus, #pstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
@@ -68,7 +68,7 @@
 
   #downloads-config { padding: 12px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
   #downloads-config p { width: 100%; margin: 0; color: var(--muted); font-size: 16px }
-  #tdlg .box, #mdlg .box { max-height: 90vh; overflow-y: auto }
+  #tdlg .box { max-height: 90vh; overflow-y: auto }
   .download-files { display: flex; flex-direction: column; gap: 12px }
   .download-files button { text-align: left; overflow-wrap: anywhere }
 
@@ -82,8 +82,8 @@
     label select { flex: 1; width: 100% }
     #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
-    #tdlg, #mdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
-    #tdlg .box, #mdlg .box, #pdlg form, #sform, #vform { padding: 16px }
+    #tdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
+    #tdlg .box, #pdlg form, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
   }
 
@@ -220,6 +220,49 @@
   .continue-info .progress { position: static; display: block; height: var(--space-1); background: var(--track); border-radius: 2px; overflow: hidden }
   .continue-card .card-options { min-height: var(--space-8); min-width: var(--space-8); padding: var(--space-1); color: var(--muted) }
   .continue-card .card-options svg { fill: currentColor; stroke: none }
+  #mdlg { position: fixed; inset: 0; z-index: 5; display: flex; justify-content: flex-end; background: rgba(0,0,0,.6) }
+  .drawer { width: 560px; max-width: 100%; height: 100%; overflow-y: auto; background: var(--surface); box-shadow: var(--shadow-panel); animation: drawer-in 200ms ease-out }
+  @keyframes drawer-in { from { transform: translateX(100%) } to { transform: translateX(0) } }
+  .drawer-hero { position: relative; height: 220px; display: flex; align-items: flex-end; padding: var(--space-5); background: var(--surface-2) center / cover no-repeat }
+  .drawer-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,24,29,.1) 0%, rgba(22,24,29,.6) 55%, var(--surface) 100%) }
+  .drawer-hero > * { position: relative }
+  .drawer-hero h2 { margin: var(--space-1) 0 0; font: 700 var(--size-title) / 1.1 var(--font-heading) }
+  .drawer-hero small { color: var(--text-2); font-size: var(--size-label) }
+  #mclose { position: absolute; top: var(--space-3); right: var(--space-3); background: var(--badge-bg); border-radius: 50%; font-size: 18px }
+  .drawer-body { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-5) var(--space-8) }
+  .drawer-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) }
+  .drawer-play { min-height: 46px; font-weight: 600 }
+  .drawer-actions [aria-pressed=true] { border-color: var(--seen) }
+  .drawer-status, .drawer-subtitle { margin: 0; color: var(--muted); font-size: var(--size-label); min-height: 1.2em }
+  .drawer-synopsis { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-2) }
+  .drawer-facts { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0 }
+  .drawer-facts dt { color: var(--muted); font-size: var(--size-meta) }
+  .drawer-facts dd { margin: var(--space-1) 0 0; font-size: var(--size-body); font-weight: 600 }
+  .drawer-body h3 { margin: var(--space-2) 0 0; font: 700 var(--size-section) var(--font-heading) }
+  .drawer-subtitle { margin-top: calc(-1 * var(--space-3)) }
+  .drawer-episodes ol { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1) }
+  .drawer-episodes li .button-ghost { width: 100%; display: flex; align-items: center; gap: var(--space-2); text-align: left; min-height: 40px; padding: var(--space-2) var(--space-3) }
+  .drawer-episodes li span { color: var(--muted); min-width: 2.5em }
+  .drawer-episodes li small { margin-left: auto; color: var(--muted); font-size: var(--size-meta) }
+  .drawer-episodes li small.seen { color: var(--seen) }
+  .drawer-episodes [aria-pressed=true] { background: var(--surface-hover); border-color: var(--accent) }
+  .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2) }
+  .source-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md) }
+  .source-row .badge { flex: none; min-width: 3.5em; text-align: center; background: var(--segment-active) }
+  .source-row .badge.recommended { min-width: 0; margin-left: var(--space-2); background: var(--accent); vertical-align: middle }
+  .source-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  .source-info strong { font-size: var(--size-body); font-weight: 600 }
+  .source-info small { color: var(--muted); font-size: var(--size-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .health.ok span { color: var(--ok) }
+  .health.warn span { color: var(--warn) }
+  .health.off span { color: var(--off) }
+  .source-play { flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: var(--accent); border-color: transparent }
+  .source-play:enabled:hover { background: var(--accent); border-color: var(--white) }
+  .source-play svg { width: 18px; height: 18px; fill: var(--white); stroke: none }
+  .source-more { flex: none; color: var(--muted) }
+  .source-more svg { width: 20px; height: 20px; fill: currentColor; stroke: none }
+  .source-row.skeleton { background: linear-gradient(110deg, var(--surface-2) 30%, var(--surface-hover) 50%, var(--surface-2) 70%); background-size: 250% 100%; animation: shimmer 1.8s linear infinite }
+  .sources-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; color: var(--muted) }
   @media (max-width: 400px) {
     #grid.container { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-3) }
   }

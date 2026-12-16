@@ -22,6 +22,11 @@ export function mediaService(repository, fail) {
         return { ...item, poster: await poster(item) }
       })) }
     },
+    async get(id) {
+      var item = await repository.get(id)
+      if (!item) fail(404, 'Título no encontrado')
+      return { item: { ...item, poster: await poster(item) } }
+    },
     async torrents(id) {
       var item = await repository.get(id)
       if (!item) fail(404, 'Título no encontrado')

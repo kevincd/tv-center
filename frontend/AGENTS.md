@@ -139,7 +139,9 @@ Business rules:
   "T2 · E5" comes from `SxxEyy` in the path, otherwise "Película". OK re-adds the torrent to TorrServer (`add`, harmless
   if present) and plays the saved file 5 s before its position. The options button opens `#hpanel` with Ver ficha
   (TorrentDialog) and Quitar (`DELETE …/progress/:hash/:file`). A save at ≥ 90 % adds the torrent to Vistos if missing.
-  Deferred: jumping to the next episode at 0 % (needs TorrServer's file list).
+  When a torrent's latest entry is a finished episode the card offers "Siguiente: T2 · E6": OK plays it from the same
+  torrent (DownloadDialog autoplay, file picker if missing); Ver ficha opens the drawer at that episode when the saved
+  entry has an IMDb id. A finished episode never marks the whole torrent as Visto (movies still do).
 
 Implementation details:
 - `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
@@ -249,6 +251,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   | TorrentDialog | `#tdlg` | `#tdownload` | previous element, else `.card, #q` |
   | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
   | PlayerDialog | `#vdlg` | `#vurl` | previous, else `#vopen` |
+  | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
   | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
   | SourcesDialog | `#sdlg` | `#sname` | previous, else `#sopen` |
 - A new dialog needs: its own id, `useDialogFocus(initial, fallback)`, its id in `remoteKey`'s selector and a
@@ -268,11 +271,24 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Default source `imdb`: GET `/api/media` with optional `type=movie|series` and `name` (title, up to 200 characters);
   cards represent titles (IMDb IDs), not torrents. Backend returns title/type/year/rating/votes/poster.
 - `TitleCard` renders trusted type and backend artwork without client metadata queries.
-  `MediaDialog` (`#mdlg`) loads `/api/media/:imdb/torrents`, permits retry and ignores stale responses.
-  Selecting a release closes it and opens the existing TorrentDialog. Lists/downloads still receive infohash items.
-- `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping.
-- Typing a search returns to the catalog. Escape clears it. Language and quality filter release names in MediaDialog.
-  The seed threshold applies to direct sources only. VOSE is a local release marker, never a RarBg language.
+  `TitleDrawer` (`#mdlg`, redesign phase 6) is a 560 px right drawer (full width on phones): Cinemeta typed metadata
+  (background, runtime, genres, English synopsis, series episodes), `/api/media/:imdb/torrents` with skeleton, error +
+  Reintentar and empty states. Lists/downloads still receive infohash items.
+- Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
+  link loads the title from the loaded page or `GET /api/media/:imdb`. Focus: `#mclose` on open, the card on close.
+  The page scroll is locked while open. `openDownload` closes the drawer and replaces the URL.
+- Sources: `parseReleaseName` (filters.js) reads quality/language/codec/HDR/audio/season/episode from the name;
+  `rankSources` puts the filter bar's language (via `keep`) and quality first, then seeds; the Ajustes seed threshold
+  hides the rest behind "Mostrar N fuentes con pocas seeds". The first row is "Recomendada" and backs
+  "Reproducir mejor fuente". A selected episode keeps its releases, season packs and season-less packs.
+  Each row's ⋯ opens TorrentDialog (Descargar, copiar magnet, lists for that release).
+- Play: `playSource` adds the torrent and opens DownloadDialog with `autoplay: { episode, item }`; it plays `pickVideo`
+  (the episode's SxxEyy/NxMM file, else the largest video) and closes, or asks for the file when the episode is missing.
+- + Mi lista / Marcar como visto toggle the saved entry with this IMDb id, else save the recommended release.
+  Episode states (✓ Visto / N %) come from progress on this title's torrents (sources or saved entries) by SxxEyy.
+- `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping (`closeMedia`).
+- Typing a search returns to the catalog. Escape clears it. The seed threshold applies to direct sources and to the
+  drawer's source list. VOSE is a local release marker, never a RarBg language.
 - `src/filters.js` handles web query parameters, genres and sorting on the loaded page.
   IMDb uses a typed Cinemeta lookup per title. Direct sources share the card metadata cache.
   Missing metadata never blocks unfiltered results.

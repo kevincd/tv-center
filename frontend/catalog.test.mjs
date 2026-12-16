@@ -1,4 +1,4 @@
-import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, readFilters } from './src/filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, rankSources, readFilters } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -375,4 +375,43 @@ test('continueItems keeps the 6 newest unfinished entries and labels episodes fr
   assert.equal(items[0].item, saved)
   assert.match(items[1].item.magnet, new RegExp('^magnet:\\?xt=urn:btih:' + other + '&dn=Interstellar'))
   assert.equal(continueItems(progress, null)[0].item.title, 'Show.S02E05.1080p.mkv')
+  const next = continueItems([{ id: hash, file: 3, path: 'Show/Show.S02E06.mkv', position: 1900, duration: 2000, finished: true },
+    { id: hash, file: 2, path: 'Show/Show.S02E05.mkv', position: 1900, duration: 2000, finished: true },
+    { id: other, file: 1, path: 'Movie.2014.mkv', position: 5900, duration: 6000, finished: true }], null)
+  assert.deepEqual(next.map(e => [e.episode, e.next]), [['Siguiente: T2 · E7', { season: 2, episode: 7 }]])
+})
+
+test('parseReleaseName extracts quality, language, codec, HDR, audio and episode', () => {
+  const cases = [
+    ['Interstellar.2014.2160p.UHD.BluRay.x265.HDR10.DDP5.1.Atmos-GROUP', { quality: '4K', language: '', codec: 'HEVC', hdr: 'HDR10', audio: 'EAC3 5.1', season: 0, episode: 0 }],
+    ['Interstellar (2014) [1080p] Castellano AC3 5.1 x264', { quality: '1080p', language: 'Castellano', codec: 'H.264', hdr: '', audio: 'AC3 5.1' }],
+    ['Breaking.Bad.S02E05.720p.HDTV.x264-CTU', { quality: '720p', codec: 'H.264', season: 2, episode: 5 }],
+    ['Breaking Bad Temporada 2 Completa 1080p Latino', { quality: '1080p', language: 'Latino', season: 2, episode: 0 }],
+    ['Breaking.Bad.S03.COMPLETE.1080p.WEB-DL.AAC2.0.H.264', { quality: '1080p', codec: 'H.264', audio: 'AAC 2.0', season: 3, episode: 0 }],
+    ['Dune Part Two 2024 2160p WEB-DL DV HDR10+ DDP5 1 Atmos H 265', { quality: '4K', codec: 'HEVC', hdr: 'DV', audio: 'EAC3 5.1' }],
+    ['The.Matrix.1999.REMASTERED.1080p.BluRay.TrueHD.7.1.AV1', { quality: '1080p', codec: 'AV1', audio: 'TrueHD 7.1' }],
+    ['Matrix 1999 VOSE 720p', { quality: '720p', language: 'VOSE' }],
+    ['El Padrino 1972 DVDRip XviD Spanish', { quality: 'SD', language: 'Español', codec: 'XviD' }],
+    ['Inception.2010.MULTi.1080p.BluRay.DTS.x264', { language: 'Multi', audio: 'DTS', codec: 'H.264' }],
+    ['Breaking Bad (2008) Season 1-5 S01-S05 (1080p BluRay x265 HEVC 10bit AAC 5.1 Silence) [QxR]', { quality: '1080p', codec: 'HEVC', audio: 'AAC 5.1', season: 0, episode: 0 }],
+    ['Friends 3x07 Dual 720p', { language: 'Dual', season: 3, episode: 7 }],
+    ['Пацаны / The Boys S04E01 RUS 1080p HDR', { language: 'Ruso', hdr: 'HDR', season: 4, episode: 1 }],
+    ['', { quality: '', language: '', codec: '', hdr: '', audio: '', season: 0, episode: 0 }]
+  ]
+  for (const [name, expected] of cases) {
+    const parsed = parseReleaseName(name)
+    for (const key of Object.keys(expected)) assert.equal(parsed[key], expected[key], name + ' → ' + key)
+  }
+})
+
+test('rankSources puts preferred language/quality first, then seeds, hides low seeds and keeps the episode releases', () => {
+  const item = (title, seeds) => ({ id: title, title, seeds })
+  const items = [item('Show S02E05 720p', 900), item('Show S02E05 1080p Castellano', 40), item('Show S02E06 1080p', 999),
+    item('Show S02 1080p', 300), item('Show S01E05 1080p', 500), item('Show Complete Series 720p', 2)]
+  const all = rankSources(items, { lang: 'all', languages, quality: '', minSeeds: 0 })
+  assert.deepEqual(all.shown.map(r => r.item.seeds), [999, 900, 500, 300, 40, 2])
+  const episode = rankSources(items, { lang: 'Spanish', languages, quality: '1080p', minSeeds: 5, season: 2, episode: 5 })
+  assert.deepEqual(episode.shown.map(r => r.item.title), ['Show S02E05 1080p Castellano', 'Show S02 1080p', 'Show S02E05 720p'])
+  assert.deepEqual(episode.hidden.map(r => r.item.title), ['Show Complete Series 720p'])
+  assert.equal(episode.shown[0].release.language, 'Castellano')
 })

@@ -84,3 +84,44 @@ export function releaseBadges (items) {
   })
   return { quality: quality, language: language }
 }
+
+// Quality, language, codec, HDR, audio and episode from a release name (the API sends only the name).
+export function parseReleaseName (name) {
+  var raw = String(name || ''), s = ' ' + raw.toLowerCase().replace(/[._[\]()+,]+/g, ' ') + ' '
+  function has (re) { return re.test(s) }
+  var quality = has(/\b(2160p|4k|uhd)\b/) ? '4K' : has(/\b1080[pi]\b/) ? '1080p' : has(/\b720p\b/) ? '720p' : has(/\b(480p|576p|dvdrip|xvid)\b/) ? 'SD' : ''
+  var language = has(/\bcastellano\b/) ? 'Castellano' : has(/\blatino\b/) ? 'Latino' : has(/\bvose\b/) ? 'VOSE' :
+    has(/\b(espa[nñ]ol|spanish|esp|spa)\b/) ? 'Español' : has(/\bmulti\b/) ? 'Multi' : has(/\bdual\b/) ? 'Dual' :
+    has(/\b(english|eng)\b/) ? 'Inglés' : has(/\b(rus|russian)\b/) ? 'Ruso' : ''
+  var codec = has(/\b(x265|h 265|h265|hevc)\b/) ? 'HEVC' : has(/\b(x264|h 264|h264|avc)\b/) ? 'H.264' : has(/\bav1\b/) ? 'AV1' : has(/\bxvid\b/) ? 'XviD' : ''
+  var hdr = has(/\b(dolby vision|dovi|dv)\b/) ? 'DV' : has(/\bhdr10\s?plus\b|hdr10\+/) || /hdr10\+/i.test(raw) ? 'HDR10+' : has(/\bhdr10\b/) ? 'HDR10' : has(/\bhdr\b/) ? 'HDR' : ''
+  var format = has(/\b(eac3|ddp\d?|dd\+)/) || /dd\+/i.test(raw) ? 'EAC3' : has(/\btruehd\b/) ? 'TrueHD' : has(/\bdts/) ? 'DTS' :
+    has(/\b(ac3|dd\d?)\b/) ? 'AC3' : has(/\baac/) ? 'AAC' : has(/\bopus\b/) ? 'Opus' : ''
+  var channels = raw.match(/(?:^|[^\d])([257])[ .]([01])(?![\d])/)
+  var audio = format && channels ? format + ' ' + channels[1] + '.' + channels[2] : format
+  var episode = raw.match(/\bS(\d{1,2})[ .]?E(\d{1,3})\b/i) || raw.match(/\b(\d{1,2})x(\d{2,3})\b/)
+  var range = /\bS\d{1,2}\s?-\s?S?\d{1,2}\b|\b(?:seasons?|temporadas?)[ ._]?\d{1,2}\s?-\s?\d{1,2}\b/i.test(raw) // multi-season pack
+  var season = episode || range ? null : raw.match(/\bS(\d{1,2})\b|\b(?:season|temporada)[ ._]?(\d{1,2})\b/i)
+  return { quality: quality, language: language, codec: codec, hdr: hdr, audio: audio,
+    season: episode ? +episode[1] : season ? +(season[1] || season[2]) : 0, episode: episode ? +episode[2] : 0 }
+}
+
+// Drawer sources: preferred language/quality first, then seeds; low-seed releases are hidden.
+// An episode keeps its own releases, season packs and releases without season information.
+export function rankSources (items, options) {
+  var rows = items.map(function (item) {
+    var release = parseReleaseName(item.title)
+    var score = (options.lang && options.lang !== 'all' && keep(item, { lang: options.lang, languages: options.languages, minSeeds: 0 }) ? 2 : 0) +
+      (options.quality && matchesQuality(item, options.quality) ? 1 : 0)
+    return { item: item, release: release, score: score }
+  }).filter(function (row) {
+    if (!options.season) return true
+    return (!row.release.season || row.release.season === options.season) && (!row.release.episode || row.release.episode === options.episode)
+  }).sort(function (a, b) { return b.score - a.score || b.item.seeds - a.item.seeds })
+  return {
+    shown: rows.filter(function (row) { return row.item.seeds >= options.minSeeds }),
+    hidden: rows.filter(function (row) { return row.item.seeds < options.minSeeds })
+  }
+}
+
+export function genreLabel (name) { return genreNames[String(name).toLowerCase()] || String(name) }

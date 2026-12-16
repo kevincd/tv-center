@@ -282,6 +282,10 @@ test('media filters combine at the HTTP boundary and reject invalid input', asyn
     assert.equal((await f.request('/media?' + query)).status, 400, query)
   }
   assert.equal((await f.request('/media', 'POST', {})).status, 405)
+  var one = (await f.request('/media/tt0903747')).data.item
+  assert.deepEqual([one.id, one.title, one.type, one.year], ['tt0903747', 'Breaking Bad', 'series', 2008])
+  assert.equal((await f.request('/media/tt9999999')).status, 404)
+  assert.equal((await f.request('/media/tt0903747?x=1')).status, 400)
   f.restart()
   assert.equal((await f.request('/media?type=series')).data.items[0].title, 'Breaking Bad')
 })
