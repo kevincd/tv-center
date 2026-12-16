@@ -1,55 +1,79 @@
-  * { box-sizing: border-box }
-  body { margin: 0; background: #141414; color: #eee; font: 20px system-ui, sans-serif }
-  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: #141414ee; z-index: 2 }
-  h1 { color: #e50914; margin: 0 12px 0 0; font-size: 32px }
-  button, input, select { font: inherit; color: inherit; background: #222; border: 2px solid #333; border-radius: 6px; padding: 10px 18px }
-  label { display: flex; align-items: center; gap: 8px; color: #aaa; font-size: 16px }
+@import "./styles/tokens.css";
+@import "./styles/fonts.css";
+
+  *, *::before, *::after { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--size-body) var(--font-body) }
+  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: var(--header-bg); z-index: 2 }
+  h1, h2 { font-family: var(--font-heading) }
+  h2 { font-size: var(--size-section) }
+  h1 { color: var(--text); margin: 0 12px 0 0; font-size: 32px }
+  button, input, select { font: inherit; color: inherit; background: var(--surface-2); border: 2px solid var(--border); border-radius: var(--radius-control); min-height: var(--control-height); padding: 10px 18px }
+  label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 16px }
   input { flex: 1; min-width: 200px; max-width: 420px }
-  :focus { outline: 4px solid #fff; outline-offset: 2px }
+  input::placeholder { color: var(--muted); opacity: 1 }
+  /* Keep :focus for older TV browsers without :focus-visible. */
+  :focus { outline: 2px solid var(--focus); outline-offset: 2px }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+  .container { max-width: var(--content-width); width: calc(100% - 2 * var(--gutter)); margin: 0 auto }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0 }
+
+  button, .select { cursor: pointer; transition: background-color var(--transition), border-color var(--transition) }
+  .select { color: var(--text); max-width: 100% }
+  .button-primary { background: var(--accent); color: var(--white); border-color: transparent }
+  .button-ghost, .button-icon { background: transparent; border-color: transparent }
+  .button-icon { min-width: var(--control-height); padding: var(--space-2); display: inline-flex; align-items: center; justify-content: center }
+  .button-icon svg { stroke-width: var(--stroke) }
+  button:enabled:hover, .select:enabled:hover { background: var(--surface-hover) }
+  .button-primary:enabled:hover { background: var(--accent); border-color: var(--white) }
+  button:enabled:active { border-color: var(--focus) }
+  .chip { border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) }
+  .chip[aria-pressed="true"], .chip[aria-pressed="true"]:hover { background: var(--text); color: var(--bg) }
+  .badge { display: inline-block; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--badge-bg); color: var(--white); font-size: var(--size-badge); font-weight: 700 }
+
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 20px 40px }
-  .card { background: #222; border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform .15s }
-  .card-options { margin: 8px; padding: 8px; font-size: 14px }
+  .card { background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; cursor: pointer; transition: transform var(--transition) }
+  .card-options { margin: 8px; padding: 8px; font-size: var(--size-body) }
   .card:focus, .card:hover { transform: scale(1.06) }
-  .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: #333 }
+  .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: var(--border) }
   .card div { padding: 8px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .card .m { color: #aaa; font-size: 12px; padding-top: 0 }
-  .card .progress { display: block; height: 4px; background: #ffffff33 }
-  .card .progress span { display: block; height: 100%; background: #e50914 }
+  .card .m { color: var(--muted); font-size: var(--size-meta); padding-top: 0 }
+  .card .progress { display: block; height: 4px; background: var(--track) }
+  .card .progress span { display: block; height: 100%; background: var(--accent) }
   .card.txt { aspect-ratio: 2/3; padding: 12px; display: flex; flex-direction: column; justify-content: space-between }
   .card.txt .name { font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical }
-  .card.txt .meta { color: #aaa; font-size: 13px; margin-top: 8px }
-  #tdlg, #mdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
+  .card.txt .meta { color: var(--muted); font-size: var(--size-label); margin-top: 8px }
+  #tdlg, #mdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
   #tdlg.open, #mdlg.open { display: flex }
-  #tdlg .box, #mdlg .box { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
-  #tdlg .meta, #mdlg .meta { color: #aaa; font-size: 15px }
-  #tdlg input { width: 100%; max-width: none; font-size: 14px }
+  #tdlg .box, #mdlg .box { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
+  #tdlg .meta, #mdlg .meta { color: var(--muted); font-size: 15px }
+  #tdlg input { width: 100%; max-width: none; font-size: var(--size-body) }
   #tdlg .row, #mdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   button:disabled, select:disabled { opacity: .5; cursor: default }
-  #account-status { margin: 0; padding: 0 40px 12px; color: #aaa; font-size: 16px }
-  #tstatus, #pstatus { color: #aaa; font-size: 16px; min-height: 1.3em }
-  #tdlg button[aria-pressed="true"] { border-color: #e50914; background: #501016 }
-  #pdlg, #sdlg { position: fixed; inset: 0; background: #000c; display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
+  #account-status { margin: 0; padding: 0 40px 12px; color: var(--muted); font-size: 16px }
+  #tstatus, #pstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
+  #tdlg button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover) }
+  #pdlg, #sdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
   #pdlg.open, #sdlg.open { display: flex }
-  #pdlg form, #sform { background: #1c1c1c; border-radius: 8px; padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
+  #pdlg form, #sform { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
   #pdlg input, #sform input { width: 100%; max-width: none }
   #sform { max-height: 90vh; overflow-y: auto; gap: 10px }
   #sform label { flex-direction: column; align-items: stretch }
   .source-name { flex: 1; overflow-wrap: anywhere }
   #pdlg .row, #sform .row { display: flex; flex-wrap: wrap; gap: 12px }
-  #vdlg { position: fixed; inset: 0; background: #000e; display: none; z-index: 7; align-items: center; justify-content: center; padding: 24px }
+  #vdlg { position: fixed; inset: 0; background: var(--player-overlay); display: none; z-index: 7; align-items: center; justify-content: center; padding: 24px }
   #vdlg.open { display: flex }
-  #vform { background: #1c1c1c; border-radius: 8px; padding: 20px; width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 12px }
+  #vform { background: var(--surface); border-radius: var(--radius-md); padding: 20px; width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 12px }
   #vurl { width: 100%; max-width: none }
-  #player { width: 100%; max-height: 60vh; background: #000 }
-  #vstatus { min-height: 1.3em; font-size: 16px; color: #aaa }
+  #player { width: 100%; max-height: 60vh; background: var(--black) }
+  #vstatus { min-height: 1.3em; font-size: 16px; color: var(--muted) }
   #vform .row { display: flex; gap: 12px; flex-wrap: wrap }
   #vform { max-height: 95vh; overflow-y: auto }
   #subtitle-controls label { min-width: 0; max-width: 100% }
   #subtitles { min-width: 0; max-width: 100% }
-  #substatus { display: block; color: #aaa; font-size: 16px; overflow-wrap: anywhere }
+  #substatus { display: block; color: var(--muted); font-size: 16px; overflow-wrap: anywhere }
 
   #downloads-config { padding: 12px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
-  #downloads-config p { width: 100%; margin: 0; color: #aaa; font-size: 16px }
+  #downloads-config p { width: 100%; margin: 0; color: var(--muted); font-size: 16px }
   #tdlg .box, #mdlg .box { max-height: 90vh; overflow-y: auto }
   .download-files { display: flex; flex-direction: column; gap: 12px }
   .download-files button { text-align: left; overflow-wrap: anywhere }
@@ -59,16 +83,15 @@
   @media (hover: none) { .card:hover { transform: none } .card:focus { transform: scale(1.06) } }
 
   @media (max-width: 600px) {
-    body { font-size: 16px }
     header { position: static; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 8px; padding: 12px }
     h1 { font-size: 24px; margin: 0 }
     button, input, select { padding: 8px 10px; min-width: 0 }
-    label { min-width: 0; font-size: 13px; gap: 6px }
+    label { min-width: 0; font-size: var(--size-label); gap: 6px }
     label select { flex: 1; width: 100% }
     #q { grid-column: 1 / -1; max-width: none; min-width: 0 }
     #account-status, #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
-    .card div { font-size: 14px }
+    .card div { font-size: var(--size-body) }
     #tdlg, #mdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
     #tdlg .box, #mdlg .box, #pdlg form, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
@@ -85,8 +108,13 @@
   .tv #grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; padding: 24px 48px }
   .tv .card div { font-size: 20px }
   .tv .card .m { font-size: 16px }
-  .tv .card:focus { outline: 6px solid #fff; box-shadow: 0 0 0 12px #e50914; transform: scale(1.08) }
+  .tv .card:focus { outline: 6px solid var(--focus); box-shadow: 0 0 0 12px var(--accent); transform: scale(1.08) }
   .tv .card-options { font-size: 18px }
 
-  .media-credit { padding: 0 20px 20px; color: #aaa; font-size: 14px }
+  .media-credit { padding: 0 20px 20px; color: var(--muted); font-size: var(--size-body) }
   .media-credit a { color: inherit }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
+    .card:hover, .card:focus, .tv .card:focus { transform: none }
+  }

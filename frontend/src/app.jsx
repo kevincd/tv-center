@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Button } from './components/Button.jsx'
+import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { libraryItem, searchTorrents } from './catalog.js'
@@ -175,42 +177,42 @@ function App () {
   return <>
     <header>
       <h1>TV Center</h1>
-      <button id="vopen" onClick={function () { setPlayer({ url: '' }) }}>Reproducir URL</button>
-      <label>Usuario <select id="profile" aria-label="Usuario" disabled={profiles === null} value={profileId} onChange={function (e) { selectProfile(e.target.value) }}>
+      <Button id="vopen" onClick={function () { setPlayer({ url: '' }) }}>Reproducir URL</Button>
+      <label>Usuario <Select id="profile" aria-label="Usuario" disabled={profiles === null} value={profileId} onChange={function (e) { selectProfile(e.target.value) }}>
         <option value="">{profiles === null ? 'Sin perfil' : 'Selecciona usuario'}</option>
         {(profiles || []).map(function (profile) {
           var duplicate = profiles.some(function (p) { return p.id !== profile.id && p.name.toLowerCase() === profile.name.toLowerCase() })
           return <option key={profile.id} value={profile.id}>{profile.name + (duplicate ? ' · ' + profile.id.slice(0, 8) : '')}</option>
         })}
-      </select></label>
-      <button id="pnew" disabled={!profileError && profiles === null} onClick={function () {
+      </Select></label>
+      <Button id="pnew" disabled={!profileError && profiles === null} onClick={function () {
         if (profileError) loadProfiles().catch(function () {})
         else setProfileOpen(true)
-      }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</button>
-      <label>Ver <select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
+      }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</Button>
+      <label>Ver <Select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
         <option value="catalog">Catálogo</option>
         <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
-      </select></label>
+      </Select></label>
       <input id="q" type="search" placeholder={source === 'imdb' ? 'Catálogo IMDb · filtra por tipo' : 'Buscar torrents…'} readOnly={source === 'imdb'} aria-label="Buscar" value={source === 'imdb' ? '' : draft} onChange={function (e) { setDraft(e.target.value) }} onKeyDown={function (e) {
         if (e.key === 'Enter') { clearTimeout(searchTimer.current); setQuery(draft.trim()) }
       }} />
-      <label>Fuente <select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
+      <label>Fuente <Select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
         <option value="imdb" disabled={!apiBase}>IMDb</option>
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
         {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
-      </select></label>
-      <button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</button>
-      <label>Tipo <select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
+      </Select></label>
+      <Button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</Button>
+      <label>Tipo <Select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
         <option value="all">Todos</option><option value="movie">Películas</option><option value="series">Series</option>
-      </select></label>
-      <label>Idioma <select id="lang" disabled={source === 'imdb'} aria-label="Idioma" value={source === 'imdb' ? 'all' : lang} onChange={function (e) { setLang(e.target.value) }}>
+      </Select></label>
+      <label>Idioma <Select id="lang" disabled={source === 'imdb'} aria-label="Idioma" value={source === 'imdb' ? 'all' : lang} onChange={function (e) { setLang(e.target.value) }}>
         {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
         <option value="all">Cualquiera</option>
-      </select></label>
-      <label>Seeds ≥ <select id="seeds" disabled={source === 'imdb'} aria-label="Seeds mínimos" value={source === 'imdb' ? 0 : minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
+      </Select></label>
+      <label>Seeds ≥ <Select id="seeds" disabled={source === 'imdb'} aria-label="Seeds mínimos" value={source === 'imdb' ? 0 : minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
-      </select></label>
+      </Select></label>
     </header>
     <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {

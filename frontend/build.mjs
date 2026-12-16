@@ -1,15 +1,17 @@
 import { build, context } from 'esbuild'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 
 var options = {
   entryPoints: ['src/app.jsx'],
   bundle: true,
+  external: ['./fonts/*'],
   minify: true,
   target: ['chrome55'],
   outfile: 'assets/app.js'
 }
 
 // GitHub Pages keeps its root entry; Docker and development serve frontend/ directly.
+cpSync('src/styles/fonts', 'assets/fonts', { recursive: true })
 var html = readFileSync('index.html', 'utf8')
 writeFileSync('../index.html', html.replaceAll('./assets/', './frontend/assets/').replace('./config/rpi.js', './frontend/config/remote.js'))
 

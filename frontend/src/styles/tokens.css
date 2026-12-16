@@ -1,0 +1,71 @@
+:root {
+  --bg: #0D0E11;
+  --surface: #16181D;
+  --surface-2: #1A1C21;
+  --surface-hover: #262931;
+  --border: #2A2D35;
+  --divider: #22252C;
+  --text: #ECEDEF;
+  --text-2: #C4C8CF;
+  --muted: #9BA1AB;
+  --accent: #C9363C;
+  --focus: #8AB4FF;
+  --rating: #FFD43B;
+  --ok: #51CF66;
+  --warn: #FCC419;
+  --off: #868E96;
+  --seen: #2F9E44;
+  --white: #fff;
+  --black: #000;
+  --header-bg: rgba(13,14,17,.92);
+  --badge-bg: rgba(0,0,0,.62);
+  --overlay: rgba(0,0,0,.8);
+  --player-overlay: rgba(0,0,0,.93);
+  --track: rgba(255,255,255,.2);
+  --shadow-panel: -20px 0 60px rgba(0,0,0,.5);
+
+  --font-body: Inter, system-ui, sans-serif;
+  --font-heading: "Space Grotesk", var(--font-body);
+  --size-body: 14px;
+  --size-meta: 12px;
+  --size-label: 13px;
+  --size-section: 20px;
+  --size-title: 34px;
+  --size-badge: 11px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 44px;
+  --space-12: 48px;
+  --space-13: 52px;
+  --space-14: 56px;
+  --space-15: 60px;
+  --space-16: 64px;
+
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-control: 10px;
+  --radius-lg: 12px;
+  --radius-pill: 18px;
+  --content-width: 1360px;
+  --gutter: var(--space-8);
+  --control-height: 40px;
+  --stroke: 1.6px;
+  --transition: 150ms ease;
+  --panel-transition: 200ms ease;
+}
+
+@media (max-width: 767px) {
+  :root { --gutter: var(--space-4) }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  :root { --control-height: 44px }
+}

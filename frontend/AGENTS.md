@@ -244,14 +244,14 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   close branch in App's key handler. New clickable cards need class `card` and `tabIndex={0}`.
 
 ## Layout and styles
-File: `src/styles.css` (single stylesheet, imported by `app.jsx`, bundled to `assets/app.css`).
+File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled to `assets/app.css`).
 - Dark, Netflix-like theme; Spanish UI.
 - Responsive grid of `.card` (poster + `.t` title + `.m` meta, or `.txt` text-only); focus scales the card.
 - `#grid` columns: `minmax(200px, 1fr)` default, `140px` on phones, `240px` on TV. The remote reads this value,
   so a grid change must stay a CSS grid on `#grid`.
 - Header is sticky by default (focused cards scroll into view below it).
 - `@media (max-width: 600px)`: compact two-column, non-sticky header for phones.
-- `.tv …` rules (class on `<html>`): bigger fonts and padding, strong white/red focus ring on cards.
+- `.tv …` rules (class on `<html>`): bigger fonts and padding, strong blue/red focus ring on cards.
 - Check 390, 1366 and 1920 px (with a TV UA) after UI changes.
 
 ## IMDb media catalog
