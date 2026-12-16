@@ -140,7 +140,9 @@ test('key-code-only remotes recover focus and open cards', () => {
 test('header and download controls are reachable without Tab; text editing stays native', () => {
   const { elements, element, document } = setup()
   const play = element('vopen'), server = element('tserver', 'INPUT'), connect = element('connect')
-  const controls = [play, elements['#q'], elements['#source'], server, connect]
+  const hidden = element('filters-button')
+  hidden.offsetWidth = 0
+  const controls = [play, hidden, elements['#q'], elements['#source'], server, connect]
   document.querySelectorAll = () => controls
   play.focus()
   remoteKey({ key: 'ArrowRight', preventDefault() {} })

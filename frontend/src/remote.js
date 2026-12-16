@@ -40,7 +40,7 @@ export function remoteKey (e, closeDialog) {
     if (key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault(); return } }
     if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight') && !a.readOnly) return
     if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
-    var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #downloads-config input, #downloads-config button:not(:disabled)'))
+    var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #downloads-config input, #downloads-config button:not(:disabled)')).filter(function (el) { return el.offsetWidth !== 0 }) // CSS-hidden controls (e.g. .filters-button on TV) would swallow focus
     var position = header.indexOf(a), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[key]
     if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return

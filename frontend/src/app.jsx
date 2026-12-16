@@ -284,8 +284,12 @@ function App () {
   }
   function removeProgress (entry) {
     var id = profileId, version = profileReq.current, p = entry.progress
-    return api('/api/profiles/' + enc(id) + '/progress/' + p.id + '/' + p.file, 'DELETE').then(function () {
-      if (version === profileReq.current) setProgress(function (list) { return list.filter(function (it) { return it.id !== p.id || it.file !== p.file }) })
+    // a "Siguiente" card comes from finished episodes: drop them all, or an earlier one would suggest a next episode again
+    var gone = entry.next ? progress.filter(function (it) { return it.id === p.id && it.finished }) : [p]
+    return Promise.all(gone.map(function (it) {
+      return api('/api/profiles/' + enc(id) + '/progress/' + it.id + '/' + it.file, 'DELETE')
+    })).then(function () {
+      if (version === profileReq.current) setProgress(function (list) { return list.filter(function (it) { return gone.indexOf(it) === -1 }) })
     })
   }
 
@@ -378,16 +382,16 @@ function App () {
         closePanel()
         if (next && item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, next) } else setTorrent(item)
       }}>Ver ficha</Button>
-      {!resume.next && <Button onClick={function () {
-        var removed = resume.progress
+      <Button onClick={function () {
+        var removed = resume.progress, next = resume.next
         removeProgress(resume).then(function () {
-          showToast('Quitado de Continuar viendo', function () {
+          showToast('Quitado de Continuar viendo', next ? null : function () {
             latest.current.saveProgress({ hash: removed.id, file: removed.file, path: removed.path }, removed.position, removed.duration)
           })
           closePanel()
           requestAnimationFrame(function () { (document.querySelector('#continue .card') || document.querySelector('#q')).focus() }) // the removed card took the focus target with it
         }).catch(function (error) { setAccountStatus(error.message); closePanel() })
-      }}>Quitar de Continuar viendo</Button>}
+      }}>Quitar de Continuar viendo</Button>
     </HeaderPanel>}
     {(continuing.length > 0 || (view === 'catalog' && !query && profileId && !progressReady && hadContinue)) &&
       <ContinueWatching entries={progressReady ? continuing : null} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
