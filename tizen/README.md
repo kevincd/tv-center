@@ -27,7 +27,9 @@ changes; the installed app does not download new web code automatically.
 2. Connect the computer and TV to the same LAN. On the TV open Apps (App Settings
    if required by the firmware), enter `12345`, enable Developer Mode, enter the
    computer's IP address and restart the TV.
-3. Add the TV in Tizen Studio Device Manager using its LAN address, port `26101`.
+3. Add the TV in Tizen Studio Device Manager using its LAN address, port `26101`
+   (our Q70A, model QE55Q70AATXXC: `192.168.1.128`). From the CLI:
+   `sdb connect 192.168.1.128:26101`; its `TV_SERIAL` is then `192.168.1.128:26101`.
 4. In Certificate Manager create a **Samsung TV** certificate profile with your
    Samsung account and include the TV's **DUID** in the distributor certificate.
    Keep the author certificate to sign future updates. Never commit certificates.
