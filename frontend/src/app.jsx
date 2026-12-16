@@ -1,3 +1,4 @@
+import { ExitDialog } from './components/ExitDialog.jsx'
 import { Input } from './components/Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
@@ -44,6 +45,7 @@ function App () {
   var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
+  var [exitOpen, setExitOpen] = useState(false)
   var [sheet, setSheet] = useState(false) // phone filter sheet
   var [toast, setToast] = useState(null), latest = useRef({}) // latest: current toggleList/saveProgress for Deshacer
   var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
@@ -297,14 +299,15 @@ function App () {
   useEffect(function () {
     function onKey (event) {
       remoteKey(event, function (id) {
-        if (id === 'vdlg') setPlayer(null)
+        if (id === 'xdlg') setExitOpen(false)
+        else if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
         else if (id === 'fsheet') setSheet(false)
         else if (id === 'hpanel') { setPanel(''); setResume(null) }
         else if (id === 'mdlg') closeMedia()
         else { setTorrent(null); setDownload(null) }
-      })
+      }, typeof tizen !== 'undefined' ? function () { setExitOpen(true) } : null)
     }
     if (document.documentElement.classList.contains('tv') && document.activeElement === document.body) document.querySelector('#q').focus()
     document.addEventListener('keydown', onKey)
@@ -348,7 +351,7 @@ function App () {
           setDraft(e.target.value)
           setView('catalog')
         }} onKeyDown={function (e) {
-          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); e.stopPropagation(); setDraft(''); changeFilters({ query: '' }) }
+          if ((e.key === 'Escape' || e.keyCode === 10009) && draft) { e.preventDefault(); e.stopPropagation(); setDraft(''); changeFilters({ query: '' }) }
           if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(searchTimer.current); changeFilters({ query: draft.trim() }) }
         }} />
     </AppHeader>
@@ -433,6 +436,7 @@ function App () {
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
+    {exitOpen && <ExitDialog onClose={function () { setExitOpen(false) }} />}
     <Toast toast={toast} onClose={function () { setToast(null) }} />
     <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       onPlay={function () { setPlayer({ url: '' }) }} />

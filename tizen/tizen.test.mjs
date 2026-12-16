@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
-test('Tizen startup registers playback, preserves dialog Back and hides only at the root', () => {
+test('Tizen startup registers playback and delegates Back to the app confirmation', () => {
   var listeners = {}, registered = [], hidden = 0, paused = 0, dialog = null
   var video = { pause() { paused++ } }
   var document = {
@@ -17,14 +17,8 @@ test('Tizen startup registers playback, preserves dialog Back and hides only at 
     tizen: { tvinputdevice: { registerKey(key) { registered.push(key) } }, application: { getCurrentApplication() { return { hide() { hidden++ } } } } }
   })
   assert.deepEqual(registered, ['MediaPlayPause'])
-  dialog = {}
-  listeners.keydown({ keyCode: 10009, preventDefault() { assert.fail('dialog Back intercepted') } })
+  assert.equal(listeners.keydown, undefined)
   assert.equal(hidden, 0)
-  dialog = null
-  var prevented = false
-  listeners.keydown({ keyCode: 10009, preventDefault() { prevented = true } })
-  assert.ok(prevented)
-  assert.equal(hidden, 1)
   listeners.visibilitychange()
   assert.equal(paused, 1)
   document.hidden = false
@@ -39,5 +33,5 @@ test('optional remote registration failure does not stop app startup', () => {
     tizen: { tvinputdevice: { registerKey() { throw new Error('unsupported') } } },
     console: { warn() {} }
   }))
-  assert.deepEqual(events, ['keydown', 'visibilitychange'])
+  assert.deepEqual(events, ['visibilitychange'])
 })

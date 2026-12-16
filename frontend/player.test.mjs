@@ -284,3 +284,21 @@ test('locked required TV fields prevent submitting an empty form and enter editi
   validateInputs({ target: { querySelectorAll: () => [{ value: 'ready' }] },
     preventDefault() { assert.fail('valid form blocked') } })
 })
+
+
+test('root Back requests confirmation only after interactions are handled', () => {
+  const { element } = setup()
+  let requested = 0, closed
+  const event = { keyCode: 10009, preventDefault() {} }
+  remoteKey(event, id => { closed = id }, () => { requested++ })
+  assert.equal(requested, 1)
+  remoteKey({ ...event, defaultPrevented: true }, null, () => { requested++ })
+  assert.equal(requested, 1)
+  element('vdlg')
+  remoteKey(event, id => { closed = id }, () => { requested++ })
+  assert.equal(closed, 'vdlg')
+  element('xdlg')
+  remoteKey(event, id => { closed = id }, () => { requested++ })
+  assert.equal(closed, 'xdlg')
+  assert.equal(requested, 1)
+})

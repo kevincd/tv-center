@@ -46,3 +46,8 @@ codecs or installation: those need the physical TV. No deployment in this task.
   Chrome over HTTP checked search, URL, profile and source forms at 390/768/1366
   and 1920 px (TV UA), required-field validation, click/OK activation, physical
   typing and Back preserving text. Native Tizen keyboard remains a device check.
+
+- Phase 2: complete. 72 tests passed; web/Tizen builds passed. Chrome checked
+  editing -> clear search -> root confirmation, Back/click cancel, safe initial
+  focus, dialog-first Back and confirm-only hide at all four widths. The Tizen
+  hide API was stubbed; actual backgrounding remains a physical-device check.

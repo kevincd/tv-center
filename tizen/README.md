@@ -71,7 +71,8 @@ This is a personal developer installation, not a Samsung Store submission.
 - Player: Up/Down leaves the video to reach buttons and subtitles. Pause/resume
   and ten-second seek buttons work with both clicks and OK. The remote's
   Play/Pause key toggles playback. Backgrounding the app pauses the video and
-  triggers the existing progress reporting. Back on the main screen hides the app.
+  triggers the existing progress reporting. Back on the main screen asks for confirmation; Seguir aquí is initially
+  focused, Back cancels, and Salir hides the app.
 
 The package loads `frontend/config/tv.js` as `config.js` before the shared
 application. Its default TorrServer is `http://192.168.1.140:8080/torrent`, the

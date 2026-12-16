@@ -238,6 +238,9 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
 
 ## Remote navigation and dialogs
 
+- Packaged Tizen root Back opens `#xdlg` (ExitDialog), initially focused on
+  `#xstay`; Back cancels and only Salir calls the existing Tizen hide action.
+  `start.js` delegates Back to App to avoid closing two interaction layers.
 - Editable fields use `Input`: TV navigation is read-only until click/OK or physical typing;
   Back leaves editing without clearing text. Blur restores navigation mode.
   `validateInputs` checks required locked fields before form submission. Desktop/touch stay native.
