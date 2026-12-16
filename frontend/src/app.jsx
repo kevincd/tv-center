@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { AppHeader } from './components/AppHeader.jsx'
+import { HeaderPanel } from './components/HeaderPanel.jsx'
 import { Button } from './components/Button.jsx'
 import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { libraryItem, searchTorrents } from './catalog.js'
+import { mediaPath } from './media.js'
 import { remoteKey } from './remote.js'
 import { rememberedServer } from './config.js'
 import { torrRequest } from './torrserver.js'
@@ -32,6 +35,7 @@ function App () {
   var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
+  var [panel, setPanel] = useState('')
   var [media, setMedia] = useState(null)
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
@@ -44,7 +48,7 @@ function App () {
   })
 
   useEffect(function () {
-    searchTimer.current = setTimeout(function () { setQuery(draft.trim()) }, 500)
+    searchTimer.current = setTimeout(function () { setQuery(draft.trim()) }, 250)
     return function () { clearTimeout(searchTimer.current) }
   }, [draft])
   useEffect(function () {
@@ -53,7 +57,7 @@ function App () {
     setItems([])
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
-    var search = source === 'imdb' ? api('/api/media' + (searchType === 'all' ? '' : '?type=' + searchType)).then(function (data) { return data.items }) :
+    var search = source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
       searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: lang, languages: languages, minSeeds: minSeeds, query: query })
     search.then(function (results) {
       if (!active) return
@@ -81,7 +85,7 @@ function App () {
     return api('/api/profiles/' + enc(id) + '/lists').then(function (data) {
       if (version !== profileReq.current) return
       setLists(data.lists)
-      setAccountStatus('Perfiles compartidos entre dispositivos y redes · Descargados se marca manualmente.')
+      setAccountStatus('')
     }).catch(function (error) {
       if (version === profileReq.current) setAccountStatus(error.message)
     })
@@ -163,6 +167,7 @@ function App () {
         if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
+        else if (id === 'hpanel') setPanel('')
         else if (id === 'mdlg') setMedia(null)
         else { setTorrent(null); setDownload(null) }
       })
@@ -174,35 +179,54 @@ function App () {
 
   var visible = view === 'catalog' ? items : lists && lists[view] ? lists[view] : []
   var gridStatus = view === 'catalog' ? searchStatus : lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
+  var profile = (profiles || []).find(function (p) { return p.id === profileId })
+  function openDownload (result) {
+    setTorrent(null)
+    setPlayer(null)
+    setView('downloads')
+    setDownload(result)
+  }
+  function closePanel () { setPanel('') }
   return <>
-    <header>
-      <h1>TV Center</h1>
-      <Button id="vopen" onClick={function () { setPlayer({ url: '' }) }}>Reproducir URL</Button>
-      <label>Usuario <Select id="profile" aria-label="Usuario" disabled={profiles === null} value={profileId} onChange={function (e) { selectProfile(e.target.value) }}>
-        <option value="">{profiles === null ? 'Sin perfil' : 'Selecciona usuario'}</option>
-        {(profiles || []).map(function (profile) {
-          var duplicate = profiles.some(function (p) { return p.id !== profile.id && p.name.toLowerCase() === profile.name.toLowerCase() })
-          return <option key={profile.id} value={profile.id}>{profile.name + (duplicate ? ' · ' + profile.id.slice(0, 8) : '')}</option>
-        })}
-      </Select></label>
-      <Button id="pnew" disabled={!profileError && profiles === null} onClick={function () {
-        if (profileError) loadProfiles().catch(function () {})
-        else setProfileOpen(true)
-      }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</Button>
+    <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
+      onCatalog={function (value) { setType(value); setView('catalog') }} onList={setView}
+      profile={profile} panel={panel} onPanel={setPanel} onPlay={function () { setPlayer({ url: '' }) }}>
+      <input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar torrents…'}
+        maxLength={source === 'imdb' ? 200 : undefined} value={draft} onChange={function (e) {
+          setDraft(e.target.value)
+          setView('catalog')
+        }} onKeyDown={function (e) {
+          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); setDraft(''); setQuery('') }
+          if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(searchTimer.current); setQuery(draft.trim()); setView('catalog') }
+        }} />
+    </AppHeader>
+    {panel === 'settings' && <HeaderPanel title="Ajustes y fuentes" initial="#view" trigger="#settings" onClose={closePanel}>
       <label>Ver <Select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
         <option value="catalog">Catálogo</option>
         <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
       </Select></label>
-      <input id="q" type="search" placeholder={source === 'imdb' ? 'Catálogo IMDb · filtra por tipo' : 'Buscar torrents…'} readOnly={source === 'imdb'} aria-label="Buscar" value={source === 'imdb' ? '' : draft} onChange={function (e) { setDraft(e.target.value) }} onKeyDown={function (e) {
-        if (e.key === 'Enter') { clearTimeout(searchTimer.current); setQuery(draft.trim()) }
-      }} />
       <label>Fuente <Select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
         <option value="imdb" disabled={!apiBase}>IMDb</option>
         <option value="rarbg">The RarBg</option><option value="ybt">YourBittorrent</option><option value="csv">torrents-csv</option>
         {sources.map(function (s) { return <option key={s.id} value={s.id}>{s.name}</option> })}
       </Select></label>
       <Button id="sopen" onClick={function () { setSourcesOpen(true) }}>Fuentes</Button>
+      <p>Perfiles compartidos entre dispositivos y redes · Descargados se marca manualmente.</p>
+    </HeaderPanel>}
+    {panel === 'profile' && <HeaderPanel title="Perfiles" initial="#hpanel button" trigger="#profile" onClose={closePanel}>
+      <Button variant="ghost" aria-pressed={!profileId} onClick={function () { selectProfile(''); closePanel() }}>Sin perfil</Button>
+      {(profiles || []).map(function (p) {
+        return <Button key={p.id} variant="ghost" aria-pressed={p.id === profileId}
+          onClick={function () { selectProfile(p.id); closePanel() }}>{p.name} <small>{p.id.slice(0, 8)}</small></Button>
+      })}
+      <Button id="pnew" disabled={!profileError && profiles === null} onClick={function () {
+        if (profileError) loadProfiles().catch(function () {})
+        else setProfileOpen(true)
+      }}>{profileError ? 'Reintentar usuarios' : 'Nuevo usuario'}</Button>
+      {accountStatus && <p role="status">{accountStatus}</p>}
+    </HeaderPanel>}
+    <div id="filters" className="container">
       <label>Tipo <Select id="type" aria-label="Tipo de contenido" value={view === 'catalog' ? searchType : 'all'} disabled={view !== 'catalog' || !typeSupported} title={view !== 'catalog' ? 'El tipo se aplica a la búsqueda del catálogo' : !typeSupported ? 'Esta fuente no permite filtrar por tipo' : undefined} onChange={function (e) { setType(e.target.value) }}>
         <option value="all">Todos</option><option value="movie">Películas</option><option value="series">Series</option>
       </Select></label>
@@ -213,8 +237,8 @@ function App () {
       <label>Seeds ≥ <Select id="seeds" disabled={source === 'imdb'} aria-label="Seeds mínimos" value={source === 'imdb' ? 0 : minSeeds} onChange={function (e) { setMinSeeds(+e.target.value) }}>
         {[0, 1, 5, 10, 25, 50, 100].map(function (n) { return <option key={n} value={n}>{n}</option> })}
       </Select></label>
-    </header>
-    <p id="account-status" role="status" aria-live="polite">{accountStatus}</p>
+    </div>
+    <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
     {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" aria-live="polite">{visible.length ? visible.map(function (item) {
       if (view === 'catalog' && source === 'imdb') return <MediaCard key={item.id} item={item} onOpen={setMedia} />
       return <TorrentCard key={item.id} item={item} wiki={wikiOf(lang)} progress={progressOf(item.id)} onOpen={setTorrent} />
@@ -222,11 +246,7 @@ function App () {
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
     {media && <MediaDialog key={media.id} item={media} onSelect={function (item) { setMedia(null); setTorrent(item) }} onClose={function () { setMedia(null) }} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={toggleList} onDownload={function (item) {
-      return torrRequest(server, 'add', item).then(function (result) {
-        setTorrent(null)
-        setView('downloads')
-        setDownload(result)
-      })
+      return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
@@ -246,7 +266,7 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog initialUrl={player.url} start={player.start} subtitles={player.subtitles} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
+import { torrRequest } from '../torrserver.js'
 import { mediaUrl } from '../media.js'
 import { SubtitleControls } from './SubtitleControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
-export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
-  var [status, setStatus] = useState('')
+  var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
   function report () {
     var video = videoRef.current
@@ -26,6 +27,22 @@ export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClos
   function seek (seconds) {
     var video = videoRef.current
     if (isFinite(video.duration) && video.duration > 0) video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds))
+  }
+  function submit (event) {
+    event.preventDefault()
+    if (adding) return
+    var link = value.trim()
+    if (!/^magnet:/i.test(link)) return play(value)
+    setAdding(true)
+    setStatus('Enviando a TorrServer…')
+    var version = ++request.current
+    torrRequest(server, 'add', { magnet: link.replace(/^magnet:/i, 'magnet:') }).then(function (result) {
+      if (version === request.current) onDownload(result)
+    }).catch(function (error) {
+      if (version !== request.current) return
+      setAdding(false)
+      setStatus(error.message)
+    })
   }
   function play (value) {
     var url
@@ -59,12 +76,13 @@ export function PlayerDialog ({ initialUrl, start, subtitles, onProgress, onClos
     }
   }, [])
   return <section id="vdlg" className="open" role="dialog" aria-modal="true" aria-labelledby="vheading">
-    <form id="vform" onSubmit={function (e) { e.preventDefault(); play(value) }}>
+    <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
-      <label htmlFor="vurl">URL del vídeo o del stream</label>
-      <input id="vurl" required autoComplete="off" placeholder="https://… o /media/pelicula.mp4" value={value} onChange={function (e) { setValue(e.target.value) }} />
+      <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
+      <input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
+      {/^magnet:/i.test(value.trim()) && <span>El torrent se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
       <div className="row">
-        <button type="submit">Reproducir</button>
+        <button type="submit" disabled={adding}>Reproducir</button>
         <button id="vpause" type="button" onClick={togglePlayback}>Pausar / continuar</button>
         <button type="button" onClick={function () { seek(-10) }}>Retroceder 10 s</button>
         <button type="button" onClick={function () { seek(10) }}>Avanzar 10 s</button>

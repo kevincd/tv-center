@@ -22,7 +22,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 ## App shell (`src/app.jsx`)
 - The only stateful component, `App`. Adds `html.tv` when the UA matches `Tizen|SMART-TV|Web0S`.
 - State by module:
-  - Search: `source`, `type`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (500 ms debounce; Enter in `#q` applies now),
+  - Search: `source`, `type`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (250 ms debounce; Enter in `#q` applies now),
     `items`, `searchStatus`.
   - Custom sources: `sources`, `sourcesOpen`.
   - Profiles/lists: `profiles` (null = loading), `profileId`, `lists` (null = none loaded), `accountStatus`,
@@ -31,8 +31,8 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
   - Downloads: `server` (TorrServer base), `download` (open DownloadDialog), `removed` (remount counter).
   - Views/dialogs: `view` (`catalog` | `downloads` | `favorites` | `downloaded` | `wishlist`),
     `torrent` (open TorrentDialog), `player` (`{ url }`, seeded from `?play=`).
-- Header controls (ids are used by tests and focus fallbacks): `#vopen`, `#profile`, `#pnew`, `#view`,
-  `#q`, `#source`, `#sopen`, `#type`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
+- `AppHeader`: `#q` (Ctrl/Cmd+K outside dialogs), `#vopen`, `#profile` (opens `#pnew` and profiles),
+  `#settings` (opens `#view`, `#source`, `#sopen`). Filters: `#type`, `#lang`, `#seeds`. Status line `#account-status`. Grid `#grid`.
 - On mount: if `apiBase` is set, loads `/api/sources` and `/api/languages` (errors ignored) and profiles.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
@@ -124,7 +124,7 @@ Business rules:
   profile: Favoritos, Descargados (a manual mark, unrelated to TorrServer), Lista de deseos.
 - The selected profile is remembered per backend in `localStorage['tv-center-profile:' + apiBase]`;
   on load it is reselected if it still exists, otherwise the first profile.
-- Duplicate aliases (legacy data) show the first 8 chars of the id in `#profile`.
+- The profile panel shows the first 8 ID characters for each alias. Mi lista opens Favoritos.
 - `#view` shows a list instead of the catalog; list options are disabled until `lists` loads and show counts.
 - Without `API_BASE` the status reads `Listas no disponibles…` and the catalog still works.
 - Library: adding a title stores the torrent plus its resolved poster, clean name and year, size, the source
@@ -192,7 +192,9 @@ Implementation details:
 ## Player
 Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
 `components/SubtitleControls.jsx`, `src/torrserver.js`. Tests: `player.test.mjs`, `torrserver.test.mjs`.
-- "Reproducir URL" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
+- "Reproducir desde URL o magnet" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
+- Only explicit form submission can add a magnet. `torrRequest(server, 'add', ...)` validates the BTIH,
+  then `onDownload` opens the existing download file picker. Closing the player ignores late responses.
 - Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`,
   optional `subtitles: { base, hash, file }` supplied only when playing a file from Descargas.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
@@ -226,7 +228,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 - Header/download controls cycle with arrows; selectors keep native Up/Down/Enter
   and text inputs keep editing Left/Right. `#q` Down enters cards. Body focus is
   recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
-- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`.
+- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#hpanel`.
   Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
   TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except
@@ -235,8 +237,9 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
 - Dialogs render as `<section id=… className="open" role="dialog" aria-modal="true">`.
   | Dialog | Id | Initial focus | Focus returns to |
   |---|---|---|---|
+  | HeaderPanel | `#hpanel` | `#view` or first profile button | previous, else `#settings` or `#profile` |
   | TorrentDialog | `#tdlg` | `#tdownload` | previous element, else `.card, #q` |
-  | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #view` |
+  | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
   | PlayerDialog | `#vdlg` | `#vurl` | previous, else `#vopen` |
   | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
   | SourcesDialog | `#sdlg` | `#sname` | previous, else `#sopen` |
@@ -250,18 +253,18 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - `#grid` columns: `minmax(200px, 1fr)` default, `140px` on phones, `240px` on TV. The remote reads this value,
   so a grid change must stay a CSS grid on `#grid`.
 - Header is sticky by default (focused cards scroll into view below it).
-- `@media (max-width: 600px)`: compact two-column, non-sticky header for phones.
+- `@media (max-width: 980px)`: section navigation wraps onto a second sticky row.
 - `.tv …` rules (class on `<html>`): bigger fonts and padding, strong blue/red focus ring on cards.
 - Check 390, 1366 and 1920 px (with a TV UA) after UI changes.
 
 ## IMDb media catalog
-- Default source `imdb`: GET `/api/media` with only the optional `type=movie|series` filter;
+- Default source `imdb`: GET `/api/media` with optional `type=movie|series` and `name` (title, up to 200 characters);
   cards represent titles (IMDb IDs), not torrents. Backend returns title/type/year/rating/votes/poster.
 - `MediaCard` renders trusted type and backend artwork without client metadata queries.
   `MediaDialog` (`#mdlg`) loads `/api/media/:imdb/torrents`, permits retry and ignores stale responses.
   Selecting a release closes it and opens the existing TorrentDialog. Lists/downloads still receive infohash items.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping.
-- Search text is read-only/focusable in IMDb mode to preserve the `#q` grid bridge. Language/seeds are disabled
+- Typing a search returns to the catalog. Escape clears it. Language/seeds are disabled
   and display Cualquiera/0; they do not filter the media module. Direct source preferences are retained.
 - If media list loading fails, switch to RarBg so static torrent browsing remains available.
 - Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh.

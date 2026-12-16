@@ -20,12 +20,12 @@ export function videoFiles (torrent) {
   })
 }
 export async function torrRequest (base, action, item) {
-  if (!base) throw new Error('Configura la dirección de TorrServer en Ver → Descargas.')
+  if (!base) throw new Error('Configura la dirección de TorrServer en Ajustes y fuentes → Ver → Descargas.')
   var path = '/torrents', body = { action: action }
   if (action === 'add') {
     if (!item || !/^magnet:\?/.test(item.magnet) || !/[?&]xt=urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})(?:&|$)/i.test(item.magnet)) throw new Error('El torrent no tiene un magnet válido.')
     body.link = item.magnet
-    body.title = item.title
+    body.title = item.title || new URLSearchParams(item.magnet.slice(8)).get('dn') || ''
     body.save_to_db = true
   } else if (action === 'stat') {
     path = '/stream?link=' + encodeURIComponent(torrentHash(item.hash)) + '&stat'

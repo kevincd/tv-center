@@ -54,7 +54,7 @@ function downloadStatus (item) {
 export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClose }) {
   var [info, setInfo] = useState(item), [status, setStatus] = useState('Buscando archivos…'), [refresh, setRefresh] = useState(0)
   var [removing, setRemoving] = useState(false)
-  useDialogFocus('#dclose', '.card, #view')
+  useDialogFocus('#dclose', '.card, #settings')
   useEffect(function () {
     var active = true, timer
     function load () {

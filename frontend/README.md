@@ -70,7 +70,9 @@ Click a catalog or profile-list card (or press Enter) to open its options
 dialog for lists, TorrServer and copying the magnet. The **Options** (**Opciones**)
 button opens the same dialog; on the remote, Right enters it and Left returns to the card.
 
-Choose **Descargar** in the Options dialog, or **Ver → Descargas** to reopen
+Use **Reproducir desde URL o magnet** to play an HTTP(S) URL or paste a BTIH magnet.
+Submitting a magnet saves it in TorrServer and opens the file picker. The `?play=` link accepts video URLs only.
+Choose **Descargar** in the Options dialog, or **Ajustes y fuentes → Ver → Descargas** to reopen
 TorrServer's saved torrents. Select a video file or episode to play it.
 Downloads are shared by everyone using that TorrServer, independently of profiles.
 The **Descargados** profile list remains a manual mark.
@@ -98,10 +100,10 @@ actual Tizen device before proceeding with the later audio phases in [the decisi
 ## IMDb catalog
 
 The default **Fuente → IMDb** browses movies/series from the backend's official
-IMDb dataset import, with posters from Cinemeta and IMDb ratings. **Tipo** is the
-only media filter currently sent by the frontend. Name, minimum rating and year
-filters are available in the backend API. Text search, language and minimum seeds
-remain available for direct torrent sources; language does not filter IMDb releases.
+IMDb dataset import, with posters from Cinemeta and IMDb ratings. Use Ctrl/Cmd+K to search by title
+or original title, optionally combined with **Películas** or **Series**. Enter applies the search
+immediately and Escape clears it. Language and minimum seeds apply only to direct torrent sources.
+**Mi lista** opens **Favoritos**. All three profile lists are available under **Ajustes y fuentes → Ver**.
 
 Select **Ver torrents** on a media card, choose a release, then use the existing
 list, copy-magnet or TorrServer download controls. The releases dialog supports

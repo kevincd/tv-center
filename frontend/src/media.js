@@ -11,3 +11,11 @@ export function mediaUrl (value, pageUrl) {
   }
   return url.href
 }
+
+export function mediaPath (type, query) {
+  var params = new URLSearchParams()
+  if (type !== 'all') params.set('type', type)
+  if (query) params.set('name', query)
+  var search = params.toString()
+  return '/api/media' + (search ? '?' + search : '')
+}

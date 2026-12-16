@@ -138,3 +138,15 @@ test('subtitle timeouts cover a stalled response body even without AbortControll
     await assert.rejects(pending, /tarda demasiado/)
   } finally { globalThis.AbortController = originalAbort }
 })
+
+test('pasted magnets use the display name and reject invalid hashes before contacting TorrServer', async () => {
+  const bodies = []
+  globalThis.fetch = async (url, options) => {
+    bodies.push(JSON.parse(options.body))
+    return Response.json({ hash })
+  }
+  await assert.rejects(torrRequest(base, 'add', { magnet: 'magnet:?xt=urn:btih:bad' }), /magnet válido/)
+  const link = magnet.replace('Serie', 'Mi%20serie')
+  await torrRequest(base, 'add', { magnet: link })
+  assert.deepEqual(bodies, [{ action: 'add', link, title: 'Mi serie', save_to_db: true }])
+})

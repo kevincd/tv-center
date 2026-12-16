@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { mediaUrl } from './src/media.js'
+import { mediaPath, mediaUrl } from './src/media.js'
 import { remoteKey } from './src/remote.js'
 
 function setup() {
@@ -200,4 +200,33 @@ test('media releases dialog traps remote focus and closes with Escape or Tizen B
     remoteKey({ ...event, preventDefault() {} }, id => { closed = id })
     assert.equal(closed, 'mdlg')
   }
+})
+
+test('only Ctrl/Cmd K focuses search and Back closes the header panel before returning to search', () => {
+  const { element, elements, document } = setup()
+  const profile = element('profile')
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    profile.focus()
+    let prevented = false
+    remoteKey({ key: 'K', [modifier]: true, preventDefault() { prevented = true } })
+    assert.ok(prevented)
+    assert.equal(document.activeElement, elements['#q'])
+  }
+  profile.focus()
+  const native = { key: 'k', ctrlKey: true, preventDefault() { assert.fail('unexpected shortcut') } }
+  remoteKey({ ...native, shiftKey: true })
+  remoteKey({ ...native, key: 'l' })
+  element('hpanel')
+  remoteKey(native)
+  assert.equal(document.activeElement, profile)
+  let closed
+  remoteKey({ keyCode: 10009, preventDefault() {} }, id => { closed = id })
+  assert.equal(closed, 'hpanel')
+})
+
+test('IMDb searches combine title and type without sending empty filters', () => {
+  assert.equal(mediaPath('all', ''), '/api/media')
+  assert.equal(mediaPath('movie', ''), '/api/media?type=movie')
+  assert.equal(mediaPath('all', 'Matrix'), '/api/media?name=Matrix')
+  assert.equal(mediaPath('series', 'A & B'), '/api/media?type=series&name=A+%26+B')
 })

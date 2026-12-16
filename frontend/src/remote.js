@@ -1,7 +1,12 @@
 export function remoteKey (e, closeDialog) {
   var $ = function (selector) { return document.querySelector(selector) }
   var key = { 13: 'Enter', 27: 'Escape', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 10009: 'Escape', 10252: 'MediaPlayPause' }[e.keyCode] || e.key
-  var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg')
+  var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg') || $('#hpanel')
+  if (!dialog && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (key === 'k' || key === 'K')) {
+    e.preventDefault()
+    $('#q').focus()
+    return
+  }
   if (key === 'Escape') {
     if (dialog) { closeDialog(dialog.id); e.preventDefault() }
     return
@@ -35,7 +40,7 @@ export function remoteKey (e, closeDialog) {
     if (key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault(); return } }
     if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight') && !a.readOnly) return
     if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
-    var header = Array.prototype.slice.call(document.querySelectorAll('header button:not(:disabled), header input, header select:not(:disabled), #downloads-config input, #downloads-config button:not(:disabled)'))
+    var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters select:not(:disabled), #downloads-config input, #downloads-config button:not(:disabled)'))
     var position = header.indexOf(a), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[key]
     if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return

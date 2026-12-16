@@ -3,10 +3,8 @@
 
   *, *::before, *::after { box-sizing: border-box }
   body { margin: 0; background: var(--bg); color: var(--text); font: var(--size-body) var(--font-body) }
-  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 20px 40px; position: sticky; top: 0; background: var(--header-bg); z-index: 2 }
   h1, h2 { font-family: var(--font-heading) }
   h2 { font-size: var(--size-section) }
-  h1 { color: var(--text); margin: 0 12px 0 0; font-size: 32px }
   button, input, select { font: inherit; color: inherit; background: var(--surface-2); border: 2px solid var(--border); border-radius: var(--radius-control); min-height: var(--control-height); padding: 10px 18px }
   label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 16px }
   input { flex: 1; min-width: 200px; max-width: 420px }
@@ -49,7 +47,7 @@
   #tdlg input { width: 100%; max-width: none; font-size: var(--size-body) }
   #tdlg .row, #mdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
   button:disabled, select:disabled { opacity: .5; cursor: default }
-  #account-status { margin: 0; padding: 0 40px 12px; color: var(--muted); font-size: 16px }
+  #account-status { color: var(--muted); font-size: 16px }
   #tstatus, #pstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
   #tdlg button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover) }
   #pdlg, #sdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
@@ -83,13 +81,10 @@
   @media (hover: none) { .card:hover { transform: none } .card:focus { transform: scale(1.06) } }
 
   @media (max-width: 600px) {
-    header { position: static; display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 8px; padding: 12px }
-    h1 { font-size: 24px; margin: 0 }
     button, input, select { padding: 8px 10px; min-width: 0 }
     label { min-width: 0; font-size: var(--size-label); gap: 6px }
     label select { flex: 1; width: 100% }
-    #q { grid-column: 1 / -1; max-width: none; min-width: 0 }
-    #account-status, #downloads-config { padding-left: 12px; padding-right: 12px }
+    #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
     .card div { font-size: var(--size-body) }
     #tdlg, #mdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
@@ -99,12 +94,8 @@
 
   /* TV browsers (10-foot UI): larger text and a clearer remote focus. */
   .tv body { font-size: 22px }
-  .tv header { padding: 16px 48px; gap: 10px 14px }
-  .tv h1 { font-size: 36px }
   .tv button, .tv input, .tv select { padding: 8px 12px }
   .tv label { gap: 6px }
-  .tv #q { min-width: 140px }
-  .tv #account-status { padding: 0 48px 12px }
   .tv #grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; padding: 24px 48px }
   .tv .card div { font-size: 20px }
   .tv .card .m { font-size: 16px }
@@ -117,4 +108,59 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
     .card:hover, .card:focus, .tv .card:focus { transform: none }
+  }
+
+  header { position: sticky; top: 0; z-index: 2; background: var(--header-bg); backdrop-filter: blur(var(--space-3)); border-bottom: 1px solid var(--divider) }
+  .header-row, .brand, .header-actions, #profile, header nav { display: flex; align-items: center; white-space: nowrap }
+  .header-row { height: calc(var(--space-16) - 1px); gap: var(--space-7) }
+  .brand { gap: var(--space-2); color: var(--text); text-decoration: none; font: 700 var(--size-logo) var(--font-heading) }
+  header svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: round; stroke-linejoin: round }
+  .brand svg { width: var(--space-8); height: var(--space-8); color: var(--accent) }
+  header nav button { padding: var(--space-2) var(--space-3); color: var(--text-2) }
+  header nav [aria-current] { background: var(--divider); color: var(--white) }
+  .header-search { position: relative; flex: 1 1 auto; width: var(--search-max); min-width: var(--search-min); max-width: var(--search-max); margin-left: auto }
+  .header-search svg, .header-search kbd { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted) }
+  .header-search svg { left: var(--space-3) }
+  .header-search kbd { right: var(--space-3); font: var(--size-meta) var(--font-body); border: 1px solid var(--border); padding: var(--space-1); border-radius: var(--radius-sm) }
+  .header-search #q { width: 100%; min-width: 0; height: var(--control-height); padding: 0 var(--space-16) 0 var(--space-10) }
+  #profile { gap: var(--space-2); padding: 0 var(--space-1); margin-left: var(--space-2) }
+  .avatar { display: inline-flex; align-items: center; justify-content: center; width: var(--avatar-size); height: var(--avatar-size); border-radius: 50%; background: var(--focus); color: var(--bg); font-weight: 700 }
+  .avatar-1 { background: var(--rating) }
+  .avatar-2 { background: var(--ok) }
+  .avatar-3 { background: var(--warn) }
+  .profile-name { max-width: 8em; overflow: hidden; text-overflow: ellipsis }
+  #filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-4) 0 }
+  #hpanel { position: fixed; inset: 0; z-index: 4; background: var(--overlay); padding: var(--space-16) var(--gutter) var(--space-4) }
+  .header-panel { display: flex; flex-direction: column; gap: var(--space-3); max-height: 100%; overflow: auto; margin-left: auto; max-width: var(--search-max); background: var(--surface); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg) }
+  .header-panel > * { flex-shrink: 0 }
+  .header-panel h2, .header-panel p { margin: 0 }
+  .header-panel label { justify-content: space-between }
+  .header-panel select { min-width: 0 }
+  .header-panel small, .header-panel p { color: var(--muted) }
+  .header-panel button { overflow-wrap: anywhere }
+  .header-panel [aria-pressed=true] { background: var(--divider); border-color: var(--focus) }
+  #filters select, #downloads-config > * { scroll-margin-top: var(--space-16) }
+  .tv .header-row { font-size: var(--size-section) }
+  .tv .profile-name { max-width: 5em }
+  @media (max-width: 1350px) {
+    .tv .header-row { font-size: var(--size-body); gap: var(--space-2) }
+  }
+  @media (max-width: 1250px) {
+    .header-row { gap: var(--space-2) }
+    header nav button, .tv header nav button { padding: var(--space-2) }
+    .profile-name, #profile svg, .header-search kbd { display: none }
+    .header-search #q { padding-right: var(--space-2) }
+  }
+  @media (max-width: 980px) {
+    .header-search { flex-basis: 0; width: auto }
+    .header-row { flex-wrap: wrap; height: auto; padding: var(--space-2) 0; gap: var(--space-1) }
+    header nav { order: 1; width: 100%; overflow-x: auto; padding: var(--space-1) }
+    #filters select, #downloads-config > * { scroll-margin-top: calc(2 * var(--space-16)) }
+  }
+  @media (max-width: 560px) {
+    .brand span { display: none }
+    .header-search { min-width: 0 }
+    #profile { margin-left: 0 }
+    #filters label { flex: 1 1 auto }
+    #filters select { width: auto }
   }

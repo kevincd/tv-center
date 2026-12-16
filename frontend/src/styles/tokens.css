@@ -26,6 +26,10 @@
 
   --font-body: Inter, system-ui, sans-serif;
   --font-heading: "Space Grotesk", var(--font-body);
+  --size-logo: 19px;
+  --avatar-size: 34px;
+  --search-min: 160px;
+  --search-max: 420px;
   --size-body: 14px;
   --size-meta: 12px;
   --size-label: 13px;
