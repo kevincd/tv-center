@@ -5,17 +5,29 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 ## Purpose
 - Serves the same built frontend on the home LAN, read-only media files over HTTP, and TorrServer streams.
   No Node.js on the Pi: it uses the committed `frontend/assets/`. No Jellyfin/Plex, no transcoding.
-- Trusted LAN only: anyone reaching port 8080 can read media and start torrents. Never expose it to the internet.
+- Port 8080 is trusted-LAN only: anyone reaching it can read media and start torrents. Never forward it.
+  Internet access goes only through the optional authenticated HTTPS entry (`compose.public.yaml`).
 
 ## `compose.yaml`
 - `web`: `nginx:stable-alpine`, published on `${PI_IP}:8080`. Mounts read-only `../frontend/index.html`,
   `../frontend/assets`, `../frontend/config`, `./nginx.conf`, `./torrent-cors.conf` and `${MEDIA_DIR}` → `/media` (the host path must exist).
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).
-- `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`.
+- `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`; public access adds `COMPOSE_FILE`,
+  `PUBLIC_HOST`, `DUCKDNS_TOKEN`, `ACME_EMAIL`.
+
+## `compose.public.yaml` (optional public access)
+- Adds host port 443 (IPv4 and IPv6) to `web`, renders `public.conf.template` with `PUBLIC_HOST` (nginx image
+  envsubst at container start, so recreate `web` after changing it), mounts `./htpasswd` and `./lego/certificates`.
+- `public.conf.template`: TLS + basic auth on everything, then proxies to `127.0.0.1:80`, so every LAN route
+  and method limit applies unchanged. Add new routes to `nginx.conf` only.
+- `lego` (profile `tools`, run on demand): Let's Encrypt via DuckDNS DNS-01; no port 80 is opened.
+- `htpasswd` and `lego/` are git-ignored secrets.
 
 ## `nginx.conf`
 - `/` → `index.html`; `/index.html` and `/assets/` with `Cache-Control: no-cache`.
+- `/api/` → the Worker (runtime DNS via Docker's resolver, so boot works offline). `Origin` is dropped, which the
+  Worker accepts (requests without `Origin` pass), so no `ALLOWED_ORIGINS` change is needed for Pi hosts.
 - `/media/`: GET only, no autoindex, no symlinks, Range supported (seeking).
 - `/torrent/torrents` → `torrserver:8090/torrents`, POST + OPTIONS (add/list/rem/… from the frontend).
 - `/torrent/stream` → `torrserver:8090/stream`, GET + OPTIONS, unbuffered, 300 s read timeout (stat and play).
@@ -27,8 +39,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## Cross-stack links
 - The frontend's default TorrServer base is `/torrent` (same origin, no CORS). See `frontend/AGENTS.md` → Downloads.
-- For profiles from the Pi, its origin (`http://<PI_IP>:8080` or `http://tv-center.local:8080`) must be in
-  `ALLOWED_ORIGINS` in `backend/wrangler.jsonc` and the Worker redeployed.
+- `config/rpi.js` uses `apiBase: location.origin`: the Pi page reaches the Worker through its own `/api/` proxy,
+  on the LAN and on the public host. Changing the Worker URL means editing the `/api/` location too.
 - From the Pi page (HTTP), `/media/...` and HTTP streams play; the GitHub Pages copy (HTTPS) cannot load them.
 
 ## Operate
@@ -38,6 +50,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   Pi baseline: Raspberry Pi 3 Model B / aarch64, MatriX.152 with `/subs` and `built_in: false` for GStreamer.
   Phase 1 requires no TorrServer upgrade. Later audio phases and their gates live in `ADR.md`.
 - Verify: `docker compose config --quiet`, `nginx -t`, and a Range request to a `/media/` file returning 206.
+  Public: `https://<PUBLIC_HOST>/` answers 401 without credentials and 200 with them; `/api/languages` 200.
+- Public cron (host): DuckDNS IP update every 5 min; weekly `lego renew` + `nginx -s reload` (README).
 
 Local widget CORS (`null`, `file://`) is explicitly authorized on the three torrent routes only,
 using `torrent-cors.conf`. Other local/opaque pages share those origins. Recreate `web` after

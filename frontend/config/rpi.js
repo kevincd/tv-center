@@ -1,4 +1,5 @@
 window.tvCenterConfig = {
-  apiBase: 'https://tv-center-api.tv-center-api.workers.dev',
+  // The Pi's Nginx proxies /api/ to the Worker, so LAN and public access share one origin.
+  apiBase: location.origin,
   torrServerBase: '/torrent'
 }

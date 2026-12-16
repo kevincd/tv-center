@@ -15,7 +15,7 @@ decisions and rollback: `ADR.md`.
 
 ## HTTP layer (`worker.mjs`)
 - CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
-  localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass.
+  localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass (the Pi's Nginx `/api/` proxy relies on this).
   Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.
 - Responses: JSON, `Cache-Control: no-store`, `Vary: Origin`, `nosniff`.
   Errors: `{ error: '<Spanish message>' }` with `fail`'s status; unexpected errors → 503 with a generic message.

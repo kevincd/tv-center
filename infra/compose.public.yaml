@@ -1,0 +1,21 @@
+# Optional public HTTPS access. Enable with COMPOSE_FILE=compose.yaml:compose.public.yaml in .env.
+services:
+  web:
+    ports:
+      - "443:443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env}
+    volumes:
+      - ./public.conf.template:/etc/nginx/templates/public.conf.template:ro
+      - ./htpasswd:/etc/nginx/htpasswd:ro
+      - ./lego/certificates:/etc/nginx/certs:ro
+
+  # Let's Encrypt via DuckDNS DNS-01: no port 80 needed. Run on demand: docker compose run --rm lego renew
+  lego:
+    image: goacme/lego:v4.35.2
+    profiles: [tools]
+    environment:
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?Set DUCKDNS_TOKEN in .env}
+    volumes:
+      - ./lego:/lego
+    entrypoint: ["/lego", "--path", "/lego", "--accept-tos", "--email", "${ACME_EMAIL:?Set ACME_EMAIL in .env}", "--dns", "duckdns", "--domains", "${PUBLIC_HOST}"]

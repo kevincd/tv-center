@@ -173,3 +173,32 @@ docker compose exec web nginx -t
 The GitHub Pages configuration has no default download server: the LAN HTTP
 proxy cannot be used from that HTTPS page. Configure a separate HTTPS endpoint
 with CORS there if remote downloads are needed.
+
+## Public access (optional)
+
+Reach the Pi from outside at `https://<name>.duckdns.org/`, protected by a user and password.
+Port 8080 stays LAN-only; only 443 is opened. The page calls the profile API through the Pi's
+own `/api/` proxy, so it works from the LAN and from outside without extra configuration.
+
+1. Create a free subdomain at [duckdns.org](https://www.duckdns.org/) and copy its token.
+2. In `.env`, uncomment and fill `COMPOSE_FILE`, `PUBLIC_HOST`, `DUCKDNS_TOKEN` and `ACME_EMAIL`.
+3. Point the name at your IP, create the password and get the certificate, from `infra/`:
+
+   ```sh
+   . ./.env && curl -s "https://www.duckdns.org/update?domains=${PUBLIC_HOST%%.*}&token=$DUCKDNS_TOKEN"
+   printf 'tv:%s\n' "$(openssl passwd -6)" > htpasswd
+   sudo docker compose run --rm lego run
+   sudo docker compose up -d
+   ```
+
+4. In the router, forward TCP 443 (WAN) to the Pi's LAN IP, port 443. Never forward 8080.
+5. Add the cron jobs as root (`sudo crontab -e`, replace the path): IP update every 5 minutes and a weekly renewal.
+
+   ```cron
+   */5 * * * * cd /home/kevin/tv-center/infra && . ./.env && curl -s "https://www.duckdns.org/update?domains=${PUBLIC_HOST%%.*}&token=$DUCKDNS_TOKEN" >/dev/null
+   0 4 * * 1 cd /home/kevin/tv-center/infra && docker compose run --rm lego renew && docker compose exec -T web nginx -s reload
+   ```
+
+Check from mobile data (not the home Wi-Fi): the page asks for the password and then loads.
+If the router's WAN IP differs from the one at [ifconfig.me](https://ifconfig.me), the ISP uses CG-NAT and
+inbound IPv4 cannot work: ask the ISP for a public IP (Digi usually provides it free on request).

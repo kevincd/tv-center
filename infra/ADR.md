@@ -85,3 +85,23 @@ on the Pi 3 or substitute another player's backend. Bitmap subtitle support rema
 Verification: real track changes, close/reopen, seek/resume, source changes, server-unavailable fallback,
 three viewport sizes and the physical TV. A failed phase 2 gate requires revisiting this approach before
 production infrastructure or the public client contract changes.
+
+# Public HTTPS access to the Pi
+
+Status: accepted by the request to reach the Pi from outside with its public IP and a cheap domain,
+with Nginx forwarding API calls to Cloudflare. Replaces "never expose it to the internet" for the new entry only.
+
+An optional compose override publishes 443 with Let's Encrypt and HTTP basic auth over every path; after
+authentication it proxies to the unchanged LAN server, so one set of routes and method limits applies.
+Port 8080 stays LAN-only and unauthenticated, so the TV and the Tizen app keep working unchanged.
+The name is a free DuckDNS subdomain updated by a host cron; certificates use DNS-01, so port 80 stays closed.
+The Pi page calls the Worker through a same-origin `/api/` proxy that drops `Origin`; the Worker already
+accepts Origin-less requests, so no Worker deploy or `ALLOWED_ORIGINS` change is needed.
+
+Discarded: Cloudflare Tunnel (needs a paid domain on Cloudflare, and serving video through the free CDN
+conflicts with its terms); a paid domain (DuckDNS costs nothing and can be swapped later by changing
+`PUBLIC_HOST` and the DNS-01 provider); no auth (would publish media and torrent mutations).
+Risks: one shared password protects everything; basic auth has no lockout. CG-NAT on the ISP would
+block inbound IPv4 (IPv6 then needs a router pinhole and an AAAA record).
+Rollback: remove `COMPOSE_FILE` from `.env`, recreate `web`, delete the router port forward. Reverting
+`config/rpi.js` to the Worker URL also needs the Pi origin back in `ALLOWED_ORIGINS`.
