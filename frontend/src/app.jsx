@@ -299,7 +299,8 @@ function App () {
   useEffect(function () {
     function onKey (event) {
       remoteKey(event, function (id) {
-        if (id === 'xdlg') setExitOpen(false)
+        if (id === 'selectdlg') document.querySelector('#selectcancel').click()
+        else if (id === 'xdlg') setExitOpen(false)
         else if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
         else if (id === 'sdlg') setSourcesOpen(false)
@@ -356,7 +357,7 @@ function App () {
         }} />
     </AppHeader>
     {panel === 'settings' && <HeaderPanel title="Ajustes y fuentes" initial="#view" trigger="#settings" onClose={closePanel}>
-      <label>Ver <Select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value) }}>
+      <label>Ver <Select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value); closePanel() }}>
         <option value="catalog">Catálogo</option>
         <option value="downloads">Descargas</option>
         {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}

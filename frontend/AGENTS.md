@@ -238,6 +238,10 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
 
 ## Remote navigation and dialogs
 
+- `Select` keeps native controls outside TV. On TV it opens portalled `#selectdlg`
+  above other dialogs: arrows preview enabled options, OK confirms, Back/Cancelar
+  discard and restore focus. Subtitles use the same component. Desktop type
+  controls live in the header; the repeated type chips remain phone-only.
 - Packaged Tizen root Back opens `#xdlg` (ExitDialog), initially focused on
   `#xstay`; Back cancels and only Salir calls the existing Tizen hide action.
   `start.js` delegates Back to App to avoid closing two interaction layers.
@@ -252,10 +256,11 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
   Continuar viendo cards use `#continue`'s own columns; Down past its last row enters `#grid`, Up from the grid's
   first row returns to the first `#continue` card, Up from `#continue` focuses `#q`.
-- Header/download controls cycle with arrows; selectors keep native Up/Down/Enter
-  and text inputs keep editing Left/Right. `#q` Down enters cards. Body focus is
+- Header/download controls cycle with arrows; TV selectors open on OK and
+  confirm explicitly; native selectors retain their platform keys. Text inputs keep
+  editing Left/Right while editing. `#q` Down enters cards. Body focus is
   recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
-- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
+- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
   Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
   TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except

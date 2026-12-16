@@ -61,13 +61,13 @@ This is a personal developer installation, not a Samsung Store submission.
 - Text fields enter editing only on click/OK or physical typing. Back leaves editing
   without clearing the value; moving away restores navigation mode.
 - Initial focus is Search. Down enters the grid; Up from its first row returns to Search.
-- Header: Left/Right moves between controls, wrapping at the ends. Up/Down changes
-  a native selector's value; OK opens/accepts it. In editable text fields Left/Right
+- Header: arrows move between controls, wrapping at the ends. OK opens a
+  selector; Up/Down previews enabled options, OK confirms and Back cancels. In editable text fields Left/Right
   edits text; Up leaves the field, Down leaves it or enters the grid from Search.
 - Cards: arrows navigate, OK opens. Torrent cards retain the existing Options
   button to the right; Left returns to the card.
-- Dialogs: arrows move between buttons. Selectors keep native Up/Down/OK and
-  Left/Right leaves them. Back closes the topmost dialog and restores focus.
+- Dialogs: arrows move between buttons. Selectors use the same explicit
+  open/preview/confirm behavior as the header. Back closes the topmost dialog and restores focus.
 - Player: Up/Down leaves the video to reach buttons and subtitles. Pause/resume
   and ten-second seek buttons work with both clicks and OK. The remote's
   Play/Pause key toggles playback. Backgrounding the app pauses the video and

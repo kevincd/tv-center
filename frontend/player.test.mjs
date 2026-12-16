@@ -302,3 +302,13 @@ test('root Back requests confirmation only after interactions are handled', () =
   assert.equal(closed, 'xdlg')
   assert.equal(requested, 1)
 })
+
+
+test('an open TV selector takes Back before its parent dialog and root confirmation', () => {
+  const { element } = setup()
+  element('hpanel')
+  element('selectdlg')
+  let closed
+  remoteKey({ keyCode: 10009, preventDefault() {} }, id => { closed = id }, () => assert.fail('selector exited app'))
+  assert.equal(closed, 'selectdlg')
+})

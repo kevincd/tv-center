@@ -27,15 +27,15 @@ export function FilterBar ({ filters, type, typeSupported, genres, lang, languag
       </Select>}
     </div>
     <div className="filter-selects">
-      <label>Idioma <Select id="lang" value={lang} onChange={function (e) { onChange({ lang: e.target.value }) }}>
+      <label>Idioma <Select aria-label="Idioma" id="lang" value={lang} onChange={function (e) { onChange({ lang: e.target.value }) }}>
         <option value="all">Cualquiera</option>
         {Object.keys(languages).map(function (key) { return <option key={key} value={key}>{languages[key].label}</option> })}
         <option value="vose">VOSE</option>
       </Select></label>
-      <label>Calidad <Select id="quality" value={filters.quality} onChange={function (e) { onChange({ quality: e.target.value }) }}>
+      <label>Calidad <Select aria-label="Calidad" id="quality" value={filters.quality} onChange={function (e) { onChange({ quality: e.target.value }) }}>
         <option value="">Todas</option><option value="4k">4K</option><option>1080p</option><option>720p</option>
       </Select></label>
-      <label>Orden <Select id="order" value={filters.order || (imdb ? 'rating' : '')}
+      <label>Orden <Select aria-label="Orden" id="order" value={filters.order || (imdb ? 'rating' : '')}
         onChange={function (e) { onChange({ order: e.target.value }) }}>
         {!imdb && <option value="">De la fuente</option>}
         <option value="rating">Mejor valoradas</option><option value="year">Más recientes</option><option value="title">A–Z</option>

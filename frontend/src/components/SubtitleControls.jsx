@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Select } from './Select.jsx'
 import { torrRequest } from '../torrserver.js'
 
 export function SubtitleControls ({ source, videoRef }) {
@@ -45,10 +46,10 @@ export function SubtitleControls ({ source, videoRef }) {
   }, [source.base, source.hash, source.file, selected])
   return <div id="subtitle-controls">
     <div className="row">
-      <label>Subtítulos <select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!tracks || !tracks.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
+      <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!tracks || !tracks.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
         <option value="">Desactivados</option>
         {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : '') + track.name}</option> })}
-      </select></label>
+      </Select></label>
       <button type="button" disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}>Actualizar subtítulos</button>
     </div>
     <span id="substatus" role="status" aria-live="polite">{status}</span>

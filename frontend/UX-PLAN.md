@@ -29,7 +29,7 @@ cancel; primary playback actions stay direct and unambiguous.
 
 Budget: frontend/src/{app.jsx,remote.js,dialog.js,styles.css}, affected components
 (Input, Select, exit confirmation, header/navigation, forms, player, torrent,
-Downloads, TitleDrawer), frontend/player.test.mjs and relevant existing tests,
+Downloads, TitleDrawer), frontend/player.test.mjs, frontend/ux-check.cjs and relevant existing tests,
 tizen/{start.js,tizen.test.mjs,README.md}, frontend/AGENTS.md and this log.
 Generated assets and root index.html are rebuilt per commit, never hand-edited.
 
@@ -51,3 +51,15 @@ codecs or installation: those need the physical TV. No deployment in this task.
   editing -> clear search -> root confirmation, Back/click cancel, safe initial
   focus, dialog-first Back and confirm-only hide at all four widths. The Tizen
   hide API was stubbed; actual backgrounding remains a physical-device check.
+
+- Browser regression self-check: `frontend/ux-check.cjs` uses optional Playwright
+  tooling installed separately (no app dependency added). Serve frontend/ on
+  127.0.0.1:8000, then run `node frontend/ux-check.cjs /path/to/playwright-core`.
+  It uses deterministic API fixtures and a stub Tizen hide action, not live services.
+
+- Phase 3: complete. 73 tests passed; web/Tizen builds passed. Browser checks
+  passed at 390/768/1366/1920 px, including preview vs commit, Back/click cancel,
+  wraparound, disabled profile lists, focus restoration and native mobile filters.
+  Subtitle selectors now share Select. Duplicate desktop type chips were removed;
+  settings view selection closes the panel. Other navigation paths remain because
+  settings also exposes downloads/wishlist and mobile has its own navigation.
