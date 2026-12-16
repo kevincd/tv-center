@@ -1,3 +1,4 @@
+import { Input } from './Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
@@ -34,7 +35,7 @@ export function Downloads ({ base, onServer, onOpen }) {
       } catch (error) { setStatus(error.message) }
     }}>
       <label htmlFor="tserver">Servidor de descargas</label>
-      <input id="tserver" value={value} required onChange={function (e) { setValue(e.target.value) }} />
+      <Input id="tserver" value={value} required onChange={function (e) { setValue(e.target.value) }} />
       <button type="submit">Conectar / actualizar</button>
       <p>TorrServer guarda las fuentes y reproduce mientras descarga. Su caché no es una copia permanente del vídeo.</p>
       <p role="status">{status}</p>

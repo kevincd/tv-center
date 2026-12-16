@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import { mediaPath, mediaUrl } from './src/media.js'
-import { remoteKey } from './src/remote.js'
+import { remoteKey, validateInputs } from './src/remote.js'
 
 function setup() {
   const elements = {}
@@ -254,4 +254,33 @@ test('IMDb searches combine title and type without sending empty filters', () =>
   assert.equal(mediaPath('movie', ''), '/api/media?type=movie')
   assert.equal(mediaPath('all', 'Matrix'), '/api/media?name=Matrix')
   assert.equal(mediaPath('series', 'A & B'), '/api/media?type=series&name=A+%26+B')
+})
+
+test('handled editing events never close a dialog or move remote focus', () => {
+  const { element, document } = setup()
+  element('pdlg')
+  const input = element('pname', 'INPUT')
+  input.focus()
+  remoteKey({ keyCode: 10009, defaultPrevented: true, preventDefault() { assert.fail('already handled') } }, () => assert.fail('editing closed the form'))
+  assert.equal(document.activeElement, input)
+})
+
+test('read-only dialog fields allow horizontal remote navigation', () => {
+  const { elements, element, document } = setup()
+  element('vdlg')
+  elements['#vurl'].readOnly = true
+  elements['#vurl'].focus()
+  remoteKey({ key: 'ArrowRight', preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vclose'])
+})
+
+
+test('locked required TV fields prevent submitting an empty form and enter editing', () => {
+  var prevented = false, stopped = false, edited = false, focused = false, reported = false
+  var empty = { value: '', click() { edited = true }, focus() { focused = true }, reportValidity() { reported = true } }
+  validateInputs({ target: { querySelectorAll: () => [{ value: 'ready' }, empty] },
+    preventDefault() { prevented = true }, stopPropagation() { stopped = true } })
+  assert.ok(prevented && stopped && edited && focused && reported)
+  validateInputs({ target: { querySelectorAll: () => [{ value: 'ready' }] },
+    preventDefault() { assert.fail('valid form blocked') } })
 })

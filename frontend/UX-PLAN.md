@@ -1,0 +1,48 @@
+# UX improvements
+
+## Scope and decisions
+
+Implement four independently buildable commits. Tier 1: frontend and existing Tizen
+navigation only; no API, storage, schema or dependency changes. Phase 5 (duplicate
+results and grouping) is deferred. Do not modify the existing untracked .claude/
+folder or the commit already ahead of origin/main.
+
+Target flows: navigate to an input without editing, activate with click/OK, type,
+leave editing without losing text, reopen; Back closes the current interaction
+before asking to leave the packaged app; TV selectors preview then confirm or
+cancel; primary playback actions stay direct and unambiguous.
+
+1. Inputs: shared Input in search, profiles, sources, URL and server forms; TV
+   read-only navigation with explicit editing, native desktop/touch inputs.
+   Verify all forms, text preservation, physical typing and remote focus.
+2. Exit: a React confirmation at packaged Tizen root; one Back action per layer,
+   safe initial focus, existing hide action only after confirmation.
+   Verify cancel/confirm, dialogs, editing and background pause.
+3. Selectors: shared Select uses a TV listbox with a draft; native elsewhere.
+   Audit all consumers including subtitles, hidden controls and redundant paths.
+   Verify arrows/OK/Back, disabled options, long lists and focus restoration.
+4. Flows/icons: direct torrent playback when one file is unambiguous, retain the
+   file picker otherwise; player focuses playback when a URL already exists;
+   familiar playback/close icons, visible labels for consequential actions,
+   distinguish opening a URL from playback, retain navigation labels.
+   Verify playback, resume, multi-file fallback, stateful icons and responsive UI.
+
+Budget: frontend/src/{app.jsx,remote.js,dialog.js,styles.css}, affected components
+(Input, Select, exit confirmation, header/navigation, forms, player, torrent,
+Downloads, TitleDrawer), frontend/player.test.mjs and relevant existing tests,
+tizen/{start.js,tizen.test.mjs,README.md}, frontend/AGENTS.md and this log.
+Generated assets and root index.html are rebuilt per commit, never hand-edited.
+
+## Verification
+
+Each phase: relevant behavior checks, full frontend tests and web/Tizen builds.
+Serve over HTTP; inspect 390, 768, 1366 and 1920 px (TV UA), remote arrows,
+Enter and Back. Browser automation cannot prove the native Tizen keyboard,
+codecs or installation: those need the physical TV. No deployment in this task.
+
+## Results
+
+- Phase 1: complete. 71 tests passed; web and unsigned Tizen builds passed.
+  Chrome over HTTP checked search, URL, profile and source forms at 390/768/1366
+  and 1920 px (TV UA), required-field validation, click/OK activation, physical
+  typing and Back preserving text. Native Tizen keyboard remains a device check.

@@ -237,6 +237,12 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   with an HTTPS/CORS TorrServer. Rollout and later audio gates are recorded in `infra/ADR.md`.
 
 ## Remote navigation and dialogs
+
+- Editable fields use `Input`: TV navigation is read-only until click/OK or physical typing;
+  Back leaves editing without clearing text. Blur restores navigation mode.
+  `validateInputs` checks required locked fields before form submission. Desktop/touch stay native.
+  Handled input events must not reach root Back or dialog navigation.
+
 Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
 - Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
   Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (opens `TorrentDialog`).

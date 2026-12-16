@@ -58,6 +58,8 @@ This is a personal developer installation, not a Samsung Store submission.
 
 ## Remote and playback
 
+- Text fields enter editing only on click/OK or physical typing. Back leaves editing
+  without clearing the value; moving away restores navigation mode.
 - Initial focus is Search. Down enters the grid; Up from its first row returns to Search.
 - Header: Left/Right moves between controls, wrapping at the ends. Up/Down changes
   a native selector's value; OK opens/accepts it. In editable text fields Left/Right

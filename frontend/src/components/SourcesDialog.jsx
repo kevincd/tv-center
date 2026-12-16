@@ -1,3 +1,4 @@
+import { Input } from './Input.jsx'
 import React, { useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 
@@ -35,7 +36,7 @@ export function SourcesDialog ({ sources, onAdd, onRemove, onClose }) {
       })}
       {fields.map(function (f) {
         return <label key={f[0]} htmlFor={'s' + f[0]}>{f[1]}
-          <input id={'s' + f[0]} autoComplete="off" placeholder={f[2]} required={f[0] !== 'results' && f[0] !== 'size'} value={form[f[0]]}
+          <Input id={'s' + f[0]} autoComplete="off" placeholder={f[2]} required={f[0] !== 'results' && f[0] !== 'size'} value={form[f[0]]}
             onChange={function (e) { var next = Object.assign({}, form); next[f[0]] = e.target.value; setForm(next) }} />
         </label>
       })}

@@ -1,3 +1,4 @@
+import { Input } from './Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 import { torrRequest } from '../torrserver.js'
@@ -79,7 +80,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
-      <input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
+      <Input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
       {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
       <div className="row">
         <button type="submit" disabled={adding}>Reproducir</button>

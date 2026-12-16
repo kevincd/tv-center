@@ -1,3 +1,4 @@
+import { Input } from './Input.jsx'
 import React, { useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 
@@ -21,7 +22,7 @@ export function ProfileDialog ({ onSave, onClose }) {
     <form id="pform" onSubmit={save}>
       <strong id="pheading">Nuevo usuario anónimo</strong>
       <label htmlFor="pname">Alias (sin contraseña)</label>
-      <input id="pname" maxLength={40} required autoComplete="off" placeholder="Usuario 1" value={name} onChange={function (e) { setName(e.target.value) }} />
+      <Input id="pname" maxLength={40} required autoComplete="off" placeholder="Usuario 1" value={name} onChange={function (e) { setName(e.target.value) }} />
       <span>Los perfiles y sus listas son compartidos desde cualquier dispositivo o red, sin contraseña.</span>
       <span id="pstatus" role="status" aria-live="polite">{status}</span>
       <div className="row">

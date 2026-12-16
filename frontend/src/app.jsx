@@ -1,3 +1,4 @@
+import { Input } from './components/Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
 import { FilterSheet } from './components/FilterSheet.jsx'
@@ -13,7 +14,7 @@ import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
 import { mediaPath } from './media.js'
 import { remember } from './cache.js'
-import { remoteKey } from './remote.js'
+import { remoteKey, validateInputs } from './remote.js'
 import { rememberedServer } from './config.js'
 import { torrRequest, torrentStream } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
@@ -307,7 +308,11 @@ function App () {
     }
     if (document.documentElement.classList.contains('tv') && document.activeElement === document.body) document.querySelector('#q').focus()
     document.addEventListener('keydown', onKey)
-    return function () { document.removeEventListener('keydown', onKey) }
+    document.addEventListener('submit', validateInputs, true)
+    return function () {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('submit', validateInputs, true)
+    }
   }, [])
 
   var page = catalogPage(items, metadata, filters, imdb)
@@ -338,12 +343,12 @@ function App () {
     <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
       onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       profile={profile} panel={panel} onPanel={setPanel} onPlay={function () { setPlayer({ url: '' }) }}>
-      <input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar fuentes…'}
+      <Input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar fuentes…'}
         maxLength={imdb ? 200 : undefined} value={draft} onChange={function (e) {
           setDraft(e.target.value)
           setView('catalog')
         }} onKeyDown={function (e) {
-          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); setDraft(''); changeFilters({ query: '' }) }
+          if (e.key === 'Escape' || e.keyCode === 10009) { e.preventDefault(); e.stopPropagation(); setDraft(''); changeFilters({ query: '' }) }
           if (e.key === 'Enter' || e.keyCode === 13) { clearTimeout(searchTimer.current); changeFilters({ query: draft.trim() }) }
         }} />
     </AppHeader>

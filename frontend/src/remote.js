@@ -1,4 +1,5 @@
 export function remoteKey (e, closeDialog) {
+  if (e.defaultPrevented) return
   var $ = function (selector) { return document.querySelector(selector) }
   var key = { 13: 'Enter', 27: 'Escape', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 10009: 'Escape', 10252: 'MediaPlayPause' }[e.keyCode] || e.key
   var dialog = $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg') || $('#fsheet') || $('#hpanel')
@@ -16,7 +17,7 @@ export function remoteKey (e, closeDialog) {
   if (dialog) {
     var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, select:not(:disabled), a[href], video'))
     var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[key]
-    if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight')) return
+    if (a.tagName === 'INPUT' && !a.readOnly && (key === 'ArrowLeft' || key === 'ArrowRight')) return
     if (a.tagName === 'SELECT' && key !== 'Tab' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
     if (a.tagName === 'VIDEO' && key !== 'Tab' && key !== 'ArrowUp' && key !== 'ArrowDown') return
     if (key === 'Tab') step = e.shiftKey ? -1 : 1
@@ -55,4 +56,15 @@ export function remoteKey (e, closeDialog) {
   if (n < 0) return (section.id === 'grid' && key === 'ArrowUp' && other || $('#q')).focus()
   if (cards[n]) cards[n].focus()
   else if (section.id === 'continue' && key === 'ArrowDown' && other) other.focus()
+}
+
+// Read-only TV navigation must not bypass required-field validation on submit.
+export function validateInputs (event) {
+  var empty = Array.prototype.find.call(event.target.querySelectorAll('input[data-tv-input][required]'), function (input) { return !input.value })
+  if (!empty) return
+  event.preventDefault()
+  event.stopPropagation()
+  empty.click()
+  empty.focus()
+  empty.reportValidity()
 }
