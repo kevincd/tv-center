@@ -12,6 +12,6 @@ export function BottomNav ({ view, type, lists, onCatalog, onList, onPlay }) {
     {item('Inicio', icons.home, view === 'catalog' && type === 'all', function () { onCatalog('all') })}
     {item('Mi lista', icons.list, view === 'favorites', function () { onList('favorites') }, !lists)}
     {item('Descargas', <><path d="M12 4v11m-5-5 5 5 5-5" /><path d="M5 20h14" /></>, view === 'downloads', function () { onList('downloads') })}
-    {item('Abrir URL', <><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4z" /></>, false, onPlay)}
+    {item('Abrir URL', icons.link, false, onPlay)}
   </nav>
 }

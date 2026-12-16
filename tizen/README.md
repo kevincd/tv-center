@@ -68,6 +68,9 @@ This is a personal developer installation, not a Samsung Store submission.
   button to the right; Left returns to the card.
 - Dialogs: arrows move between buttons. Selectors use the same explicit
   open/preview/confirm behavior as the header. Back closes the topmost dialog and restores focus.
+- Playback: a torrent's Reproducir action and download cards start a single
+  video directly; multiple unknown videos keep the file picker. Episode releases
+  require the matching episode. Pause/continue icons follow the actual video state.
 - Player: Up/Down leaves the video to reach buttons and subtitles. Pause/resume
   and ten-second seek buttons work with both clicks and OK. The remote's
   Play/Pause key toggles playback. Backgrounding the app pauses the video and
@@ -103,8 +106,8 @@ Verify the actual Origin and live requests with the TV Web Inspector after deplo
 ## Verification and rollback
 
 Unit tests cover key-code fallback, focus recovery, header/download navigation,
-player escape via Up/Down, media key dispatch, startup, background pause and root
-Back. Build and inspect both outputs. Serve the frontend over HTTP at 390, 1366
+player escape via Up/Down, media key dispatch, startup, background pause,
+root Back confirmation and strict direct-file selection. Build and inspect both outputs. Serve the frontend over HTTP at 390, 1366
 and 1920 pixels (TV UA for the latter), checking clicks, arrows, OK and Back.
 
 Before calling the TV app ready, install the signed WGT on the Q70A and verify

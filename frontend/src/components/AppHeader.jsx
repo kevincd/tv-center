@@ -2,6 +2,10 @@ import React from 'react'
 import { Button } from './Button.jsx'
 
 export var icons = {
+  play: <path d="m9 5 11 7-11 7z" />,
+  pause: <><path d="M8 5v14M16 5v14" /></>,
+  refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1" /></>,
+  link: <><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M13 18a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1" /></>,
   home: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></>,
   list: <path d="M6 3h12v18l-6-4-6 4z" />
 }
@@ -42,8 +46,8 @@ export function AppHeader ({ view, type, typeSupported, onCatalog, onList, lists
         <kbd aria-hidden="true">Ctrl K</kbd>
       </div>
       <div className="header-actions">
-        <Button id="vopen" variant="icon" aria-label="Reproducir desde URL o magnet" title="Reproducir desde URL o magnet" onClick={onPlay}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" /></svg>
+        <Button id="vopen" variant="icon" aria-label="Abrir URL o magnet" title="Abrir URL o magnet" onClick={onPlay}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{icons.link}</svg>
         </Button>
         <Button id="settings" variant="icon" aria-label="Ajustes y fuentes" title="Ajustes y fuentes" aria-haspopup="dialog"
           aria-expanded={panel === 'settings'} onClick={function () { onPanel('settings') }}>

@@ -1,3 +1,5 @@
+import { Button } from './Button.jsx'
+import { icons } from './AppHeader.jsx'
 import { Input } from './Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
@@ -8,6 +10,7 @@ import { SubtitleControls } from './SubtitleControls.jsx'
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
+  var [paused, setPaused] = useState(true)
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
@@ -17,7 +20,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     lastReport.current = Date.now()
     onProgress(Math.min(video.currentTime, video.duration), video.duration)
   }
-  useDialogFocus('#vurl', '#vopen')
+  useDialogFocus(initialUrl ? '#player' : '#vurl', '#vopen')
   function togglePlayback () {
     var video = videoRef.current
     if (!video.getAttribute('src')) return
@@ -84,13 +87,16 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
       <div className="row">
         <button type="submit" disabled={adding}>Reproducir</button>
-        <button id="vpause" type="button" onClick={togglePlayback}>Pausar / continuar</button>
-        <button type="button" onClick={function () { seek(-10) }}>Retroceder 10 s</button>
-        <button type="button" onClick={function () { seek(10) }}>Avanzar 10 s</button>
-        <button id="vclose" type="button" onClick={onClose}>Cerrar</button>
+        <Button id="vpause" variant="icon" disabled={!playingUrl || adding} aria-label={paused ? 'Continuar reproducción' : 'Pausar reproducción'} title={paused ? 'Continuar' : 'Pausar'} onClick={togglePlayback}>
+          <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{paused ? icons.play : icons.pause}</svg>
+        </Button>
+        <Button disabled={!playingUrl || adding} aria-label="Retroceder 10 segundos" onClick={function () { seek(-10) }}><span aria-hidden="true">↶</span> 10 s</Button>
+        <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
+        <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       </div>
       <video id="player" ref={videoRef} controls playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
-        onPlaying={function () { setStatus('') }} onPause={report} onEnded={report}
+        onPlay={function () { setPaused(false) }} onPlaying={function () { setStatus('') }}
+        onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />

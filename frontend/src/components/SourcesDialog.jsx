@@ -1,3 +1,4 @@
+import { Button } from './Button.jsx'
 import { Input } from './Input.jsx'
 import React, { useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
@@ -43,7 +44,7 @@ export function SourcesDialog ({ sources, onAdd, onRemove, onClose }) {
       <span id="sstatus" role="status" aria-live="polite">{status}</span>
       <div className="row">
         <button id="ssave" type="submit" disabled={busy}>Añadir fuente</button>
-        <button id="sclose" type="button" onClick={onClose}>Cerrar</button>
+        <Button id="sclose" variant="icon" className="dialog-close" aria-label="Cerrar fuentes" onClick={onClose}>×</Button>
       </div>
     </form>
   </section>

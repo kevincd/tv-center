@@ -1,5 +1,7 @@
 import { Input } from './Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
+import { Button } from './Button.jsx'
+import { icons } from './AppHeader.jsx'
 import { fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from '../torrserver.js'
@@ -65,9 +67,9 @@ export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClos
         var files = videoFiles(data)
         if (item.autoplay && !played.current && files.length) { // autoplay: play the drawer's episode or the main video once
           played.current = true
-          var auto = pickVideo(files, item.autoplay.episode)
+          var auto = pickVideo(files, item.autoplay.episode, item.autoplay.single)
           if (auto) { onPlay(torrentStream(base, data.hash, auto.id), auto); return }
-          setStatus('No encuentro ese episodio en la fuente. Elige el archivo.')
+          setStatus(item.autoplay.episode ? 'No encuentro ese episodio en la fuente. Elige el archivo.' : 'Hay varios archivos de vídeo. Elige cuál reproducir.')
         } else if (!(played.current && files.length)) {
           setStatus(files.length ? '' : item.autoplay ? 'Preparando reproducción… buscando los archivos de la fuente.' : 'No hay archivos de vídeo disponibles todavía. Comprueba los peers y reintenta.')
         }
@@ -88,13 +90,13 @@ export function DownloadDialog ({ base, item, progress, onPlay, onRemove, onClos
           {seen ? ' · ' + (seen.finished ? 'Visto' : 'Visto ' + Math.round(100 * seen.position / seen.duration) + '%') : ''}</button>
       })}</div>
       <div className="row">
-        <button onClick={function () { setStatus('Buscando archivos…'); setRefresh(function (n) { return n + 1 }) }}>Actualizar archivos</button>
+        <Button onClick={function () { setStatus('Buscando archivos…'); setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar archivos</Button>
         <button id="dremove" disabled={removing} onClick={function () {
           setRemoving(true)
           setStatus('Eliminando…')
           torrRequest(base, 'rem', item).then(onRemove).catch(function (error) { setStatus(error.message); setRemoving(false) })
         }}>{removing ? 'Eliminando…' : 'Eliminar descarga'}</button>
-        <button id="dclose" onClick={onClose}>Cerrar</button>
+        <Button id="dclose" variant="icon" className="dialog-close" aria-label="Cerrar descarga" onClick={onClose}>×</Button>
       </div>
     </div>
   </section>

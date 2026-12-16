@@ -6,6 +6,7 @@ import { useDialogFocus } from '../dialog.js'
 import { genreLabel, parseReleaseName, rankSources } from '../filters.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
+import { icons } from './AppHeader.jsx'
 import { Select } from './Select.jsx'
 
 function duration (runtime) {
@@ -99,7 +100,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     onClick={function (e) { if (e.target === e.currentTarget) onClose() }}>
     <div className="drawer">
       <div className="drawer-hero" style={{ backgroundImage: 'url("' + ((meta && meta.background) || item.poster || '') + '")' }}>
-        <Button id="mclose" variant="icon" aria-label="Cerrar ficha" onClick={onClose}>✕</Button>
+        <Button id="mclose" variant="icon" aria-label="Cerrar ficha" onClick={onClose}>×</Button>
         <div>
           <small>{[label, item.year, runtime].filter(Boolean).join(' · ')}</small>
           <h2>{item.title}</h2>
@@ -108,7 +109,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
       <div className="drawer-body">
         <div className="drawer-actions">
           <Button variant="primary" className="drawer-play" disabled={!best} onClick={function () { play(best.item) }}>
-            ▶ Reproducir mejor fuente{episode ? ' · ' + episodeLabel(episode) : ''}
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>Reproducir mejor fuente{episode ? ' · ' + episodeLabel(episode) : ''}
           </Button>
           <Button aria-pressed={!!favorite} disabled={!lists || busy || (!favorite && !best)} onClick={function () { toggle('favorites', favorite || best.item) }}>
             {favorite ? '✓ En mi lista' : '+ Mi lista'}

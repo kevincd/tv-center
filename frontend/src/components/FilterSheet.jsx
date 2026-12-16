@@ -13,6 +13,7 @@ export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange,
     onClick={function (e) { if (e.target === e.currentTarget) onClose() }}>
     <div className="sheet">
       <h2 id="fsheet-title">Filtros</h2>
+      <Button variant="icon" className="dialog-close" aria-label="Cerrar filtros" onClick={onClose}>×</Button>
       {Object.keys(genres).length > 0 && <div className="genres" role="group" aria-label="Géneros">
         <Chip pressed={!draft.genre} onClick={function () { set({ genre: '' }) }}>Todos</Chip>
         {Object.keys(genres).map(function (key) {

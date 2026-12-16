@@ -9,7 +9,7 @@ export function HeaderPanel ({ title, initial, trigger, onClose, children }) {
     <div className="header-panel">
       <h2 id="htitle">{title}</h2>
       {children}
-      <Button onClick={onClose}>Cerrar</Button>
+      <Button variant="icon" className="dialog-close" aria-label="Cerrar panel" onClick={onClose}>×</Button>
     </div>
   </section>
 }

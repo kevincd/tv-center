@@ -159,3 +159,13 @@ test('pickVideo plays the requested episode or the largest file, and gives up wh
   assert.equal(pickVideo(files, { season: 2, episode: 6 }), null)
   assert.equal(pickVideo([]), null)
 })
+
+
+test('direct playback requires one video or an identified episode instead of guessing', () => {
+  var files = [{ id: 2, path: 'Movie.mp4', length: 100 }, { id: 7, path: 'Other.mp4', length: 200 }]
+  assert.equal(pickVideo(files, null, true), null)
+  assert.equal(pickVideo([files[0]], null, true).id, 2)
+  assert.equal(pickVideo([], null, true), null)
+  assert.equal(pickVideo([{ id: 8, path: 'Show.S02E05.mp4' }, files[0]], { season: 2, episode: 5 }, true).id, 8)
+  assert.equal(pickVideo([files[0]], { season: 2, episode: 5 }, true), null)
+})

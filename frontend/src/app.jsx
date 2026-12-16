@@ -267,9 +267,9 @@ function App () {
     var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
     if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
   }
-  function playSource (source, episode) { // rejects with a Spanish message for the caller to show
+  function playSource (source, episode, single) { // rejects with a Spanish message for the caller to show
     return torrRequest(server, 'add', source).then(function (result) {
-      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source } }))
+      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single } }))
     })
   }
   function resumeProgress (entry) {
@@ -414,7 +414,7 @@ function App () {
       {filtered && visible.length > 0 && <Button className="clear-filters" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button>}
     </div>}
     <p className="sr-only" role="status" aria-live="polite">{view === 'catalog' && !gridStatus ? count : ''}</p>
-    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={setDownload} /> : <main id="grid" className="container" aria-busy={loading}>{loading ? skeletons : failed ? <div className="empty-catalog" role="alert">
+    {view === 'downloads' ? <Downloads key={removed} base={server} onServer={function (value) { setServer(value); setDownload(null) }} onOpen={function (item) { setDownload(Object.assign({}, item, { autoplay: { single: true } })) }} /> : <main id="grid" className="container" aria-busy={loading}>{loading ? skeletons : failed ? <div className="empty-catalog" role="alert">
       <h2>No se pudo cargar el catálogo</h2>
       <p>{searchStatus}</p>
       <Button className="clear-filters" onClick={function () { setRetry(retry + 1) }}>Reintentar</Button>
@@ -445,7 +445,10 @@ function App () {
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress}
       onPlay={playSource} onToggle={toggleWithToast} onSelect={setTorrent} onClose={closeMedia} />}
-    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={function (name) { return toggleWithToast(name, torrent) }} onDownload={function (item) {
+    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={function (name) { return toggleWithToast(name, torrent) }} onPlay={function (item) {
+      var release = parseReleaseName(item.title)
+      return playSource(item, release.episode ? { season: release.season, episode: release.episode } : null, true).then(function () { setTorrent(null) })
+    }} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {

@@ -334,3 +334,17 @@
   .tv-select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px }
   #filters #type { display: none }
   @media (max-width: 767px) { #filters #type { display: flex } }
+
+  .control-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; margin-right: 6px }
+  .button-icon .control-icon { margin-right: 0 }
+  .dialog-close { position: absolute; top: 12px; right: 12px; min-width: 44px; min-height: 44px; font-size: 26px; line-height: 1 }
+  #tdlg .box, #vform, #sform, .header-panel, .sheet { position: relative }
+  #tdlg .box > strong, #vheading, #sheading, .header-panel h2, #fsheet-title { padding-right: 48px; min-height: 32px }
+  #tdlg .row > .dialog-close { flex: none }
+  .source-play { min-width: 44px; min-height: 44px }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .header-row { height: auto; flex-wrap: wrap; padding: 8px 0; gap: 8px }
+    header nav { order: 1; width: 100%; justify-content: space-between }
+    header nav svg { display: none }
+    .nav-label { position: static; width: auto; height: auto; overflow: visible; clip: auto }
+  }

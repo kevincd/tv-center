@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { Button } from './Button.jsx'
+import { icons } from './AppHeader.jsx'
 import { Select } from './Select.jsx'
 import { torrRequest } from '../torrserver.js'
 
@@ -50,7 +52,7 @@ export function SubtitleControls ({ source, videoRef }) {
         <option value="">Desactivados</option>
         {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : '') + track.name}</option> })}
       </Select></label>
-      <button type="button" disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}>Actualizar subtítulos</button>
+      <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
     </div>
     <span id="substatus" role="status" aria-live="polite">{status}</span>
   </div>

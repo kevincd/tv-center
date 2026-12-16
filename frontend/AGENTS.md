@@ -183,6 +183,9 @@ Files: `src/torrserver.js`, `components/Downloads.jsx` (`Downloads`, `DownloadDi
 Infra side: `infra/AGENTS.md`. Tests: `torrserver.test.mjs`.
 
 Business rules:
+- "Reproducir" in `TorrentDialog` uses the existing autoplay pipeline, requiring
+  a single video or the episode parsed from the release name; multiple unknown
+  videos keep the file picker. Download cards use the single-video shortcut too.
 - "Descargar" in `TorrentDialog` sends the magnet to TorrServer, then switches to `view = 'downloads'` and
   opens that download. No profile or Worker is needed; downloads belong to the TorrServer, not to a profile.
 - `Ver → Descargas` lists the server's torrents (including earlier visits) every 5 s; a card opens
@@ -262,17 +265,18 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
   Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
-  Left/Right stay native in inputs. Selects keep native Up/Down/Enter; Left/Right leave the selector so a
-  TV remote can reach adjacent controls without Tab. A focused `<video>` keeps native keys except
+  Left/Right stay native in editable inputs. Native selectors keep their platform
+  keys; TV selectors are buttons until opened and their modal handles preview/commit.
+  A focused `<video>` keeps native keys except
   Tab/Up/Down, which leave it. `MediaPlayPause`/10252 activates `#vpause`.
 - `TorrentDialog` and `DownloadDialog` share id `#tdlg` (never open together).
 - Dialogs render as `<section id=… className="open" role="dialog" aria-modal="true">`.
   | Dialog | Id | Initial focus | Focus returns to |
   |---|---|---|---|
   | HeaderPanel | `#hpanel` | `#view` or first profile button | previous, else `#settings` or `#profile` |
-  | TorrentDialog | `#tdlg` | `#tdownload` | previous element, else `.card, #q` |
+  | TorrentDialog | `#tdlg` | `#tplay` | previous element, else `.card, #q` |
   | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
-  | PlayerDialog | `#vdlg` | `#vurl` | previous, else `#vopen` |
+  | PlayerDialog | `#vdlg` | `#player` with a URL, else `#vurl` | previous, else `#vopen` |
   | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
   | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
   | FilterSheet (phones) | `#fsheet` | `#fapply` | previous, else `.filters-button` |
@@ -286,8 +290,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Breakpoints (redesign phase 7): desktop ≥ 1024 px, tablet 768–1023 px, phone < 768 px. The TV is desktop width.
 - `#grid.container` uses auto-fill with a 176px minimum; phones use 3 fixed columns and show only the rating badge.
   Downloads retain separate text cards. Remote navigation reads the columns from `#grid`.
-- Header is sticky by default (focused cards scroll into view below it). Tablet: section buttons are icon-only
-  (`.nav-label` stays for screen readers) and filter selects take their own line.
+- Header is sticky by default (focused cards scroll into view below it). Tablet:
+  section labels stay visible in a second header row and filter selects
+  take their own line.
 - Phone: logo + settings + avatar, full-width search; type chips + "Filtros · N" (`FilterSheet`, `#fsheet`: genres,
   language, quality, order; Aplicar/Limpiar; defaults are not counted). `BottomNav` (`#bottom-nav`, 72 px + safe area,
   phones only) has Inicio, Mi lista, Descargas (TorrServer view) and Abrir URL; the body gets matching bottom padding.
@@ -323,3 +328,13 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   Missing metadata never blocks unfiltered results.
 - If media list loading fails, switch to RarBg so static torrent browsing remains available.
 - Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh.
+
+## UX controls
+
+- Familiar playback and close actions use icons with Spanish accessible names.
+  Close buttons sit at the top right with at least 44 px targets; Cancelar and
+  consequential actions keep visible text. SVGs reuse the existing icons export
+  in AppHeader. URL opening uses the link symbol, distinct from playback.
+- Player pause/continue icon follows native media events; seek keeps a visible
+  10 s label. A supplied URL initially focuses the player, never the URL input.
+- Optional browser regression check: see UX-PLAN.md and ux-check.cjs.

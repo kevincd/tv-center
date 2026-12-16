@@ -27,7 +27,7 @@ cancel; primary playback actions stay direct and unambiguous.
    distinguish opening a URL from playback, retain navigation labels.
    Verify playback, resume, multi-file fallback, stateful icons and responsive UI.
 
-Budget: frontend/src/{app.jsx,remote.js,dialog.js,styles.css}, affected components
+Budget: frontend/src/{app.jsx,remote.js,dialog.js,styles.css,torrserver.js}, affected components
 (Input, Select, exit confirmation, header/navigation, forms, player, torrent,
 Downloads, TitleDrawer), frontend/player.test.mjs, frontend/ux-check.cjs and relevant existing tests,
 tizen/{start.js,tizen.test.mjs,README.md}, frontend/AGENTS.md and this log.
@@ -63,3 +63,27 @@ codecs or installation: those need the physical TV. No deployment in this task.
   Subtitle selectors now share Select. Duplicate desktop type chips were removed;
   settings view selection closes the panel. Other navigation paths remain because
   settings also exposes downloads/wishlist and mobile has its own navigation.
+
+- Phase 4 decision: extend the existing pickVideo helper with a strict single-file
+  argument for direct torrent/download actions; drawer playback keeps its existing
+  largest-file default. Explicit episodes still require a matching filename.
+
+- Phase 4: complete. 74 tests passed; web and unsigned Tizen builds passed.
+  Browser assertions passed at 390/768/1366/1920 px for inputs/selectors and
+  playback with a local 60-second H.264 MP4 served with HTTP byte ranges:
+  saved position resumes five seconds earlier, native play/pause events update
+  the icon, seek buttons work, subtitles leave playback position unchanged,
+  add failures permit retry, multiple videos keep the picker, downloads with one
+  video play directly, and episode releases pick the matching file. API and
+  TorrServer were deterministic fixtures; no live data was changed.
+  Screenshots of catalog, torrent actions, player and file picker were inspected.
+  A global button display rule exposed the phone filter button on desktop during
+  review; it was removed and the browser self-check now guards that visibility.
+
+## Remaining checks
+
+All four phases are committed separately; phase 5 remains deferred. No backend,
+live-service or deployment checks were run because no backend contract changed.
+Physical TV verification is still required for the native keyboard, remote/IME
+Back handling, actual hide/reopen behavior and device codecs. The generated WGT
+is unsigned and requires the existing signing/install process before device QA.

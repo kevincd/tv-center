@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
+import { Button } from './Button.jsx'
+import { icons } from './AppHeader.jsx'
 import { listNames } from '../api.js'
 import { useDialogFocus } from '../dialog.js'
 
-export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClose }) {
+export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onPlay, onClose }) {
   var [downloading, setDownloading] = useState(false)
   var [copied, setCopied] = useState(false)
   var [status, setStatus] = useState('')
-  useDialogFocus('#tdownload', '.card, #q')
+  useDialogFocus('#tplay', '.card, #q')
   function copyMagnet () {
     var input = document.getElementById('tmagnet')
     input.select()
@@ -28,13 +30,18 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onClos
       })}</div>
       <span id="tstatus" role="status" aria-live="polite">{status || (lists ? 'Visto es una marca manual.' : 'Selecciona un usuario para guardar tus listas.')}</span>
       <div className="row">
+        <Button id="tplay" variant="primary" disabled={downloading} onClick={function () {
+          setDownloading(true)
+          setStatus('Preparando reproducción…')
+          onPlay(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
+        }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>{downloading ? 'Preparando…' : 'Reproducir'}</Button>
         <button id="tdownload" disabled={downloading} onClick={function () {
           setDownloading(true)
           setStatus('Enviando fuente…')
           onDownload(item).catch(function (error) { setStatus(error.message); setDownloading(false) })
         }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>
-        <button id="tclose" onClick={onClose}>Cerrar</button>
+        <Button id="tclose" variant="icon" className="dialog-close" aria-label="Cerrar fuente" onClick={onClose}>×</Button>
       </div>
     </div>
   </section>
