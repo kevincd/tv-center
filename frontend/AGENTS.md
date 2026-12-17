@@ -63,13 +63,13 @@ Business rules:
   declared incompatible variants are excluded. `all` removes the language condition.
 - `keep` retains the legacy source-marker rules for older callers. App searches use `includeUnknown: true`,
   retain unknowns, and apply the shared evaluator when rendering. RarBg combines language discovery and
-  unfiltered results (deduplicated, maximum 48), preserving success if either query fails. Its language
+  unfiltered results (deduplicated, maximum 250), preserving success if either query fails. Its language
   parameter helps discovery only; it is never evidence. Candidates take priority over unknowns at the cap.
 - Minimum seeds applies to direct searches; drawer candidates below it require explicit disclosure and
   never back the primary action. Quality is required for drawer recommendations.
 - Empty query: The RarBg browses the top seeded titles of the language; the other sources need a term
   and search the language's `query` (`castellano`, `english`, `rus`) or `1080p` (all).
-- Results are filtered and capped at 48. One card per torrent, so the same title can repeat.
+- Results are filtered and capped at 250. One card per torrent, so the same title can repeat.
 - `#type` filters the source query: Todos (`all`, default), Películas (`movie`), Series (`series`). Changing
   it starts a new search. Never filter returned torrents by Cinemeta's classification: unidentified results
   must remain visible. RarBg uses `category=movies,tv|movies|tv`; YourBittorrent uses no category, `1` or `3`.
@@ -77,14 +77,14 @@ Business rules:
   supported type query. The chosen type is retained for returning to a supported catalog source.
 
 Sources (client-side, must allow CORS):
-- The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=&language=Spanish|English|Russian&min_seeders=N`.
+- The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=250&q=&language=Spanish|English|Russian&min_seeders=N`.
   Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`. No key, 30 req/min. If the direct request fails
   (some Spanish ISP DNS resolve it to 127.0.0.1), the same query string is retried via `options.proxy`
   = `apiBase && apiBase + '/api/rarbg'`; Pages has no API and never retries a relative proxy.
-- YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=` plus optional
+- YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=250&q=` plus optional
   `category=1` (movies) or `category=3` (television). Returns `infohash`,
   `magnet`, `seeds`, `size_bytes`.
-- torrents-csv: `https://torrents-csv.com/service/search?size=48&q=`. Returns `infohash`, `name`,
+- torrents-csv: `https://torrents-csv.com/service/search?size=250&q=`. Returns `infohash`, `name`,
   `size_bytes`, `seeders` (max 25). The magnet is built with `magnetFor` (3 public trackers).
 - Do NOT use: knaben, apibay.org, yts.mx (no CORS), solidtorrents/bitsearch (unreachable),
   public CORS proxies (rate-limited or key-gated).
@@ -232,7 +232,13 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
 - `#vfullscreen` expands the player to the app viewport with controls/subtitles overlaid; Back first
   restores the compact view (an open subtitle selector keeps priority). No native Fullscreen API required.
-  TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop.
+  `#vrestart` seeks to zero, cancels any pending resume seek, reports progress and resumes playback;
+  the same button remains available in compact and fullscreen views.
+  Fullscreen controls hide after 4 s while playing, remain visible when paused and reappear on
+  keyboard/remote or pointer activity. The first ordinary key/click only reveals them; Back and
+  Play/Pause retain their actions. Open selectors prevent hiding; focus returns to Pause on reveal.
+  TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop
+  only in compact view.
 - No transcoding: the TV browser must support the container and codecs.
 - External subtitles (phase 1): `SubtitleControls` lists `GET <base>/subs/<hash>/<file>` and fetches only the
   selected track with `?track=<index>&format=vtt&encoding=utf8`. File and track IDs are TorrServer's returned

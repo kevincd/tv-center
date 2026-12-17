@@ -80,5 +80,5 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 
 ## Known limitations (global)
 - Profiles, lists and custom sources are shared without authentication: any visitor can change them.
-- No pagination: one page per source, capped at 48 cards. The same title can appear once per torrent.
+- No pagination: one page per source, capped at 250 cards. The same title can appear once per torrent.
 - These are public torrent indexes; the content is the source's and the user's responsibility.

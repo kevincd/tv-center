@@ -17,7 +17,7 @@ function getJSON (url) { return fetch(url).then(function (r) { return r.json() }
 function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
   var category = options.type === 'movie' ? 'movies' : options.type === 'series' ? 'tv' : 'movies,tv'
-  var qs = 'category=' + category + '&sort=seeders&limit=50&q=' + enc(q)
+  var qs = 'category=' + category + '&sort=seeders&limit=250&q=' + enc(q)
   if (!options.includeUnknown && lang !== 'all' && lang !== 'vose') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
@@ -31,7 +31,7 @@ function searchRarbg (q, options) {
   })
 }
 function searchYbt (q, options) { // CORS abierto; sin filtro de idioma en el servidor
-  var u = 'https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=' + enc(q)
+  var u = 'https://yourbittorrent.com/api/search.json?sort=seeds&limit=250&q=' + enc(q)
   if (options.type === 'movie') u += '&category=1'
   else if (options.type === 'series') u += '&category=3'
   return getJSON(u).then(function (d) {
@@ -42,7 +42,7 @@ function searchYbt (q, options) { // CORS abierto; sin filtro de idioma en el se
   })
 }
 function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
-  var u = 'https://torrents-csv.com/service/search?size=48&q=' + enc(q)
+  var u = 'https://torrents-csv.com/service/search?size=250&q=' + enc(q)
   return getJSON(u).then(function (d) {
     return (d.torrents || []).map(function (t) {
       var s = t.seeders || 0
@@ -208,9 +208,9 @@ function searchTorrents (options) {
     })
   }
   return load.then(function (items) {
-    if (!options.includeUnknown) return items.filter(function (it) { return keep(it, options) }).slice(0, 48)
+    if (!options.includeUnknown) return items.filter(function (it) { return keep(it, options) }).slice(0, 250)
     var rows = items.filter(function (it) { return it.seeds >= options.minSeeds }).map(function (item) { return { item: item, state: evaluateSource(item, options).state } })
-    return rows.filter(function (row) { return row.state === 'candidate' }).concat(rows.filter(function (row) { return row.state === 'unknown' })).slice(0, 48).map(function (row) { return row.item })
+    return rows.filter(function (row) { return row.state === 'candidate' }).concat(rows.filter(function (row) { return row.state === 'unknown' })).slice(0, 250).map(function (row) { return row.item })
   })
 }
 

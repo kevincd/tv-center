@@ -71,7 +71,7 @@ test('sources without category support retain their query and results when type 
   let calls = mockJSON({ torrents: [{ infohash: hash, name: 'Unknown recording', seeders: 10, size_bytes: 1024 }] })
   const options = { type: 'movie', lang: 'all', languages, minSeeds: 5, query: 'recording' }
   assert.equal((await searchTorrents({ ...options, source: 'csv' })).length, 1)
-  assert.equal(calls[0].href, 'https://torrents-csv.com/service/search?size=48&q=recording')
+  assert.equal(calls[0].href, 'https://torrents-csv.com/service/search?size=250&q=recording')
   calls = mockJSON([{ h: hash, n: 'Unknown recording', s: 10 }])
   const custom = { url: 'https://custom.example/search?q={q}', results: '', hash: 'h', title: 'n', seeds: 's' }
   assert.equal((await searchTorrents({ ...options, source: 'custom', custom })).length, 1)
@@ -582,4 +582,18 @@ test('static RarBg browsing never retries a relative API when no backend is conf
   await assert.rejects(searchTorrents({ source: 'rarbg', proxy: '', lang: 'Spanish', languages, minSeeds: 5, query: 'example' }))
   assert.equal(calls.length, 1)
   assert.equal(new URL(calls[0]).hostname, 'therarbg.to')
+})
+
+
+test('direct catalogs request and retain up to 250 results for both language evaluation paths', async () => {
+  const results = Array.from({ length: 270 }, (_, i) => ({
+    infoHash: i.toString(16).padStart(40, '0'), name: 'Movie English 1080p', seeders: 100
+  }))
+  const calls = mockJSON({ results })
+  for (const includeUnknown of [false, true]) {
+    const items = await searchTorrents({ source: 'rarbg', query: 'Movie', lang: 'all', languages, minSeeds: 5, includeUnknown })
+    assert.equal(items.length, 250)
+    assert.equal(items[249].id, results[249].infoHash)
+  }
+  assert.ok(calls.every(url => url.searchParams.get('limit') === '250'))
 })

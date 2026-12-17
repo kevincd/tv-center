@@ -31,7 +31,7 @@ export function mediaService(repository, fail, fetcher) {
       var item = await repository.get(id)
       if (!item) fail(404, 'Título no encontrado')
       var url = new URL('https://therarbg.to/api/v1/search/')
-      url.search = new URLSearchParams({ q: item.title, category: item.type === 'movie' ? 'movies' : 'tv', sort: 'seeders', limit: '50' })
+      url.search = new URLSearchParams({ q: item.title, category: item.type === 'movie' ? 'movies' : 'tv', sort: 'seeders', limit: '250' })
       var result
       try {
         result = await json(url, 60, fetcher)
@@ -54,7 +54,7 @@ export function mediaService(repository, fail, fetcher) {
         if (seen.has(torrent.id)) return false
         seen.add(torrent.id)
         return true
-      }).sort(function (a, b) { return b.seeds - a.seeds }).slice(0, 48)
+      }).sort(function (a, b) { return b.seeds - a.seeds }).slice(0, 250)
       return { items: torrents }
     }
   }

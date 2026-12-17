@@ -76,7 +76,10 @@ This is a personal developer installation, not a Samsung Store submission.
   video directly; multiple unknown videos keep the file picker. Episode releases
   require the matching episode. Pause/continue icons follow the actual video state.
 - Player: app buttons replace native video controls on TV; initial focus is Pause.
-  Pantalla completa fills the app viewport and keeps playback/subtitle controls available.
+  Reiniciar plays from the beginning and saves position zero in both compact and fullscreen views.
+  Pantalla completa fills the app viewport. Playback/subtitle controls hide after 4 s while playing;
+  paused playback and open selectors keep them visible. Any remote key or pointer activity reveals
+  them; the first ordinary key/click only reveals them, while Back and Play/Pause keep their actions.
   Back first restores the compact view, then closes the player. Up/Down leaves the video to reach buttons and subtitles. Pause/resume
   and ten-second seek buttons work with both clicks and OK. The remote's
   Play/Pause key toggles playback. Backgrounding the app pauses the video and

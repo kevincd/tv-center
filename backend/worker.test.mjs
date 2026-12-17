@@ -339,3 +339,37 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   assert.equal((await f.request('/media/nope/torrents')).status, 404)
   assert.equal((await f.request('/media/tt0133093/torrents?url=https://evil.example')).status, 400)
 })
+
+
+test('IMDb catalog returns the 250 most-voted matches and keeps filters', async function (t) {
+  t.mock.method(globalThis, 'fetch', async function () { return Response.json({ meta: null }) })
+  var f = fixture(t)
+  for (var i = 0; i < 260; i++) {
+    await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt' + (1000000 + i), 'Movie ' + i, 'Movie ' + i, 'movie', 2000, 8, i).run()
+  }
+  var response = await f.request('/media?type=movie&year=2000')
+  assert.equal(response.status, 200)
+  assert.equal(response.data.items.length, 250)
+  assert.equal(response.data.items[0].votes, 259)
+  assert.equal(response.data.items[249].votes, 10)
+  assert.deepEqual((await f.request('/media?type=series')).data.items, [])
+})
+
+
+test('media releases request and retain up to 250 validated sources in seed order', async function (t) {
+  var f = fixture(t)
+  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  t.mock.method(globalThis, 'fetch', async function (value) {
+    var url = new URL(value)
+    if (url.hostname !== 'therarbg.to') return Response.json({ meta: null })
+    assert.equal(url.searchParams.get('limit'), '250')
+    return Response.json({ results: Array.from({ length: 260 }, function (_, i) {
+      return { imdb: 'tt0133093', name: 'The Matrix', infoHash: i.toString(16).padStart(40, '0'), seeders: i }
+    }) })
+  })
+  var response = await f.request('/media/tt0133093/torrents')
+  assert.equal(response.status, 200)
+  assert.equal(response.data.items.length, 250)
+  assert.equal(response.data.items[0].seeds, 259)
+  assert.equal(response.data.items[249].seeds, 10)
+})

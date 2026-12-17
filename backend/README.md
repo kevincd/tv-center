@@ -142,7 +142,7 @@ It does not replace a real Cloudflare deployment or Tizen hardware check.
 Every filter is optional: `type=movie|series`, literal primary/original `name`
 substring (up to 200 characters), minimum `rating` 0–10 (one decimal), exact
 `year` 1800–2100. Unknown/repeated/empty filters return 400. Results are ordered
-by IMDb vote count descending then ID, capped at 24. Fields: `id` (IMDb ID),
+by IMDb vote count descending then ID, capped at 250. Fields: `id` (IMDb ID),
 `title`, `originalTitle`, `type`, nullable `year`, `rating`, `votes`.
 
 IMDb datasets are daily snapshots for personal, non-commercial use:

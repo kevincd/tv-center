@@ -122,7 +122,8 @@ decisions and rollback: `ADR.md`.
 ## Media (IMDb catalog)
 - `media-controller.mjs` validates GET `/api/media` filters (`name`, `type=movie|series`,
   minimum `rating`, exact `year`); `media-service.mjs` orchestrates; `media-repository.mjs`
-  owns the module's SQL. This is the requested exception to the existing single `data.mjs` repository.
+  owns the module's SQL. Catalog results and title releases are capped at 250; upstream requests
+  ask for 250 releases, but sources may return fewer. This is the requested exception to the existing single `data.mjs` repository.
 - `0004_media.sql` is additive. `scripts/import-imdb.mjs` streams official basics/ratings gzip
   files offline and merges the 20k most-voted eligible titles. No imported data in git.
 - IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.

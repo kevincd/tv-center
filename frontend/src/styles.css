@@ -71,6 +71,8 @@
   .player-fullscreen #vheading, .player-fullscreen #vform > label, .player-fullscreen #vurl, .player-fullscreen .video-submit { display: none }
   .player-fullscreen #vform > .row { margin-top: auto }
   .player-fullscreen #vform > .row, .player-fullscreen #vstatus, .player-fullscreen #subtitle-controls { position: relative; z-index: 1; background: var(--player-overlay); padding: 8px }
+  .player-controls-hidden #vform > .row, .player-controls-hidden #vstatus, .player-controls-hidden #subtitle-controls { visibility: hidden; pointer-events: none }
+  .player-controls-hidden #player { outline: none }
   #subtitle-controls label { min-width: 0; max-width: 100% }
   #subtitles { min-width: 0; max-width: 100% }
   #substatus { display: block; color: var(--muted); font-size: 16px; overflow-wrap: anywhere }

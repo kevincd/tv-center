@@ -10,7 +10,7 @@ export function mediaRepository(db) {
       if (filters.rating !== undefined) { where.push('rating >= ?'); values.push(filters.rating) }
       if (filters.year !== undefined) { where.push('year = ?'); values.push(filters.year) }
       var result = await db.prepare('SELECT id, title, original_title AS originalTitle, type, year, rating, votes FROM media' +
-        (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY votes DESC, id LIMIT 24').bind(...values).all()
+        (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY votes DESC, id LIMIT 250').bind(...values).all()
       return result.results
     },
     async get(id) {

@@ -1,7 +1,7 @@
 import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
 import { Input } from './Input.jsx'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 import { torrRequest } from '../torrserver.js'
 import { mediaUrl } from '../media.js'
@@ -12,6 +12,8 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(false)
+  var [controlsHidden, setControlsHidden] = useState(false)
+  var controlsTimer = useRef(null), wasHidden = useRef(false), resumePosition = useRef(start)
   var tv = document.documentElement.classList.contains('tv')
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
@@ -33,6 +35,39 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   function seek (seconds) {
     var video = videoRef.current
     if (isFinite(video.duration) && video.duration > 0) video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds))
+  }
+  function restart () {
+    var video = videoRef.current
+    resumePosition.current = 0
+    if (isFinite(video.duration) && video.duration > 0) video.currentTime = 0
+    report()
+    if (video.paused) togglePlayback()
+  }
+  function showControls () {
+    clearTimeout(controlsTimer.current)
+    setControlsHidden(false)
+    if (fullscreen && !videoRef.current.paused) controlsTimer.current = setTimeout(function () {
+      if (document.querySelector('#selectdlg')) { showControls(); return }
+      setControlsHidden(true)
+      videoRef.current.focus()
+    }, 4000)
+  }
+  useEffect(function () {
+    showControls()
+    return function () { clearTimeout(controlsTimer.current) }
+  }, [fullscreen, paused])
+  useLayoutEffect(function () {
+    if (!controlsHidden && wasHidden.current && document.activeElement === videoRef.current) document.querySelector(fullscreen ? '#vpause' : '#vfullscreen').focus()
+    wasHidden.current = controlsHidden
+  }, [controlsHidden, fullscreen])
+  function wakeControls (event) {
+    showControls()
+    var key = event.keyCode || event.which
+    // Programmatic clicks carry the remote Back and Play/Pause actions.
+    if (controlsHidden && !(event.type === 'click' && event.detail === 0) && event.key !== 'Escape' && event.key !== 'MediaPlayPause' && key !== 27 && key !== 10009 && key !== 10252) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
   }
   function submit (event) {
     event.preventDefault()
@@ -60,8 +95,8 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     lastReport.current = Date.now() // first periodic save after 15 s, never before the resume seek
     setStatus('Cargando vídeo…')
     video.src = url
-    if (tracked.current && start > 0) video.addEventListener('loadedmetadata', function () {
-      if (version === request.current && start < video.duration) video.currentTime = start
+    if (tracked.current && resumePosition.current > 0) video.addEventListener('loadedmetadata', function () {
+      if (version === request.current && resumePosition.current < video.duration) video.currentTime = resumePosition.current
     }, { once: true })
     document.querySelector(tv ? '#vpause' : '#player').focus()
     var result = video.play()
@@ -81,7 +116,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       video.load()
     }
   }, [])
-  return <section id="vdlg" className={fullscreen ? 'open player-fullscreen' : 'open'} role="dialog" aria-modal="true" aria-labelledby="vheading">
+  return <section id="vdlg" className={'open' + (fullscreen ? ' player-fullscreen' : '') + (fullscreen && controlsHidden ? ' player-controls-hidden' : '')} onKeyDownCapture={wakeControls} onMouseMove={showControls} onClickCapture={wakeControls} role="dialog" aria-modal="true" aria-labelledby="vheading">
     <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
@@ -94,10 +129,11 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         </Button>
         <Button disabled={!playingUrl || adding} aria-label="Retroceder 10 segundos" onClick={function () { seek(-10) }}><span aria-hidden="true">↶</span> 10 s</Button>
         <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
-        <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
+        <Button id="vrestart" disabled={!playingUrl || adding} onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Reiniciar</Button>
+        <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
         <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       </div>
-      <video id="player" ref={videoRef} controls={!tv} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
+      <video id="player" ref={videoRef} controls={!tv && !fullscreen} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
         onPlay={function () { setPaused(false) }} onPlaying={function () { setStatus('') }}
         onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
