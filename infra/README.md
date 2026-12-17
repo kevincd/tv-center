@@ -298,3 +298,7 @@ A listen address is not a browser origin. Recreate `api` after changing the valu
 The API container uses external DNS (1.1.1.1/1.0.0.1) because the ISP DNS may
 resolve the fixed torrent index to localhost. This does not change host or
 other-container DNS; verify the upstream from the API container after updates.
+
+The API build context is `backend/`; the backup helper is a separate named
+context limited to `infra/scripts/`. Certificates, environment files and databases
+are outside both contexts. Build with Compose so the named context is supplied.

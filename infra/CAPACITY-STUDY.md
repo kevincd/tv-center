@@ -400,3 +400,7 @@ the content evidence rules and the backend-free Pages fallback. The real Pi bind
 Its ISP DNS resolves therarbg.to to localhost; API-only external DNS returned a
 public address and upstream HTTP200. Keep TV/public-device verification and backup
 results in the deployment record; do not remove D1 or TorrServer data.
+
+Production build adjustment: Compose now uses only `backend/` plus the named
+`backup` context (`infra/scripts/`). This supersedes the earlier repository-root
+build context and keeps Pi certificate directories outside Docker traversal.
