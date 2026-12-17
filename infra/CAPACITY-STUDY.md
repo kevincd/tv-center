@@ -473,3 +473,10 @@ and rpi.js now return200; private data/config/cert permissions are unchanged.
 The deployment guide now requires checkout updates under umask022 and explicit
 asset checks. Verify actual browser rendering in addition to API/SDK launch
 checks; those earlier checks had not established public-web startup.
+
+Post-fix verification: uncached Chrome against the actual Pi page renders the
+header and 24 catalog cards at 390/1366/1920 px, including Tizen UA. Catalog
+arrow navigation, Enter to open details and Back10009 pass without JavaScript
+exceptions or failed startup resources. A missing optional favicon is excluded
+from startup failure checks. Public frontend files are readable; private `.env`
+and password-file modes were not relaxed. No frontend source or data changed.
