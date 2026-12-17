@@ -388,3 +388,15 @@ replace the mixed soak, or establish performance on the Pi. Raw local results
 are in `/tmp/tv-center-local-load-results.json`; the figures above are the retained
 review evidence. The final Node24 image also passes all 75 frontend/Tizen tests
 and 22 backend tests; backup tests passed separately (2).
+
+## Authorized deployment — 2026-12-17
+
+The user explicitly requested pushing all work and updating the live system after
+being informed of the interrupted Pi capacity gate. Proceed with preserved snapshots
+and a frozen old Worker; this authorizes rollout, not a claim of 50-user capacity.
+Integrate published content commit `7cdfa62` and regenerate assets; preserve both
+the content evidence rules and the backend-free Pages fallback. The real Pi binds
+8080 on `0.0.0.0`, requiring API_ALLOWED_ORIGINS for actual LAN/public origins.
+Its ISP DNS resolves therarbg.to to localhost; API-only external DNS returned a
+public address and upstream HTTP200. Keep TV/public-device verification and backup
+results in the deployment record; do not remove D1 or TorrServer data.

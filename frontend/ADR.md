@@ -114,7 +114,7 @@ No live deployment, TV reinstall or hardware playback test was performed here.
 ## Language selection and metadata inspection (2026-12-17)
 
 Language is a selection condition for movies and series, satisfied by declared
- audio or usable associated subtitles. Release names are declarations, never
+audio or usable associated subtitles. Release names are declarations, never
 proof of actual tracks. Spain Spanish requires explicit Castellano/Spain;
 generic Spanish and VOSE have an unconfirmed variant. MULTI/DUAL imply no
 language. Unknown evidence remains reviewable; errors never prove compatibility
@@ -142,3 +142,43 @@ progress, downloads and subtitles. Metadata inspection remains disconnected unti
 an isolated MatriX.152 fixture demonstrates zero downloaded content pieces.
 Real TV playback, external subtitles and remote acceptance remain a release gate.
 Rollback is the complete frontend change, preserving lists/progress/torrents.
+
+
+Integration verification (2026-12-17): isolated MatriX.152 image
+sha256:26f49986c8ddac8f16027cfc704f26d1e1e527dbc1e60ae412b0b2d3ddd5327d
+returned Fixture.Castellano.mp4 (ID 1, 79200 bytes) by stat magnet. After ten
+seconds with an active controlled BEP9 peer: one metadata request, zero piece
+requests, zero content bytes sent. A subsequent explicit play positive control
+requested five pieces and received 79200 bytes. Inspection can be connected for
+this tested request shape; this is not a guarantee about other server versions.
+Repeated against the same pinned image during final integration: one metadata request,
+zero content piece requests/bytes, followed by five positive-control piece requests (79200 bytes).
+The reusable assert-based fixture is `frontend/metadata-gate.py`; it requires a disposable server
+on 127.0.0.1:18090 with peer port 18093, DHT disabled and RetrackersMode=0. It starts only a local
+tracker/peer on 18091/18092. Never run its explicit-play positive control against production.
+Latest local evidence: /tmp/tv-content-check-amnrub1t/result.jsonl.
+The disposable server was removed without touching production torrents.
+HTTP checks cover 390/768/1366/1920 (Tizen UA), disclosure Enter/arrows, warning,
+Back and explicit confirmation. Real TV playback/subtitles/progress acceptance
+remains pending; the owner subsequently authorized publication and device updates
+before completing that manual acceptance (2026-12-17).
+
+Final integration keeps Spanish as the default for IMDb and direct sources; phone filters preserve
+an explicit all-language selection. Metadata results update the open drawer and direct catalog without
+persisting verification. Forced subtitles alone do not satisfy a full translation. A foreign audio tag
+alone leaves other-language tracks/subtitles unknown, rather than proving their absence. Legacy
+Latin-only Spanish declarations remain incompatible with Spain Spanish.
+
+Review fixed title words being read as languages, metadata borrowed from another movie/directory,
+subtitle roles applied to all languages, and resolution tags being mistaken for episode ranges.
+RarBg uses two discovery queries when language is selected: preferred language plus unfiltered,
+deduplicated before the 48-result cap. Either success survives the other's failure. The upstream
+language is an optimization, not evidence; this avoids losing the existing static-language discovery.
+
+Final local checks: reproducible npm ci, 95 frontend/Tizen tests, web build and unsigned Tizen package
+pass; backend remains 15/15 with no backend edits. Browser checks cover all four widths, default
+Spanish, English/Russian, phone all-language/reset, warning focus/Enter/Back, ambiguous movies,
+exact episode IDs, metadata promotion/retry/stale responses and static fallback without the Worker.
+Existing navigation/selector browser checks also pass. No dependencies or public schemas changed.
+The owner authorized publishing source/assets and updating Pi/Tizen on 2026-12-17.
+Real-device playback, subtitle rendering and progress acceptance remain unverified; names and metadata never certify actual track contents.

@@ -1,4 +1,4 @@
-import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, rankSources, readFilters } from './src/filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -358,7 +358,7 @@ test('card badges report the highest known resolution and explicit language tags
   cases.forEach(function ([title, quality, language]) {
     assert.deepEqual(releaseBadges([{ title }]), { quality, language })
   })
-  assert.deepEqual(releaseBadges([{ title: 'Film.720p' }, { title: 'Film.4k' }, { title: 'Film.1080p' }]), { quality: '4K', language: '' })
+  assert.deepEqual(releaseBadges([{ title: 'Film.720p' }, { title: 'Film.4k' }, { title: 'Film.1080p' }]), {})
 })
 
 test('continueItems keeps the 6 newest unfinished entries and labels episodes from saved or file names', () => {
@@ -411,8 +411,9 @@ test('rankSources puts preferred language/quality first, then seeds, hides low s
   const all = rankSources(items, { lang: 'all', languages, quality: '', minSeeds: 0 })
   assert.deepEqual(all.shown.map(r => r.item.seeds), [999, 900, 500, 300, 40, 2])
   const episode = rankSources(items, { lang: 'Spanish', languages, quality: '1080p', minSeeds: 5, season: 2, episode: 5 })
-  assert.deepEqual(episode.shown.map(r => r.item.title), ['Show S02E05 1080p Castellano', 'Show S02 1080p', 'Show S02E05 720p'])
-  assert.deepEqual(episode.hidden.map(r => r.item.title), ['Show Complete Series 720p'])
+  assert.deepEqual(episode.shown.map(r => r.item.title), ['Show S02E05 1080p Castellano'])
+  assert.deepEqual(episode.hidden, [])
+  assert.deepEqual(episode.unknown.map(r => r.item.title), ['Show S02 1080p'])
   assert.equal(episode.shown[0].release.language, 'Castellano')
 })
 
@@ -429,6 +430,151 @@ test('remember caches a load for 10 minutes and forgets failures', async () => {
   assert.equal(await remember('f', load, 1), calls)
 })
 
+test('language selection preserves declarations without certifying names or MULTI', () => {
+  const state = (title, lang = 'Spanish') => evaluateSource({ title }, { lang })
+  for (const [title, expected] of [
+    ['Film Castellano', 'candidate'], ['Film Spanish', 'unknown'], ['Film spa', 'unknown'],
+    ['Film VOSE', 'unknown'], ['Film Latino', 'incompatible'], ['Film Spanish Latino', 'incompatible'], ['Film Latino MULTI', 'incompatible'], ['Film MULTI', 'unknown'],
+    ['Film DUAL', 'unknown'], ['Film Castellano Latino DUAL', 'candidate'], ['Film', 'unknown']
+  ]) assert.equal(state(title).state, expected, title)
+  assert.equal(state('Film English', 'English').state, 'candidate')
+  assert.equal(state('Film rus', 'Russian').state, 'candidate')
+  assert.equal(state('Film VOSE', 'vose').state, 'candidate')
+  assert.equal(state('Film Latino', 'all').state, 'candidate')
+  const dual = state('Film Castellano English Russian MULTI')
+  assert.deepEqual(dual.audio.map(e => e.language), ['Spanish', 'English', 'Russian'])
+  assert.ok(dual.audio.every(e => e.origin === 'name'))
+  assert.deepEqual(state('Film VOSE').audio, [])
+})
+
+test('external subtitle evidence belongs to the exact episode or unique movie basename', () => {
+  const item = { title: 'Show MULTI' }, episode = { season: 2, episode: 5 }
+  const files = [ { id: 1, path: 'Show.S02E05.mkv', length: 10 },
+    { id: 2, path: 'Show.S02E06.eng.srt', length: 1 } ]
+  assert.equal(evaluateSource(item, { lang: 'English', episode, files }).state, 'unknown')
+  files.push({ id: 3, path: 'Show.S02E05.eng.srt', length: 1 })
+  const evaluated = evaluateSource(item, { lang: 'English', episode, files })
+  assert.equal(evaluated.state, 'candidate')
+  assert.equal(evaluated.subtitles[0].origin, 'metadata')
+  assert.equal(evaluated.subtitles[0].name, 'Show.S02E05.eng.srt')
+  assert.equal(evaluateSource({ title: 'Movie' }, { lang: 'English', files: [
+    { path: 'Movie.mkv' }, { path: 'Other.eng.srt' }
+  ] }).state, 'unknown')
+  assert.equal(evaluateSource({ title: 'Movie' }, { lang: 'English', files: [
+    { path: 'Movie.mkv' }, { path: 'Movie.eng.srt' }
+  ] }).state, 'candidate')
+})
+
+test('ranking never promotes incompatible, unknown, wrong quality or low seed releases', () => {
+  const rows = ['Movie Latino 1080p', 'Movie Castellano 1080p', 'Movie MULTI 1080p', 'Movie Castellano 720p']
+    .map((title, i) => ({ id: i, title, seeds: i === 1 ? 4 : 999 }))
+  const result = rankSources(rows, { lang: 'Spanish', quality: '1080p', minSeeds: 5 })
+  assert.equal(result.shown.length, 0)
+  assert.deepEqual(result.hidden.map(r => r.item.id), [1])
+  assert.deepEqual(result.unknown.map(r => r.item.id), [2])
+  assert.deepEqual(result.incompatible.map(r => r.item.id), [0])
+  rows[1].seeds = 5
+  assert.deepEqual(rankSources(rows, { lang: 'Spanish', quality: '1080p', minSeeds: 5 }).shown.map(r => r.item.id), [1])
+})
+
+
+test('episode packs need episode evidence before becoming candidates', () => {
+  const item = { title: 'Show S02 Castellano' }, episode = { season: 2, episode: 5 }
+  assert.equal(evaluateSource(item, { lang: 'Spanish', episode }).state, 'unknown')
+  assert.equal(evaluateSource(item, { lang: 'Spanish', episode, files: [{ path: 'Show.S02E05.mkv' }] }).state, 'candidate')
+})
+
+
+test('inspection subtitles require a matching video and only track labels after its basename', () => {
+  const item = { title: 'Show MULTI' }, episode = { season: 2, episode: 5 }
+  const evaluate = files => evaluateSource(item, { lang: 'English', episode, files })
+  assert.equal(evaluate([{ path: 'Show.S02E05.eng.srt' }]).state, 'unknown')
+  assert.equal(evaluate([{ path: 'Show.S02E05.mkv' }, { path: 'Other.S02E05.eng.srt' }]).state, 'unknown')
+  assert.equal(evaluateSource({ title: 'Movie' }, { lang: 'English', files: [
+    { path: 'Movie.mkv' }, { path: 'Movie.other.eng.srt' }
+  ] }).state, 'unknown')
+  assert.equal(evaluate([{ path: 'Show.S02E05.mkv' }, { path: 'Show.S02E05.eng.srt' }]).state, 'candidate')
+})
+
+test('series sources require selecting an episode even when language is declared', () => {
+  assert.equal(evaluateSource({ title: 'Show Castellano' }, { lang: 'Spanish', type: 'series' }).state, 'unknown')
+})
+
+test('reviewable direct searches do not lose unknowns to the upstream language filter', async () => {
+  const calls = mockJSON({ results: [{ name: 'Film MULTI', seeders: 10 }] })
+  const items = await searchTorrents({ source: 'rarbg', query: 'Film', languages, lang: 'Spanish', minSeeds: 5, includeUnknown: true })
+  assert.equal(calls[0].searchParams.has('language'), false)
+  assert.equal(items.length, 1)
+})
+
+
+test('ranking prefers matching metadata evidence before seeds and keeps equal ties stable', () => {
+  const items = [
+    { id: 'name', title: 'Movie English', seeds: 999 },
+    { id: 'files', title: 'Movie English', seeds: 5 },
+    { id: 'tie', title: 'Movie English', seeds: 5 }
+  ]
+  const result = rankSources(items, { lang: 'English', minSeeds: 5, files: {
+    files: [{ path: 'Movie.English.mkv' }], tie: [{ path: 'Movie.English.mkv' }]
+  } })
+  assert.deepEqual(result.shown.map(row => row.item.id), ['files', 'tie', 'name'])
+  assert.deepEqual(releaseBadges([{ title: 'Movie.English.4K' }, { title: 'Movie.Castellano.720p' }]), {})
+})
+
+test('language evidence excludes title words and keeps per-language audio and subtitle declarations', () => {
+  for (const title of ['El secreto en sus ojos 2009 1080p', 'Johnny English 2003 1080p', 'The Russian 2010 1080p', 'Пацаны 2020 1080p']) {
+    assert.equal(evaluateSource({ title }, { lang: 'English' }).state, 'unknown', title)
+    assert.equal(evaluateSource({ title }, { lang: 'Russian' }).state, 'unknown', title)
+  }
+  assert.equal(parseReleaseName('Johnny English 2003 1080p').language, '')
+  assert.equal(parseReleaseName('El secreto en sus ojos 2009 1080p').language, '')
+  assert.equal(evaluateSource({ title: 'Movie English Subs 1080p x264' }, { lang: 'English' }).subtitles[0].language, 'English')
+  const mixed = evaluateSource({ title: 'Movie 2024 English SUBS Russian' }, { lang: 'Russian' })
+  assert.equal(mixed.state, 'candidate')
+  assert.deepEqual(mixed.audio.map(e => e.language), ['English'])
+  assert.deepEqual(mixed.subtitles.map(e => e.language), ['Russian'])
+  assert.equal(evaluateSource({ title: 'Movie 2024 RUS' }, { lang: 'Russian' }).state, 'candidate')
+  assert.equal(evaluateSource({ title: 'Movie English' }, { lang: 'Russian' }).state, 'unknown')
+})
+
+test('metadata cannot borrow a language from another movie or directory name', () => {
+  const item = { title: 'Movie MULTI' }
+  assert.equal(evaluateSource(item, { lang: 'English', files: [
+    { path: 'Other.English.mkv' }, { path: 'Movie.Russian.mkv' }
+  ] }).state, 'unknown')
+  assert.equal(evaluateSource(item, { lang: 'English', files: [
+    { path: 'English/Movie.mkv' }
+  ] }).state, 'unknown')
+  assert.equal(evaluateSource(item, { lang: 'English', files: [
+    { path: 'Movie.en.mkv' }
+  ] }).state, 'candidate')
+})
+
+test('reviewable browsing retains language discovery and unindexed subtitle releases with partial upstream failures', async () => {
+  const options = { source: 'rarbg', query: '', languages, lang: 'Spanish', minSeeds: 5, includeUnknown: true }
+  const known = { infoHash: 'a'.repeat(40), name: 'Movie.2024.Castellano.1080p', seeders: 10 }
+  const unindexed = { infoHash: 'b'.repeat(40), name: 'Movie.2024.SUBS.Castellano.1080p', seeders: 20 }
+  globalThis.fetch = async url => Response.json({ results: new URL(url).searchParams.has('language') ? [known] : [unindexed, known] })
+  assert.deepEqual((await searchTorrents(options)).map(item => item.id), [known.infoHash, unindexed.infoHash])
+  globalThis.fetch = async url => {
+    if (!new URL(url).searchParams.has('language')) throw new Error('unfiltered unavailable')
+    return Response.json({ results: [known] })
+  }
+  assert.deepEqual((await searchTorrents(options)).map(item => item.id), [known.infoHash])
+  globalThis.fetch = async () => { throw new Error('upstream unavailable') }
+  await assert.rejects(searchTorrents(options))
+})
+
+test('forced subtitles alone do not declare a full translation in the selected language', () => {
+  const item = { title: 'Movie.2024.MULTI' }
+  const files = [{ path: 'Movie.mkv' }, { path: 'Movie.eng.forced.srt' }]
+  const result = evaluateSource(item, { lang: 'English', files })
+  assert.equal(result.state, 'unknown')
+  assert.equal(result.subtitles[0].forced, true)
+  assert.equal(evaluateSource({ title: 'Movie.2024.VOSE.Forced' }, { lang: 'vose' }).state, 'unknown')
+  assert.equal(evaluateSource({ title: 'Movie.2024.English.SUBS.Forced' }, { lang: 'English' }).state, 'unknown')
+  assert.equal(evaluateSource({ title: 'Movie.2024.English' }, { lang: 'English', files }).state, 'candidate')
+})
 
 test('static RarBg browsing never retries a relative API when no backend is configured', async () => {
   const calls = []

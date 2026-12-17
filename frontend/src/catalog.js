@@ -1,3 +1,5 @@
+import { evaluateSource } from './releases.js'
+
 var posters = {}, metadata = Object.create(null), enc = encodeURIComponent
 
 function fmtSize (n) {
@@ -16,7 +18,7 @@ function searchRarbg (q, options) {
   var lang = options.lang, minSeeds = options.minSeeds // CORS abierto; filtra idioma y seeds en el servidor
   var category = options.type === 'movie' ? 'movies' : options.type === 'series' ? 'tv' : 'movies,tv'
   var qs = 'category=' + category + '&sort=seeders&limit=50&q=' + enc(q)
-  if (lang !== 'all' && lang !== 'vose') qs += '&language=' + enc(lang)
+  if (!options.includeUnknown && lang !== 'all' && lang !== 'vose') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
   return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
     if (!options.proxy) throw error
@@ -191,8 +193,24 @@ function searchTorrents (options) {
   var source = options.source, query = options.query, language = options.languages[options.lang]
   var q = query || (options.lang === 'vose' ? 'vose' : language ? language.query : '1080p')
   var fn = { rarbg: searchRarbg, ybt: searchYbt, csv: searchCsv }[source] || searchCustom
-  return fn(source === 'rarbg' && options.lang !== 'vose' ? query : q, options).then(function (items) {
-    return items.filter(function (it) { return keep(it, options) }).slice(0, 48)
+  var load = fn(source === 'rarbg' && options.lang !== 'vose' ? query : q, options)
+  if (source === 'rarbg' && options.includeUnknown && language) {
+    // Keep language discovery useful without losing releases whose subtitles are not indexed.
+    var preferred = searchRarbg(query, Object.assign({}, options, { includeUnknown: false }))
+    load = Promise.all([preferred.catch(function () { return null }), load.catch(function () { return null })]).then(function (groups) {
+      if (!groups[0] && !groups[1]) throw new Error('No se pudo cargar la fuente.')
+      var seen = new Set()
+      return (groups[0] || []).concat(groups[1] || []).filter(function (item) {
+        if (seen.has(item.id)) return false
+        seen.add(item.id)
+        return true
+      })
+    })
+  }
+  return load.then(function (items) {
+    if (!options.includeUnknown) return items.filter(function (it) { return keep(it, options) }).slice(0, 48)
+    var rows = items.filter(function (it) { return it.seeds >= options.minSeeds }).map(function (item) { return { item: item, state: evaluateSource(item, options).state } })
+    return rows.filter(function (row) { return row.state === 'candidate' }).concat(rows.filter(function (row) { return row.state === 'unknown' })).slice(0, 48).map(function (row) { return row.item })
   })
 }
 

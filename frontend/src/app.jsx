@@ -5,6 +5,7 @@ import { FilterBar } from './components/FilterBar.jsx'
 import { FilterSheet } from './components/FilterSheet.jsx'
 import { BottomNav } from './components/BottomNav.jsx'
 import { Toast } from './components/Toast.jsx'
+import { evaluateSource } from './releases.js'
 import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
@@ -52,6 +53,8 @@ function App () {
   var [media, setMedia] = useState(null), mediaRef = useRef(null) // media: title open in the drawer (?titulo=)
   mediaRef.current = media
   var [badges, setBadges] = useState({})
+  var [inspections, setInspections] = useState({})
+  useEffect(function () { setInspections({}) }, [server])
   function rememberBadges (id, releases) {
     var summary = releaseBadges(releases)
     setBadges(function (current) { return { ...current, [id]: summary } })
@@ -68,7 +71,7 @@ function App () {
   })
 
   var lang = filters.lang === 'all' || filters.lang === 'vose' || Object.keys(languages).includes(filters.lang)
-    ? filters.lang : imdb ? 'all' : Object.keys(languages)[0] || 'all'
+    ? filters.lang : Object.keys(languages)[0] || 'all'
   var searchLang = imdb ? 'all' : lang, searchSeeds = imdb ? 0 : minSeeds
 
   function changeUrl (href, state, replace) {
@@ -139,7 +142,7 @@ function App () {
     var custom = sources.filter(function (s) { return s.id === source })[0]
     var search = remember([source, searchType, searchLang, searchSeeds, query].join('|'), function () {
       return source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
-        searchTorrents({ source: source, custom: custom, proxy: apiBase && apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
+        searchTorrents({ source: source, custom: custom, proxy: apiBase && apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query, includeUnknown: true })
     })
     search.then(function (results) {
       if (!active) return
@@ -275,8 +278,7 @@ function App () {
   function resumeProgress (entry) {
     var p = entry.progress
     if (entry.next) {
-      setAccountStatus('Preparando vídeo…')
-      playSource(entry.item, entry.next).then(function () { setAccountStatus('') }, function (error) { setAccountStatus(error.message) })
+      setTorrent(Object.assign({}, entry.item, { selectionEpisode: entry.next }))
       return
     }
     setAccountStatus('Preparando vídeo…')
@@ -320,9 +322,14 @@ function App () {
   }, [])
 
   var page = catalogPage(items, metadata, filters, imdb)
+  var inspectedFiles = {}
+  Object.keys(inspections).forEach(function (hash) {
+    if (inspections[hash].server === server && inspections[hash].expires > Date.now()) inspectedFiles[hash] = inspections[hash].files
+  })
   var filtered = type !== 'all' || filters.genre || filters.lang || filters.quality || filters.order || query
   var pending = filters.genre && !metadata && items.length
-  var visible = view === 'catalog' ? page.items : lists && lists[view] ? lists[view] : []
+  var unverified = view === 'catalog' && !imdb ? page.items.filter(function (item) { return evaluateSource(item, { lang: lang, files: inspectedFiles[item.id] }).state === 'unknown' }) : []
+  var visible = view === 'catalog' ? page.items.filter(function (item) { return imdb || evaluateSource(item, { lang: lang, files: inspectedFiles[item.id] }).state === 'candidate' }) : lists && lists[view] ? lists[view] : []
   var gridStatus = pending ? 'Cargando géneros…' : searchStatus
   if (view !== 'catalog') gridStatus = lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   var profile = (profiles || []).find(function (p) { return p.id === profileId })
@@ -433,21 +440,27 @@ function App () {
           toggleWithToast('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
     }) : gridStatus || <div className="empty-catalog">
-      <h2>Sin resultados</h2>
+      <h2>{lang !== 'all' && !imdb ? 'No hay fuentes que acrediten el idioma seleccionado' : 'Sin resultados'}</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
+    {unverified.length > 0 && <details className="container"><summary>Revisar fuentes sin verificar ({unverified.length})</summary>{unverified.map(function (item) { return <Button key={item.id} onClick={function () { setTorrent(item) }}>{item.title}</Button> })}</details>}
     {exitOpen && <ExitDialog onClose={function () { setExitOpen(false) }} />}
     <Toast toast={toast} onClose={function () { setToast(null) }} />
     <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       onPlay={function () { setPlayer({ url: '' }) }} />
     {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
-      lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress}
-      onPlay={playSource} onToggle={toggleWithToast} onSelect={setTorrent} onClose={closeMedia} />}
-    {torrent && <TorrentDialog key={torrent.id} item={torrent} lists={lists} busy={listBusy} onToggle={function (name) { return toggleWithToast(name, torrent) }} onPlay={function (item) {
+      lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
+      onPlay={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })); return Promise.resolve() }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
+    {torrent && <TorrentDialog key={torrent.id} item={torrent} server={server} lang={lang} episode={torrent.selectionEpisode} files={inspectedFiles[torrent.id]} lists={lists} busy={listBusy} onInspected={function (data) {
+      setInspections(function (current) {
+        if (current[data.hash] && current[data.hash].server === server && current[data.hash].files === data.files) return current
+        return { ...current, [data.hash]: { server: server, files: data.files, expires: Date.now() + 600000 } }
+      })
+    }} onToggle={function (name) { return toggleWithToast(name, torrent) }} onPlay={function (item) {
       var release = parseReleaseName(item.title)
-      return playSource(item, release.episode ? { season: release.season, episode: release.episode } : null, true).then(function () { setTorrent(null) })
+      return playSource(item, item.selectionEpisode || (release.episode ? { season: release.season, episode: release.episode } : null), true).then(function () { setTorrent(null) })
     }} onDownload={function (item) {
       return torrRequest(server, 'add', item).then(openDownload)
     }} onClose={function () { setTorrent(null) }} />}

@@ -13,7 +13,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   `../frontend/assets`, `../frontend/config`, `./nginx.conf`, `./torrent-cors.conf` and `${MEDIA_DIR}` → `/media` (the host path must exist).
 - `api`: built from `backend/Dockerfile` (pinned Node24 ARM64), internal port 8787,
   SQLite bind `./data` → `/data`; prepare UID1000 mode700 data/backups dirs. No host API port.
-  Environment: DB_PATH, PORT, READ_ONLY from API_READ_ONLY, exact ALLOWED_ORIGINS.
+  Environment: DB_PATH, PORT, READ_ONLY from API_READ_ONLY, exact ALLOWED_ORIGINS (override with API_ALLOWED_ORIGINS for wildcard binds).
+  API-only DNS uses 1.1.1.1/1.0.0.1 to preserve access to the ISP-blocked fixed index.
   Healthcheck reads `/api/profiles`; ignored data/backups must never be committed.
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).

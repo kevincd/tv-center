@@ -290,3 +290,11 @@ the transfer, keep SQLite authoritative and roll back Pi code instead.
 
 Retain frozen D1 and independent exports for at least seven days after cutover.
 Deleting Worker/D1 or migration worktrees is a separate authorized cleanup.
+
+When `PI_IP` is a wildcard bind such as `0.0.0.0`, set `API_ALLOWED_ORIGINS`
+in `.env` to the exact LAN/public browser origins, plus `null,file://` for Tizen.
+A listen address is not a browser origin. Recreate `api` after changing the value.
+
+The API container uses external DNS (1.1.1.1/1.0.0.1) because the ISP DNS may
+resolve the fixed torrent index to localhost. This does not change host or
+other-container DNS; verify the upstream from the API container after updates.
