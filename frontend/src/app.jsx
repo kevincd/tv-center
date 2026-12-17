@@ -139,7 +139,7 @@ function App () {
     var custom = sources.filter(function (s) { return s.id === source })[0]
     var search = remember([source, searchType, searchLang, searchSeeds, query].join('|'), function () {
       return source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
-        searchTorrents({ source: source, custom: custom, proxy: apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
+        searchTorrents({ source: source, custom: custom, proxy: apiBase && apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query })
     })
     search.then(function (results) {
       if (!active) return

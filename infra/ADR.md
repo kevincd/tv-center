@@ -105,3 +105,44 @@ Risks: one shared password protects everything; basic auth has no lockout. CG-NA
 block inbound IPv4 (IPv6 then needs a router pinhole and an AAAA record).
 Rollback: remove `COMPOSE_FILE` from `.env`, recreate `web`, delete the router port forward. Reverting
 `config/rpi.js` to the Worker URL also needs the Pi origin back in `ALLOWED_ORIGINS`.
+
+# Family API on Raspberry Pi with SQLite
+
+Status: accepted by the user on 2026-12-17; implementation in migration worktrees.
+
+Context: the API is lightweight but Worker/D1 request and row quotas impose limits
+on a hobby/family service. Streaming already runs on the Pi. The user selected
+the authenticated Pi HTTPS web entry for family access and GitHub Pages as a
+static alternative, replacing the initial keep-Cloudflare recommendation.
+
+Run the existing Web Request/Response handler in a Node.js 24 ARM64 container,
+with node:sqlite persistence and the small D1 result adapter already used by the
+tests. Keep the existing repositories, schema, IDs, validation, Spanish errors
+and API routes. Nginx forwards /api/ to the internal container, never a new public
+port. Preserve exact-origin CORS for local development and packaged Tizen; public
+access keeps the existing Basic auth. No new runtime dependencies or login UI.
+
+Pages uses no API, starts with the existing direct torrent catalog and retains
+bundled languages. Pi uses its same origin; the packaged TV config uses the Pi
+LAN API. Existing Pi profile-selection keys remain stable; TV users may need to
+reselect a profile after its API origin changes. No stored profile data is reset.
+
+Migration freezes all old writes before a consistent D1 export; imports preserve
+all five application tables, timestamps and legacy household keys. Verify content
+and SQLite integrity before enabling the Pi as the sole writer. Keep D1 read-only
+and independent exports through a seven-day observation period. After local writes,
+rollback requires preserving and reconciling those writes, within D1 Free quotas;
+otherwise retain the authoritative SQLite data and roll back Pi code. Never switch
+to a stale database or remove volumes as an implicit rollback.
+
+Tradeoffs: metadata/progress now depend on home power, disk and ISP; consistent
+backups must be copied off the Pi and restored in a rehearsal. Shared profiles
+remain a trusted-family model, not individual access control. Fifty API sessions
+are a measurement target; this decision does not promise fifty video streams.
+
+Discarded: a paid plan, a cross-origin Pages login, a new SQL backend, dual writes,
+a D1 emulation framework and routing video through Cloudflare.
+
+Verification and rollout evidence live in CAPACITY-STUDY.md. Production cutover
+requires a verified ARM64 image, real device compatibility, a data export/import
+rehearsal and restored backup. Worker/D1 deletion is a separate authorized step.

@@ -74,7 +74,7 @@ Sources (client-side, must allow CORS):
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=50&q=&language=Spanish|English|Russian&min_seeders=N`.
   Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`. No key, 30 req/min. If the direct request fails
   (some Spanish ISP DNS resolve it to 127.0.0.1), the same query string is retried via `options.proxy`
-  = `apiBase + '/api/rarbg'`.
+  = `apiBase && apiBase + '/api/rarbg'`; Pages has no API and never retries a relative proxy.
 - YourBittorrent: `https://yourbittorrent.com/api/search.json?sort=seeds&limit=50&q=` plus optional
   `category=1` (movies) or `category=3` (television). Returns `infohash`,
   `magnet`, `seeds`, `size_bytes`.
@@ -338,3 +338,12 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Player pause/continue icon follows native media events; seek keeps a visible
   10 s label. A supplied URL initially focuses the player, never the URL input.
 - Optional browser regression check: see UX-PLAN.md and ux-check.cjs.
+
+## Pi migration platform defaults
+
+`remote.js` has empty API/TorrServer bases: Pages starts with direct RarBg and
+uses bundled languages, without shared profile/custom-source/IMDb API requests.
+`rpi.js` uses its same origin for the local API; `tv.js` uses the Pi LAN API.
+Keep all localStorage key names. A changed TV API base may require reselecting
+a profile; the stored server preference retains priority. API/data cutover
+is separate from the frontend build and must preserve profile IDs.

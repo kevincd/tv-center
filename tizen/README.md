@@ -95,13 +95,16 @@ there is no transcoding or AVPlay integration in this version.
 
 ## Backend connection
 
-The Worker configuration now permits `null` and `file://` alongside the existing
-web origins, explicitly authorized by the owner for the packaged app. Deploy
-with `npm run deploy --prefix backend`; changing files alone does not update
-the live Worker. IMDb, profiles, lists, progress and custom sources depend on it.
-These origins also permit other local files and opaque-origin pages; they do
-not identify TV Center. The shared API remains anonymous without authentication.
-Verify the actual Origin and live requests with the TV Web Inspector after deployment.
+The package calls the Pi LAN API configured by `apiBase` in `frontend/config/tv.js`,
+currently `http://192.168.1.140:8080`. IMDb, profiles, lists, progress and custom
+sources use the Pi's persistent SQLite database. Rebuild and reinstall the WGT
+after changing the API origin; the selected profile may need reselecting because
+its browser preference is keyed by API base. Stored profile IDs and data survive.
+
+The local API permits `null` and `file://` origins for the packaged app. These also
+permit other local files and opaque-origin pages; they do not identify TV Center.
+Port 8080 stays trusted-LAN only. Family web access from outside uses the Pi HTTPS
+entry with Basic auth. Verify actual Origin and requests with the TV Web Inspector.
 
 ## Verification and rollback
 

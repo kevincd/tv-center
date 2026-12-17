@@ -1,21 +1,28 @@
-# Backend (Cloudflare Worker + D1)
+# Backend (Node.js + SQLite; Worker compatibility)
 
 Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack rules** and
 **HTTP layer**, then only the module sections your change touches. Setup steps: `README.md`;
 decisions and rollback: `ADR.md`.
 
 ## Stack rules
-- Workers Free + D1 Free. No runtime dependencies; Wrangler is dev/deploy tooling only.
+- Family API: Node.js 24 + native SQLite in Docker on the Pi. No runtime dependencies.
+  `server.mjs` adapts Node HTTP to the existing Worker handler; `sqlite.mjs` adapts the existing DB subset.
+  Worker/D1 Free tooling remains for migration/rollback; do not deploy it for routine Pi updates.
 - Layering: `worker.mjs` = HTTP, routing, CORS and validation; `data.mjs` = `repository(db)` for profiles/lists/sources/progress;
   `media-repository.mjs` owns media SQL; `migrations/NNNN_name.sql` = schema. Do not put SQL in the Worker or HTTP in `data.mjs`.
 - Style: `var`, `function`, no semicolons, `async` handlers; errors via `fail(status, spanishMessage)`.
 - Config: `wrangler.jsonc` (D1 binding `DB`, database `tv-center`, `ALLOWED_ORIGINS`). No secrets are used;
   `.dev.vars` and `.wrangler/` are local only.
-- Local: `npm ci`, `npm run migrate:local`, `npm run dev` (port 8787; the frontend on localhost calls it).
+- Local: `DB_PATH=./tv-center.sqlite npm run dev` (port 8787). Migrations apply once automatically.
+  `dev:worker` and `migrate:local` retain the old Wrangler/D1 workflow, separate from SQLite.
+- `READ_ONLY=1` blocks POST/PUT/DELETE with a Spanish 503; set it for both writers during transfer.
+  Local restart reloads env. `ALLOWED_ORIGINS` comes from Compose for the Pi, Wrangler vars for the old Worker.
+- Local migrations use `local_migrations(name)`; refuse existing databases without a ledger.
+  Import trusted D1 SQL with `scripts/migrate-pi.mjs` into a fresh path, never directly over live data.
 
 ## HTTP layer (`worker.mjs`)
 - CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
-  localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass (the Pi's Nginx `/api/` proxy relies on this).
+  localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass. The Pi proxy preserves Origin and Compose lists its LAN/public/widget origins.
   Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.
 - Responses: JSON, `Cache-Control: no-store`, `Vary: Origin`, `nosniff`.
   Errors: `{ error: '<Spanish message>' }` with `fail`'s status; unexpected errors → 503 with a generic message.
@@ -75,7 +82,7 @@ decisions and rollback: `ADR.md`.
 
 ## RarBg proxy
 - `GET /api/rarbg?…` forwards only `category, sort, limit, q, language, min_seeders` (each ≤ 200 chars) to the
-  fixed `https://therarbg.to/api/v1/search/`, with a 60 s edge cache. Upstream failure → 502.
+  fixed `https://therarbg.to/api/v1/search/`, with a 60 s process cache on the Pi (edge cache on the retained Worker). Upstream failure → 502.
 - Exists because some Spanish ISP DNS servers hide therarbg.to; the frontend uses it only after the direct
   request fails. It must never become an open proxy (fixed host, whitelisted params). It runs before the D1
   repository is created, so it works without DB access.
@@ -104,7 +111,10 @@ decisions and rollback: `ADR.md`.
 
 ## Deploy
 - Production: `https://tv-center-api.tv-center-api.workers.dev`, D1 `tv-center` (id in `wrangler.jsonc`; reuse it).
-- Code: `npm run deploy`. Schema: `npm run migrate:remote` first, then deploy.
+- Pi: build/recreate the internal `api` service after a verified backup; no host API port.
+  Data and recovery commands live in `infra/README.md`.
+- Worker rollback only: `npm run deploy`. Schema: `npm run migrate:remote` first if required.
+  Preserve its READ_ONLY freeze after Pi cutover; deleting Worker/D1 requires separate authorization.
 - A new frontend origin needs `ALLOWED_ORIGINS` updated and a deploy. Changing the Worker URL needs
   `apiBase` in `frontend/config/*.js` plus a frontend build.
 - Free quotas: 100k requests/day, D1 5M row reads, 100k writes/day, 5 GB. Over quota → errors, never charges.
@@ -122,3 +132,11 @@ decisions and rollback: `ADR.md`.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,
   keeps exact IMDb associations and rebuilds magnets. No language filter. Eight-second upstream
   timeout; artwork errors preserve titles, torrent errors are 502. No client-supplied upstream URLs.
+
+## SQLite migration and backup verification
+
+`npm test` also covers real Node HTTP, persistence/restart, write freeze, bounded
+upstream cache, schema ledger, import parity and reverse SQL snapshots. Run
+`node --test ../infra/scripts/backup.test.mjs` for live-WAL snapshots and integrity
+refusal. All import/export/backup outputs require new paths; no overwrites.
+Keep off-device copies and rehearse restore before claiming disaster recovery.

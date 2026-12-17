@@ -17,12 +17,11 @@ function load (target, page, saved, blocked) {
 }
 
 test('each deployment resolves its own defaults and retains the local development API', async () => {
-  var worker = 'https://tv-center-api.tv-center-api.workers.dev'
   for (var [target, page, expected, api] of [
-    ['remote', 'https://kevincd.github.io/tv-center/', '', worker],
+    ['remote', 'https://kevincd.github.io/tv-center/', '', ''],
     ['rpi', 'http://192.168.1.140:8080/', 'http://192.168.1.140:8080/torrent', 'http://192.168.1.140:8080'],
     ['rpi', 'https://tv.example.org/', 'https://tv.example.org/torrent', 'https://tv.example.org'],
-    ['tv', 'file:///opt/tv-center/index.html', 'http://192.168.1.140:8080/torrent', worker]
+    ['tv', 'file:///opt/tv-center/index.html', 'http://192.168.1.140:8080/torrent', 'http://192.168.1.140:8080']
   ]) {
     var config = await load(target, page)
     assert.equal(config.apiBase, api)

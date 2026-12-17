@@ -1,70 +1,72 @@
 # TV Center API
 
-Cloudflare Workers + D1, using the Free plan. No runtime dependencies. Wrangler is
-development/deployment tooling only; the React frontend is built separately in `frontend/`.
-Use Node.js 24+ for local tooling and the SQLite-backed tests.
+Family API hosted on the Raspberry Pi with Node.js 24 and SQLite. No runtime
+dependencies. The existing Worker handler/repositories and HTTP contract are
+reused; Cloudflare Worker + D1 tooling remains for migration and rollback only.
+The Pi HTTPS web entry keeps its existing Basic auth. GitHub Pages is a static
+catalog alternative without profiles or the imported IMDb catalog.
 
 ## Run locally
 
-From `backend/`:
+Use Node.js 24+ (including native `node:sqlite`). From `backend/`:
 
 ```sh
-npm ci
-npm run migrate:local
-npm run dev
+DB_PATH=./tv-center.sqlite npm run dev
 ```
 
-In another terminal, serve the repository root with `python3 -m http.server 8000`
-and open **http://localhost:8000**. The frontend automatically uses
-`http://localhost:8787` when previewed on localhost. Wrangler persists local D1
-data in the ignored `.wrangler/` directory. No IP header or secret is required.
-`file://` still supports the catalog, but use HTTP for the account API and CORS.
+The server listens on port 8787; the frontend's localhost configuration calls
+that port. Numbered migrations apply automatically once to a fresh database.
+Existing databases without the local migration ledger are rejected: import
+D1 into a fresh path with the tool below. Local SQLite files are ignored by Git.
 
-## Deploy for free
+`PORT`, `DB_PATH`, `ALLOWED_ORIGINS` and `READ_ONLY` configure the Node entry.
+`READ_ONLY=1` rejects POST/PUT/DELETE with a Spanish 503 maintenance response,
+while reads and preflights remain available. Change it by restarting the API.
+The same flag is accepted as a Worker env variable for the old writer freeze.
 
-Current deployment: `https://tv-center-api.tv-center-api.workers.dev`, D1 database
-`tv-center`. The repository configuration includes its database ID. For this
-account, reuse that database; do not repeat creation on routine deployments.
+## Docker and migration
 
-Create a Cloudflare account on **Workers Free**. No purchased domain is needed.
-Do not enable the Paid plan for this application. The current free quotas include
-100,000 Worker requests/day and D1's 5 million row reads/day, 100,000 row writes/day,
-and 5 GB total storage. Exceeding free quotas produces errors rather than paid
-overages; the UI preserves existing data and reports failed operations.
+See [the Pi guide](../infra/README.md#local-api-migration-and-recovery) for
+container startup, final cutover, backup and rollback. The API has no published
+port; Nginx forwards `/api/` to it over the Compose network. Persistent SQLite
+lives at `/data/tv-center.sqlite`, bound from ignored `infra/data/`.
 
-From `backend/`:
+From a development checkout with Wrangler installed (`npm ci` in `backend/`),
+a read-only rehearsal export is (Wrangler warns that export may temporarily
+make the D1 database unavailable to queries):
 
-1. Authenticate and create the database:
+```sh
+umask 077
+npm exec -- wrangler d1 export DB --remote --output /tmp/tv-center-d1.sql
+node scripts/migrate-pi.mjs import /tmp/tv-center-d1.sql /tmp/tv-center-new.sqlite
+```
 
-   ```sh
-   npm exec wrangler login
-   npm exec wrangler d1 create tv-center
-   ```
+Only use a trusted Wrangler export: the tool executes its SQL in a scratch
+database. It validates all application table columns, imports into the current
+local schema, compares every row and checks foreign keys/integrity before
+publishing a new file. Existing destinations are never overwritten. Cloudflare
+internal tables are not imported. A live rehearsal export is not the final
+cutover snapshot: freeze every old writer and export again for that step.
 
-2. Copy the returned `database_id` into the existing D1 entry in
-   `wrangler.jsonc`, keeping `binding: "DB"`. The ID is not a secret. When deploying
-   to another account, replace the current deployment's ID with the new one.
+Reverse export for an offline/frozen SQLite database:
 
-3. Initialize the production database and deploy:
+```sh
+node scripts/migrate-pi.mjs export /tmp/tv-center-new.sqlite /tmp/tv-center-rollback.sql
+```
 
-   ```sh
-   npm run migrate:remote
-   npm run deploy
-   ```
+The output replaces the five application tables in an already migrated D1
+database. Freeze both writers, retain backups, inspect the SQL and check Free
+write quota before an authorized remote import. Counts alone do not prove parity.
+Do not switch to stale D1 after local writes. No tool automatically deploys,
+deletes data or enables a paid plan.
 
-4. Set `API_BASE` in `frontend/src/api.js` to the HTTPS `workers.dev` URL printed by deploy,
-   without a trailing slash. Run `npm run build --prefix frontend` at the repository root and publish
-   the source and generated `frontend/assets/` and root `index.html` changes to GitHub Pages.
+## Cloudflare compatibility
 
-5. Open the published site, create two profiles, add a torrent to each list,
-   switch users, reload and reopen the saved magnet. Select the same profiles on
-   the TV, mobile and another network to verify shared access.
-
-The production CORS origins are `https://kevincd.github.io` and the Raspberry Pi
-(`http://192.168.1.140:8080`, `http://tv-center.local:8080`); origins have no path.
-Adjust `ALLOWED_ORIGINS` if the frontend domain changes. Future code deployments
-use `npm run deploy`; schema changes first use a new versioned migration and
-`npm run migrate:remote`. GitHub Pages deploys only the frontend, not the Worker.
+`npm run dev:worker`, `migrate:local`, `migrate:remote` and `deploy` retain the
+old Wrangler workflow for the rollback window. They target D1/Workers, not local
+SQLite. Never run a Worker deployment or schema command as part of routine Pi
+updates. Retain the existing D1 binding/database ID and keep the old Worker
+read-only after cutover. Its daily Free quotas still apply while it exists.
 
 ## API contract
 
@@ -93,16 +95,17 @@ An infohash is a 40-character hexadecimal or 32-character base32 BTIH. The magne
 torrent release, not all editions of a movie. Saved lists do not depend on the
 current catalog's language/seeds filters or availability of the search source.
 
-`worker.mjs` handles HTTP, validation and profile existence checks.
-`data.mjs` owns D1/SQL for profiles, lists, progress and sources;
-`media-repository.mjs` owns the IMDb catalog SQL. Replace the relevant repository
-when changing storage while retaining its small contract.
+`server.mjs` bridges Node HTTP to `worker.mjs`, which retains validation and profile existence checks.
+`data.mjs` owns SQL for profiles, lists, progress and sources;
+`media-repository.mjs` owns IMDb catalog SQL. `sqlite.mjs` adapts native SQLite
+to the existing small DB interface; repositories are unchanged.
 
 ## Shared profiles
 
 All visitors see the same profiles, regardless of IP, device or network. Anyone
 who can access the application can select any profile and read or change its
-lists without a password. CORS is not authentication. Each profile still has its
+lists without a per-profile password. Public Pi access uses Basic auth; LAN access
+is trusted. CORS is not authentication. Each profile still has its
 own independent lists; shared visibility does not merge profiles or their data.
 The selected profile ID is remembered in localStorage as a device-local preference.
 
@@ -124,7 +127,7 @@ external BitTorrent client's progress.
 
 ```sh
 npm test
-npm exec wrangler deploy -- --dry-run
+node --test ../infra/scripts/backup.test.mjs
 ```
 
 The Node test suite invokes the real Worker handler and repository against SQLite
@@ -151,23 +154,22 @@ No daily import runs automatically. To initialize or refresh from `backend/`:
 curl -fL https://datasets.imdbws.com/title.basics.tsv.gz -o /tmp/tv-imdb-basics.tsv.gz
 curl -fL https://datasets.imdbws.com/title.ratings.tsv.gz -o /tmp/tv-imdb-ratings.tsv.gz
 node scripts/import-imdb.mjs /tmp/tv-imdb-basics.tsv.gz /tmp/tv-imdb-ratings.tsv.gz /tmp/tv-imdb.sql
-npm run migrate:remote
-npx wrangler d1 execute DB --remote --file /tmp/tv-imdb.sql
-npm run deploy
+DB_PATH=./tv-center.sqlite node --input-type=module -e "import { openDatabase } from './sqlite.mjs'; import { readFileSync } from 'node:fs'; var db = openDatabase(process.env.DB_PATH); try { db.sqlite.exec(readFileSync('/tmp/tv-imdb.sql', 'utf8')) } finally { db.close() }"
 ```
 
 The script reads gzip TSV streams offline with Node built-ins, joins by tconst,
 maps `tvSeries`/`tvMiniSeries` to `series` and preserves `\\N` years as null.
 SQL merges by ID, updates only changed values and retains previously imported
-titles. It never writes profiles/lists. Check remaining Free write quota before
-refreshing (initial 20k rows plus indexes is about 80k writes); do not run it
-repeatedly in one day. Keep datasets and generated SQL outside the repository.
+titles. It never writes profiles/lists. For a local refresh, keep a verified backup and apply the generated SQL to the
+intended SQLite path. For a D1 rollback deployment only, check remaining Free
+write quota (initial 20k rows plus indexes is about 80k writes). Keep datasets and generated SQL outside the repository.
 
 Media list entries also include nullable `poster`, resolved using Cinemeta's typed
-IMDb endpoint (one-hour edge cache, eight-second timeout). Unavailable/invalid
+IMDb endpoint (one-hour process cache on the Pi, edge cache on the retained Worker,
+eight-second timeout). Unavailable/invalid
 artwork returns null without hiding the title. No language is sent.
 `GET /api/media/:imdb/torrents` searches The RarBg by the stored title and category
-(60-second edge cache), retains only exact returned IMDb matches, and returns
+(60-second process cache on the Pi; edge cache on the retained Worker), retains only exact returned IMDb matches, and returns
 `{ items: [torrent] }` in the existing library-compatible format. Magnets are rebuilt
 from validated hashes; missing/unverified IMDb associations are omitted. An unknown
 title returns 404, upstream failure returns a retryable Spanish 502. An empty list

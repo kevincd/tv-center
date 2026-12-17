@@ -4,13 +4,17 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## Purpose
 - Serves the same built frontend on the home LAN, read-only media files over HTTP, and TorrServer streams.
-  No Node.js on the Pi: it uses the committed `frontend/assets/`. No Jellyfin/Plex, no transcoding.
+  No host Node.js needed: the API runs Node.js 24 in its own container; the UI uses committed `frontend/assets/`. No Jellyfin/Plex, no transcoding.
 - Port 8080 is trusted-LAN only: anyone reaching it can read media and start torrents. Never forward it.
   Internet access goes only through the optional authenticated HTTPS entry (`compose.public.yaml`).
 
 ## `compose.yaml`
 - `web`: `nginx:stable-alpine`, published on `${PI_IP}:8080`. Mounts read-only `../frontend/index.html`,
   `../frontend/assets`, `../frontend/config`, `./nginx.conf`, `./torrent-cors.conf` and `${MEDIA_DIR}` → `/media` (the host path must exist).
+- `api`: built from `backend/Dockerfile` (pinned Node24 ARM64), internal port 8787,
+  SQLite bind `./data` → `/data`; prepare UID1000 mode700 data/backups dirs. No host API port.
+  Environment: DB_PATH, PORT, READ_ONLY from API_READ_ONLY, exact ALLOWED_ORIGINS.
+  Healthcheck reads `/api/profiles`; ignored data/backups must never be committed.
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`; public access adds `COMPOSE_FILE`,
@@ -26,8 +30,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## `nginx.conf`
 - `/` → `index.html`; `/index.html` and `/assets/` with `Cache-Control: no-cache`.
-- `/api/` → the Worker (runtime DNS via Docker's resolver, so boot works offline). `Origin` is dropped, which the
-  Worker accepts (requests without `Origin` pass), so no `ALLOWED_ORIGINS` change is needed for Pi hosts.
+- `/api/` → `api:8787`, runtime Docker DNS (5 s), preserving Origin/path/query.
+  Compose authorizes LAN/public/widget origins. Static/media routes survive API unavailability.
 - `/media/`: GET only, no autoindex, no symlinks, Range supported (seeking).
 - `/torrent/torrents` → `torrserver:8090/torrents`, POST + OPTIONS (add/list/rem/… from the frontend).
 - `/torrent/stream` → `torrserver:8090/stream`, GET + OPTIONS, unbuffered, 300 s read timeout (stat and play).
@@ -39,8 +43,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## Cross-stack links
 - The frontend's default TorrServer base is `/torrent` (same origin, no CORS). See `frontend/AGENTS.md` → Downloads.
-- `config/rpi.js` uses `apiBase: location.origin`: the Pi page reaches the Worker through its own `/api/` proxy,
-  on the LAN and on the public host. Changing the Worker URL means editing the `/api/` location too.
+- `config/rpi.js` uses `apiBase: location.origin`: the Pi page reaches the local API through its own `/api/` proxy,
+  on the LAN and on the public host. Pages has no API; packaged Tizen points at the Pi LAN API.
 - From the Pi page (HTTP), `/media/...` and HTTP streams play; the GitHub Pages copy (HTTPS) cannot load them.
 
 ## Operate
@@ -57,3 +61,12 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 Local widget CORS (`null`, `file://`) is explicitly authorized on the three torrent routes only,
 using `torrent-cors.conf`. Other local/opaque pages share those origins. Recreate `web` after
 adding the config bind mounts. `/config/rpi.js` is served with no-cache.
+
+## API operations
+
+Before backend updates, create a verified SQLite snapshot and copy it off the Pi.
+Build/recreate `api`; never remove its data path or TorrServer volume.
+`infra/scripts/backup.mjs` snapshots a live WAL database to a new file, validates
+integrity/foreign keys and refuses overwrite. Restore only with API stopped,
+retaining old main/WAL/SHM together. Final D1 cutover and rollback require frozen
+writers, content parity and quota-aware reverse import (README → Local API migration).

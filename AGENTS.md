@@ -2,7 +2,8 @@
 
 TV-friendly torrent browser. Static React frontend served by GitHub Pages from `main`
 at https://kevincd.github.io/tv-center/ and by Nginx on a Raspberry Pi. Shared anonymous
-profiles, lists and custom sources use a Cloudflare Workers + D1 backend on the Free plan.
+profiles, lists and custom sources use a Node.js/SQLite API on the Pi. Cloudflare
+Worker + D1 remains only for the migration/rollback window; Pages is static-only.
 TorrServer (Pi only) turns torrents into HTTP streams.
 
 This file holds the global rules and cross-stack contracts. Business logic and
@@ -42,21 +43,22 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 - **Torrent item** `{ id: infohash, title, description: 'size · N seeds', magnet, seeds, size, imdb? }`:
   produced by `frontend/src/catalog.js`, sent to TorrServer as `magnet` + `title`. Saved in a list it becomes a
   **library entry**: plus optional `poster` (HTTPS), `name`, `year`, `source`, `lang` (`libraryItem` in
-  `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in D1; the API adds `savedAt`.
+  `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in SQLite (D1 during rollback compatibility); the API adds `savedAt`.
 - **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt }` per profile, torrent and
-  TorrServer file id: `PUT/GET/DELETE /api/profiles/:id/progress` (Worker), `progress` table, `saveProgress` /
+  TorrServer file id: `PUT/GET/DELETE /api/profiles/:id/progress` (API), `progress` table, `saveProgress` /
   `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.
 - **Languages** `backend/languages.mjs`: `{ <RarBg language key>: { label, query, wiki, prefer?, include?, exclude? } }`.
   Served by `GET /api/languages` and bundled into the frontend as the offline default; the key is the `#lang`
   value and The RarBg `language` parameter. Adding or changing a language means editing only this file,
-  then deploying the Worker and rebuilding/pushing the frontend (for the offline copy).
+  then rebuilding/recreating the Pi API and rebuilding/pushing the frontend (for the offline copy).
 - **Custom source config** `{ name, url, results, hash, title, seeds, size }`: `SourcesDialog` form,
   `sourceInput` in the Worker, `searchCustom` in `catalog.js`.
 - **API base**: `apiBase` in `frontend/config/remote.js`, `rpi.js` (`location.origin`, proxied by the Pi's Nginx `/api/`),
   `tv.js`; localhost uses `http://localhost:8787`.
-  Every frontend origin must be in `ALLOWED_ORIGINS` (`backend/wrangler.jsonc`).
+  Pi API origins are configured by Compose `ALLOWED_ORIGINS`; packaged TV uses the Pi LAN API.
+  Pages has an empty API base. `backend/wrangler.jsonc` applies only to the retained Worker.
 - **TorrServer base**: configured per platform in `frontend/config/*.js`: Pi `/torrent`, remote empty,
   TV absolute Pi proxy. A valid URL stored per browser takes priority; HTTPS pages need HTTPS/CORS.
 - **Browser storage keys** (never rename): `tv-center-profile:<apiBase>`, `tv-center-torrserver`,
@@ -72,8 +74,9 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 - Frontend: `npm run build --prefix frontend`, commit source + `frontend/assets/` + root `index.html`,
   `git push origin main`. Pages updates in ~30-60 s; verify with
   `curl -s "https://kevincd.github.io/tv-center/?v=$RANDOM" | grep -q frontend/assets/app.js`.
-- Raspberry Pi: `git pull` in its clone; assets are bind-mounted, no restart needed (Nginx config changes need a reload).
-- Worker/D1: deployed separately (`backend/AGENTS.md` → Deploy). A git push does not deploy the backend.
+- Raspberry Pi: build/recreate `api` for backend changes; recreate `web` for pulled Nginx file mounts.
+  Preserve `infra/data/` and take a verified backup before updates (see `infra/README.md`).
+- Worker/D1: retained read-only during migration; deployment is separate and never part of routine Pi updates.
 
 ## Known limitations (global)
 - Profiles, lists and custom sources are shared without authentication: any visitor can change them.

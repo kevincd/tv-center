@@ -2,7 +2,8 @@
 
 TV Center plays video URLs in its own browser player. No TV app is required.
 This stack runs the same `frontend/index.html` and bundled React `frontend/assets/` on the Pi, serves complete media files
-through Nginx, and converts torrents into HTTP streams through TorrServer.
+through Nginx, runs the family API with persistent SQLite, and converts torrents
+into HTTP streams through TorrServer.
 Jellyfin and Plex are not needed for this flow.
 
 ## Install
@@ -10,8 +11,9 @@ Jellyfin and Plex are not needed for this flow.
 Use Raspberry Pi OS Lite **64-bit** and an Ethernet connection. Install Docker
 Engine and the Compose plugin using the [official Debian instructions](https://docs.docker.com/engine/install/debian/)
 (the arm64 instructions apply to 64-bit Raspberry Pi OS).
-Both container images provide Linux ARM64 builds. No image build is needed.
-The repository includes built frontend assets; the Pi does not need Node.js.
+The images support Linux ARM64. Compose builds the API using the Node.js 24
+image pinned in `backend/Dockerfile`; host Node.js is not needed. The repository
+includes the built frontend assets.
 After editing frontend source, run `npm ci && npm run build` from `frontend/`
 before serving it or committing. See [the frontend guide](../frontend/README.md).
 
@@ -21,7 +23,8 @@ Clone this repository on the Pi, mount your media disk, then run from `infra/`:
 cp .env.example .env
 nano .env
 sudo docker compose config --quiet
-sudo docker compose up -d
+sudo install -d -m 700 -o 1000 -g 1000 data backups
+sudo docker compose up -d --build
 sudo docker compose ps
 ```
 
@@ -51,7 +54,7 @@ downloading the whole video first. Directory listing is disabled.
 
 Open a catalog card and choose **Descargar**. TV Center sends its magnet to
 TorrServer with `POST /torrents` (`action: add`, `save_to_db: true`), then opens
-**Descargas**. No profile or Worker is needed. The separate **Descargados** list
+**Descargas**. No profile or API is needed. The separate **Descargados** list
 remains a manual profile mark.
 
 **Ver → Descargas** lists the selected server's torrents, including ones saved
@@ -115,11 +118,11 @@ the later stages described in [ADR.md](ADR.md). Changing subtitle selection does
 - This configuration is for a trusted home LAN. Anyone on that network who can
   reach port 8080 can read media and start torrent streams. Do not forward the
   port to the internet. TorrServer's administration interface is not published.
-- Catalog search remains client-side. To use shared profiles from the Pi's
-  origin, add its exact URL (for example `http://192.168.1.50:8080`) to
-  `ALLOWED_ORIGINS` in `backend/wrangler.jsonc` and deploy the Worker following
-  [the backend guide](../backend/README.md). Until then the catalog and player
-  work, but the account API rejects that new origin. GitHub Pages is unaffected.
+- The Pi catalog and shared profiles/lists/progress use the internal API. The
+  Compose allowlist includes the configured LAN IP, public HTTPS host, local
+  previews and packaged-widget origins. No Worker deployment is needed for
+  routine Pi updates. Pages has no API and searches direct torrent sources;
+  if an ISP blocks one source, choose another available source.
 
 ## Verify and maintain
 
@@ -140,10 +143,12 @@ by the frontend itself.
 sudo docker compose logs --tail=100
 sudo docker compose down
 sudo docker compose pull
-sudo docker compose up -d
+sudo docker compose up -d --build
 ```
 
-The images track upstream `stable-alpine` / `latest` tags. Before updating,
+Nginx/TorrServer track upstream `stable-alpine` / `latest`; the API base is
+pinned by digest. Build the API when updating its source. Back up SQLite before
+updates as described below. Before updating,
 stop the stack and back up the `tv-center_torrserver` Docker volume if you need
 to preserve its settings. Normal `down` preserves that volume and your media;
 `down -v` deletes TorrServer's state. Back up the media disk separately.
@@ -154,7 +159,8 @@ to preserve its settings. Normal `down` preserves that volume and your media;
 caching. `frontend/config/tv.js` supplies the installed TV app's absolute proxy
 URL, currently `http://192.168.1.140:8080/torrent`. Set `PI_IP` in the local `.env`
 and the TV config to your actual reserved LAN address. The example address is
-only a template. Update the Worker's allowed Pi origin when changing this address.
+only a template. The API allowlist uses `PI_IP` and `PUBLIC_HOST` from Compose;
+recreate `api` when changing them. Set the TV `apiBase` to the same Pi LAN origin.
 
 The three scoped `/torrent` routes allow CORS for local widget origins `null`
 and `file://` via `torrent-cors.conf`. OPTIONS is handled locally; POST/GET
@@ -204,3 +210,83 @@ If the router's WAN IP differs from the one at [ifconfig.me](https://ifconfig.me
 inbound IPv4 cannot work: ask the ISP for a public IP (Digi usually provides it free on request).
 The cron also publishes the Pi's stable IPv6 (AAAA), which bypasses CG-NAT; the router's IPv6 firewall
 must allow inbound TCP 443 to the Pi for it to work.
+
+## Local API migration and recovery
+
+Do not start a fresh empty local API against existing family clients before the
+D1 import. The code migration and the production data cutover are separate steps.
+Never use `docker compose down -v` to update or roll back the API.
+
+From `infra/`, prepare private UID-1000 data directories and build without
+starting the service:
+
+```sh
+sudo install -d -m 700 -o 1000 -g 1000 data backups
+docker compose build api
+```
+
+First rehearse with a read-only D1 export using the backend guide. For the final
+cutover, deploy the compatible Worker with `READ_ONLY=1` and verify POST/PUT/DELETE
+all return 503 while reads still work. Keep it frozen throughout the rollback
+window. Freeze every other direct writer/import job too. Export D1 again after
+in-flight writes have completed; retain the SQL privately outside Git and copy
+it to `backups/d1-final.sql` on the Pi (UID 1000, mode 600).
+
+With API stopped and `data/tv-center.sqlite` absent, import using the built image:
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint node api scripts/migrate-pi.mjs import /backups/d1-final.sql /data/tv-center.sqlite
+```
+
+The tool fails instead of overwriting an existing file. It compares all five
+application tables with the export and preserves IDs, JSON, timestamps and the
+legacy household key. Use separate filenames/directories for rehearsals. Do not
+move a live database or copy just its main file while a WAL may contain writes.
+
+Set `API_READ_ONLY=1` in `.env`, start/recreate `api` and `web`, and validate the
+import before enabling local writes. `web` must be recreated after pulling new
+single-file Nginx bind mounts. The API remains internal; do not forward port 8787.
+
+```sh
+docker compose up -d --build api
+docker compose up -d --force-recreate web
+docker compose exec web nginx -t
+curl --fail "http://$PI_IP:8080/api/profiles"
+```
+
+Set the shell `PI_IP` to the same LAN address as `.env` for that curl command. Check the family HTTPS URL (401 without credentials, 200 after
+authentication), existing profiles/lists/sources/catalog and latest progress.
+Set `API_READ_ONLY=0`, recreate `api`, and verify new progress survives restart.
+Only the Pi becomes writable; the old Worker stays read-only. Publish the
+static-only Pages frontend and rebuild/reinstall the Tizen package after the API
+origin change. TV users may need to reselect their profile; data is not deleted.
+
+For a consistent snapshot while the API is running, choose a new destination:
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint node api backup.mjs /data/tv-center.sqlite /backups/api-YYYYMMDD-HHMMSS.sqlite
+```
+
+Schedule this daily on the host using absolute checkout paths and a timestamped
+filename, retain successful copies, and copy them to another device with private
+permissions. Never store passwords/tokens in the repository. A daily snapshot
+gives an RPO up to 24 hours; do not claim off-device recovery until the copy and
+restore have both been verified. Snapshot validation failure never publishes the
+new copy or deletes the previous one.
+
+Restore with the API stopped: preserve the old main/WAL/SHM files together in a
+private recovery directory, then snapshot a verified backup into the now-absent
+`data/tv-center.sqlite` path using the same backup command with paths reversed.
+Start API read-only, check content, then enable writes. This is an offline restore;
+the tool refuses an existing destination and must not be used to replace a live DB.
+
+Before any local writes, rollback can restore the old Nginx/client config and
+unfreeze the Worker. After local writes, freeze both sides and preserve the local
+snapshot first. `scripts/migrate-pi.mjs export` creates app-only replacement SQL
+for the already-migrated D1 schema. It contains DELETE/INSERT and needs a reviewed
+write-quota budget: do not execute it remotely without backups, complete parity
+checks and explicit cutover authorization. If D1 Free quota cannot accommodate
+the transfer, keep SQLite authoritative and roll back Pi code instead.
+
+Retain frozen D1 and independent exports for at least seven days after cutover.
+Deleting Worker/D1 or migration worktrees is a separate authorized cleanup.

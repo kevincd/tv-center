@@ -51,7 +51,7 @@ so the site works under `/tv-center/` as well as at the Pi's root URL.
 Docker mounts `frontend/index.html`, `frontend/assets/` and `frontend/config/` read-only. The Pi needs Docker, not Node.js.
 See [infra/README.md](../infra/README.md) for files, TorrServer and networking.
 Set the deployed backend URL in the corresponding `config/*.js` file. Web settings take effect on reload; rebuild and reinstall the WGT for TV settings.
-Worker deployment remains separate.
+Pi API deployment remains separate from the frontend build.
 
 Existing profile IDs, lists, API requests and the `tv-center-profile:<API URL>`
 localStorage key are unchanged. See [ADR.md](ADR.md) for migration and rollback.
@@ -124,12 +124,11 @@ README. IMDb data is for personal, non-commercial use.
 
 | Entry | Configuration | API | Default TorrServer |
 |---|---|---|---|
-| GitHub Pages (root `index.html`) | `config/remote.js` | Production Worker | Empty; configure an HTTPS/CORS endpoint in Downloads |
-| Pi / development (`frontend/index.html`) | `config/rpi.js` | Production Worker; localhost uses port 8787 | Same-origin `/torrent` |
-| Packaged Tizen (`tizen/dist/index.html`) | `config/tv.js`, copied to `config.js` | Production Worker | `http://192.168.1.140:8080/torrent` |
+| GitHub Pages (root `index.html`) | `config/remote.js` | None; static direct-source catalog | Empty; configure an HTTPS/CORS endpoint in Downloads |
+| Pi / development (`frontend/index.html`) | `config/rpi.js` | Same-origin Pi API; localhost uses port 8787 | Same-origin `/torrent` |
+| Packaged Tizen (`tizen/dist/index.html`) | `config/tv.js`, copied to `config.js` | Pi LAN API at `http://192.168.1.140:8080` | `http://192.168.1.140:8080/torrent` |
 
 Each entry loads its configuration before the shared app. A valid saved
 `tv-center-torrserver` value takes priority; invalid/mixed-content values fall
 back to that platform's default. No saved data is renamed or deleted. Update
-`config/tv.js` if the Pi address changes; also update the Worker's exact allowed
-Pi origin. GitHub Pages cannot stream from the HTTP LAN proxy.
+`config/tv.js` if the Pi address changes; also recreate the Pi API with its updated Compose allowlist. GitHub Pages cannot stream from the HTTP LAN proxy.

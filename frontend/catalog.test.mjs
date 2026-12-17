@@ -428,3 +428,12 @@ test('remember caches a load for 10 minutes and forgets failures', async () => {
   await new Promise(resolve => setTimeout(resolve))
   assert.equal(await remember('f', load, 1), calls)
 })
+
+
+test('static RarBg browsing never retries a relative API when no backend is configured', async () => {
+  const calls = []
+  globalThis.fetch = url => { calls.push(url); return Promise.reject(new TypeError('Offline')) }
+  await assert.rejects(searchTorrents({ source: 'rarbg', proxy: '', lang: 'Spanish', languages, minSeeds: 5, query: 'example' }))
+  assert.equal(calls.length, 1)
+  assert.equal(new URL(calls[0]).hostname, 'therarbg.to')
+})
