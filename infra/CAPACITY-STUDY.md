@@ -459,3 +459,17 @@ Keep D1 frozen and snapshots for at least seven days; deletion is not authorized
 Rollback after new local writes must preserve/reconcile those writes; never point
 clients at the old frozen snapshot without transferring the delta or restoring
 the authoritative local state. No TorrServer volume was deleted or recreated.
+
+## Public-web startup fix — 2026-12-17
+
+A user reported a black page at the public Pi HTTPS entry. Live checks found
+HTTP200 for HTML/API but HTTP403 for `/assets/app.js`; Nginx logged permission
+denied. The deployment shell had applied `umask 077` before `git pull`, leaving
+the new public app.js and platform config at mode600. This was an operational
+deployment mistake, unrelated to API load or the Pi's voltage flags.
+
+Changed only public app.js/config permissions to644. Actual entry, app.js, CSS
+and rpi.js now return200; private data/config/cert permissions are unchanged.
+The deployment guide now requires checkout updates under umask022 and explicit
+asset checks. Verify actual browser rendering in addition to API/SDK launch
+checks; those earlier checks had not established public-web startup.

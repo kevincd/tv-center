@@ -124,6 +124,24 @@ the later stages described in [ADR.md](ADR.md). Changing subtitle selection does
   routine Pi updates. Pages has no API and searches direct torrent sources;
   if an ISP blocks one source, choose another available source.
 
+## Public frontend permissions
+
+Run checkout updates with `umask 022`. Nginx runs as a different user, so a
+private `umask 077` during `git pull` can leave the public JavaScript/config at
+mode 600: the HTML/API still return 200, but script requests return 403 and the
+page stays blank. Keep private masks scoped to backup/export commands.
+
+If correcting an existing deployment, from the repository root:
+
+```sh
+chmod 644 frontend/assets/app.js frontend/config/*.js
+```
+
+Check the actual served `/assets/app.js`, `/assets/app.css` and `/config/rpi.js`
+with `curl --fail`, then load the real page in a browser without cached assets.
+No Nginx restart is needed for file-mode changes. Do not relax permissions on
+`.env`, SQLite, backups, passwords or certificates.
+
 ## Verify and maintain
 
 ```sh

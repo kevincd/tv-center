@@ -49,7 +49,10 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - From the Pi page (HTTP), `/media/...` and HTTP streams play; the GitHub Pages copy (HTTPS) cannot load them.
 
 ## Operate
-- Update frontend: `git pull` in the Pi clone; bind mounts pick it up, no restart.
+- Update frontend: run `git pull` with `umask 022`; bind mounts pick it up, no restart.
+  Public assets/config must be readable by the Nginx worker (files 644, directories 755).
+  Keep `umask 077` scoped to private exports/backups, never the checkout update.
+  Verify `/assets/app.js`, `/assets/app.css` and `/config/rpi.js` return 200, not just `/` and `/api/`.
 - Nginx config change: `docker compose up -d --force-recreate web` after `git pull` (single-file bind mounts
   keep the old inode, so a reload alone serves the previous config). Local edits in place: `nginx -t` + `nginx -s reload`.
 - External subtitle rollout needs that reload after pulling; the running TorrServer must provide `/subs`.
