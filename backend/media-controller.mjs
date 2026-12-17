@@ -4,7 +4,7 @@ import { mediaService } from './media-service.mjs'
 export async function mediaController(request, env, fail) {
   if (request.method !== 'GET') fail(405, 'Método no permitido')
   var path = new URL(request.url).pathname
-  var service = mediaService(mediaRepository(env.DB), fail)
+  var service = mediaService(mediaRepository(env.DB), fail, env.FETCH)
   if (path !== '/api/media') {
     var match = path.match(/^\/api\/media\/(tt\d{5,12})(\/torrents)?$/)
     if (!match) fail(404, 'Ruta no encontrada')

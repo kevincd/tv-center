@@ -78,12 +78,12 @@ function sourceInput(value) {
 
 // Fallback for networks whose DNS hides therarbg.to (Spanish ISP blocks). Fixed host and params: not an open proxy.
 var RARBG_PARAMS = ['category', 'sort', 'limit', 'q', 'language', 'min_seeders']
-async function rarbg(request) {
+async function rarbg(request, fetcher = fetch) {
   if (request.method !== 'GET') fail(405, 'Método no permitido')
   var input = new URL(request.url).searchParams, upstream = new URL('https://therarbg.to/api/v1/search/')
   RARBG_PARAMS.forEach(function (key) { if (input.has(key)) upstream.searchParams.set(key, input.get(key).slice(0, 200)) })
   try {
-    var response = await fetch(upstream, { cf: { cacheTtl: 60, cacheEverything: true } })
+    var response = await fetcher(upstream, { cf: { cacheTtl: 60, cacheEverything: true } })
     if (response.ok) return await response.json()
   } catch (_) {}
   fail(502, 'The RarBg no responde')
@@ -92,7 +92,7 @@ async function rarbg(request) {
 async function route(request, env) {
   var path = new URL(request.url).pathname
   if (path === '/api/media' || path.startsWith('/api/media/')) return mediaController(request, env, fail)
-  if (path === '/api/rarbg') return rarbg(request)
+  if (path === '/api/rarbg') return rarbg(request, env.FETCH)
   if (path === '/api/languages') {
     if (request.method !== 'GET') fail(405, 'Método no permitido')
     return { languages: languages }
@@ -170,6 +170,7 @@ export default {
       return new Response(null, { status: 204, headers: headers })
     }
     try {
+      if (env.READ_ONLY === '1' && ['POST', 'PUT', 'DELETE'].includes(request.method)) fail(503, 'Servicio en mantenimiento. Inténtalo de nuevo más tarde.')
       return new Response(JSON.stringify(await route(request, env)), { headers: headers })
     } catch (error) {
       return new Response(JSON.stringify({ error: error.status ? error.message : 'No se pudieron guardar o cargar los datos. Inténtalo de nuevo.' }), { status: error.status || 503, headers: headers })

@@ -1,12 +1,12 @@
-async function json(url, ttl) {
-  var response = await fetch(url, { signal: AbortSignal.timeout(8000), cf: { cacheTtl: ttl, cacheEverything: true } })
+async function json(url, ttl, fetcher = fetch) {
+  var response = await fetcher(url, { signal: AbortSignal.timeout(8000), cf: { cacheTtl: ttl, cacheEverything: true } })
   if (!response.ok) throw new Error('Upstream unavailable')
   return response.json()
 }
 
-async function poster(item) {
+async function poster(item, fetcher) {
   try {
-    var data = await json('https://v3-cinemeta.strem.io/meta/' + item.type + '/' + item.id + '.json', 3600)
+    var data = await json('https://v3-cinemeta.strem.io/meta/' + item.type + '/' + item.id + '.json', 3600, fetcher)
     var meta = data.meta
     if (meta && meta.id === item.id && meta.type === item.type && typeof meta.poster === 'string' &&
       /^https:\/\//.test(meta.poster) && meta.poster.length <= 1000) return meta.poster
@@ -14,18 +14,18 @@ async function poster(item) {
   return null
 }
 
-export function mediaService(repository, fail) {
+export function mediaService(repository, fail, fetcher) {
   return {
     async list(filters) {
       var items = await repository.list(filters)
       return { items: await Promise.all(items.map(async function (item) {
-        return { ...item, poster: await poster(item) }
+        return { ...item, poster: await poster(item, fetcher) }
       })) }
     },
     async get(id) {
       var item = await repository.get(id)
       if (!item) fail(404, 'Título no encontrado')
-      return { item: { ...item, poster: await poster(item) } }
+      return { item: { ...item, poster: await poster(item, fetcher) } }
     },
     async torrents(id) {
       var item = await repository.get(id)
@@ -34,10 +34,10 @@ export function mediaService(repository, fail) {
       url.search = new URLSearchParams({ q: item.title, category: item.type === 'movie' ? 'movies' : 'tv', sort: 'seeders', limit: '50' })
       var result
       try {
-        result = await json(url, 60)
+        result = await json(url, 60, fetcher)
         if (!Array.isArray(result.results)) throw new Error('Invalid torrent response')
       } catch (_) { fail(502, 'No se pudieron cargar las fuentes. Inténtalo de nuevo.') }
-      var artwork = await poster(item), seen = new Set()
+      var artwork = await poster(item, fetcher), seen = new Set()
       var torrents = result.results.filter(function (torrent) {
         return torrent && torrent.imdb === id && typeof torrent.name === 'string' &&
           torrent.name.trim().length > 0 && torrent.name.length <= 500 && !/[\x00-\x1f]/.test(torrent.name) &&
