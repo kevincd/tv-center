@@ -25,7 +25,7 @@ function setup() {
   element('grid', 'MAIN')
   elements['#grid'].querySelectorAll = () => cards
   for (let i = 0; i < 4; i++) element('card' + i, 'DIV', true)
-  const document = { activeElement: elements['#q'],
+  const document = { documentElement: { classList: { contains: () => false } }, activeElement: elements['#q'],
     querySelector: selector => selector === '.card' || selector === '#grid .card' ? cards[0] : elements[selector] || null,
     querySelectorAll: () => cards }
   globalThis.document = document
@@ -341,4 +341,120 @@ test('video without native controls uses OK for pause and arrows for app control
   assert.ok(pause.clicked)
   remoteKey({ keyCode: 39, preventDefault() {} })
   assert.equal(document.activeElement, elements['#vurl'])
+})
+
+
+function tvLayout () {
+  const state = setup()
+  state.document.documentElement.classList.contains = name => name === 'tv'
+  function place (el, left, top, width = 100, height = 40) {
+    el.offsetWidth = width
+    el.offsetHeight = height
+    el.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height })
+    return el
+  }
+  const press = key => remoteKey({ key, preventDefault() {} })
+  return { ...state, place, press }
+}
+
+test('TV arrows follow screen rows, cross filters and preserve the nearest card column', () => {
+  const { elements, cards, element, document, place, press } = tvLayout()
+  const home = place(element('home'), 0, 0)
+  const search = place(elements['#q'], 120, 0)
+  search.readOnly = true
+  const settings = place(element('settings'), 240, 0)
+  const genre = place(element('genre'), 0, 80)
+  const language = place(element('language'), 240, 140)
+  cards.forEach((card, i) => place(card, i % 2 * 120, 220 + Math.floor(i / 2) * 200, 100, 160))
+  document.querySelectorAll = () => [home, search, settings, genre, language, ...cards]
+  search.focus()
+  press('ArrowUp')
+  assert.equal(document.activeElement, search)
+  press('ArrowRight')
+  assert.equal(document.activeElement, settings)
+  press('ArrowRight')
+  assert.equal(document.activeElement, settings)
+  press('ArrowDown')
+  assert.equal(document.activeElement, genre)
+  press('ArrowDown')
+  assert.equal(document.activeElement, language)
+  press('ArrowDown')
+  assert.equal(document.activeElement, cards[1])
+  press('ArrowDown')
+  assert.equal(document.activeElement, cards[3])
+  press('ArrowRight')
+  assert.equal(document.activeElement, cards[3])
+  press('ArrowUp')
+  assert.equal(document.activeElement, cards[1])
+  press('ArrowUp')
+  assert.equal(document.activeElement, language)
+  press('ArrowLeft')
+  assert.equal(document.activeElement, language)
+})
+
+test('TV focus connects Continue Watching, filters and an incomplete last grid row', () => {
+  const { cards, element, document, place, press } = tvLayout()
+  const resume = place(element('resume'), 120, 80, 220, 60)
+  const filter = place(element('filter'), 240, 160)
+  cards.forEach((card, i) => place(card, i % 3 * 120, 240 + Math.floor(i / 3) * 200, 100, 160))
+  document.querySelectorAll = () => [resume, filter, ...cards]
+  cards[2].focus()
+  press('ArrowDown')
+  assert.equal(document.activeElement, cards[3])
+  press('ArrowDown')
+  assert.equal(document.activeElement, cards[3])
+  filter.focus()
+  press('ArrowUp')
+  assert.equal(document.activeElement, resume)
+  press('ArrowDown')
+  assert.equal(document.activeElement, filter)
+})
+
+test('TV dialog arrows stay inside visible controls without wrapping; Tab still cycles', () => {
+  const { element, document, place, press } = tvLayout()
+  const dialog = element('pdlg')
+  const input = place(element('pname', 'INPUT'), 0, 0, 220)
+  input.readOnly = true
+  const save = place(element('save'), 0, 80)
+  const cancel = place(element('cancel'), 120, 80)
+  const hidden = place(element('hidden'), 120, 0, 0, 0)
+  dialog.querySelectorAll = () => [input, save, hidden, cancel]
+  input.focus()
+  press('ArrowDown')
+  assert.equal(document.activeElement, save)
+  press('ArrowRight')
+  assert.equal(document.activeElement, cancel)
+  press('ArrowDown')
+  assert.equal(document.activeElement, cancel)
+  press('ArrowUp')
+  assert.equal(document.activeElement, input)
+  press('ArrowLeft')
+  assert.equal(document.activeElement, input)
+  input.readOnly = false
+  remoteKey({ key: 'ArrowRight', preventDefault() { assert.fail('editing intercepted') } })
+  remoteKey({ key: 'Tab', shiftKey: true, preventDefault() {} })
+  assert.equal(document.activeElement, cancel)
+})
+
+
+test('TV download navigation ignores disabled controls and loading placeholders, including key-code remotes', () => {
+  const { element, document, place, press } = tvLayout()
+  const server = place(element('tserver', 'INPUT'), 0, 0, 220)
+  server.readOnly = true
+  const connect = place(element('connect'), 240, 0)
+  const skeleton = place(element('skeleton', 'SPAN'), 240, 80)
+  skeleton.tabIndex = -1
+  const disabled = place(element('disabled'), 240, 140)
+  disabled.disabled = true
+  const download = place(element('download', 'BUTTON', true), 0, 200, 200, 160)
+  document.querySelectorAll = () => [server, connect, skeleton, disabled, download]
+  server.focus()
+  remoteKey({ keyCode: 39, preventDefault() {} })
+  assert.equal(document.activeElement, connect)
+  remoteKey({ keyCode: 40, preventDefault() {} })
+  assert.equal(document.activeElement, download)
+  press('ArrowUp')
+  assert.equal(document.activeElement, server)
+  remoteKey({ keyCode: 40, defaultPrevented: true, preventDefault() { assert.fail('handled input event intercepted') } })
+  assert.equal(document.activeElement, server)
 })

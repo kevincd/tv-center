@@ -1,3 +1,22 @@
+function moveFocus (key, active, controls) {
+  var horizontal = key === 'ArrowLeft' || key === 'ArrowRight'
+  var backwards = key === 'ArrowLeft' || key === 'ArrowUp'
+  var rect = active.getBoundingClientRect(), target, best = Infinity, alignment = Infinity
+  controls.forEach(function (el) {
+    if (el === active || el.disabled || el.tabIndex < 0 || !el.offsetWidth || !el.offsetHeight) return
+    var next = el.getBoundingClientRect()
+    var gap = horizontal
+      ? (backwards ? rect.left - next.right : next.left - rect.right)
+      : (backwards ? rect.top - next.bottom : next.top - rect.bottom)
+    // Horizontal movement stays in its row; vertical movement can reach a shorter row.
+    if (gap < -1 || (horizontal && (next.top >= rect.bottom || next.bottom <= rect.top))) return
+    var cross = Math.abs(horizontal ? (rect.top + rect.bottom - next.top - next.bottom) / 2 : (rect.left + rect.right - next.left - next.right) / 2)
+    var distance = Math.max(0, gap)
+    if (distance < best || (distance === best && cross < alignment)) { target = el; best = distance; alignment = cross }
+  })
+  if (target) target.focus()
+}
+
 export function remoteKey (e, closeDialog, requestExit) {
   if (e.defaultPrevented) return
   var $ = function (selector) { return document.querySelector(selector) }
@@ -16,6 +35,7 @@ export function remoteKey (e, closeDialog, requestExit) {
     return
   }
   if (key === 'MediaPlayPause' && $('#vpause')) { e.preventDefault(); $('#vpause').click(); return }
+  var tv = document.documentElement.classList.contains('tv')
   var a = document.activeElement
   if (dialog) {
     var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, select:not(:disabled), a[href], video, summary')).filter(function (el) { return el.offsetWidth !== 0 })
@@ -24,6 +44,7 @@ export function remoteKey (e, closeDialog, requestExit) {
     if (a.tagName === 'SELECT' && key !== 'Tab' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
     if (a.tagName === 'VIDEO' && !a.controls && key === 'Enter' && $('#vpause')) { e.preventDefault(); $('#vpause').click(); return }
     if (a.tagName === 'VIDEO' && a.controls !== false && key !== 'Tab' && key !== 'ArrowUp' && key !== 'ArrowDown') return
+    if (tv && /^Arrow/.test(key)) { e.preventDefault(); moveFocus(key, a, controls); return }
     if (key === 'Tab') step = e.shiftKey ? -1 : 1
     if (step && controls.length) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
     return
@@ -37,6 +58,14 @@ export function remoteKey (e, closeDialog, requestExit) {
     if (options) { e.preventDefault(); options.focus(); return }
   }
   if (key === 'Enter' && a.classList.contains('card')) { e.preventDefault(); a.click(); return }
+  if (tv && /^Arrow/.test(key) && a.tagName !== 'BODY' && a.tagName !== 'HTML') {
+    if (a.tagName === 'INPUT' && !a.readOnly && (key === 'ArrowLeft' || key === 'ArrowRight')) return
+    if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+    var controls = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input:not(:disabled), #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #continue .card, main .card, main button:not(:disabled):not(.card-options), #downloads-config input:not(:disabled), #downloads-config button:not(:disabled), main ~ details summary, main ~ details[open] button:not(:disabled)'))
+    e.preventDefault()
+    moveFocus(key, a, controls)
+    return
+  }
   if (!a.classList.contains('card')) {
     if (a.tagName === 'BODY' || a.tagName === 'HTML') {
       if (/^Arrow|^Enter$/.test(key)) { e.preventDefault(); $('#q').focus() }

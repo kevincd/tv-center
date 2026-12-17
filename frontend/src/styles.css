@@ -197,7 +197,7 @@
   .catalog-count { min-height: var(--control-height) }
   .catalog-count h2 { margin: 0; font-size: var(--size-section) }
   /* Fixed two-row bar (type + genres, then selects): genres arriving later must not change its height. */
-  #filters .genres { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: var(--filter-height) }
+  #filters .genres { flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: var(--filter-height) }
   #filters .genres > * { flex: none }
   #filters .filter-selects { width: 100%; justify-content: flex-end }
   .clear-filters { color: var(--text-2); font-size: var(--size-body) }

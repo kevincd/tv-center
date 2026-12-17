@@ -60,13 +60,17 @@ This is a personal developer installation, not a Samsung Store submission.
 
 - Text fields enter editing only on click/OK or physical typing. Back leaves editing
   without clearing the value; moving away restores navigation mode.
-- Initial focus is Search. Down enters the grid; Up from its first row returns to Search.
-- Header: arrows move between controls, wrapping at the ends. OK opens a
-  selector; Up/Down previews enabled options, OK confirms and Back cancels. In editable text fields Left/Right
-  edits text; Up leaves the field, Down leaves it or enters the grid from Search.
+- Initial focus is Search. Left/Right stays within the visual row; Up/Down moves
+  to the nearest row, choosing the most horizontally aligned control. This connects
+  the header, Continuar viendo, filters and catalog in screen order. The same rules
+  connect download configuration to its cards. Focus stops at row/screen edges.
+  This follows [Samsung's directional navigation guidance](https://developer.samsung.com/smarttv/design/input-methods.html).
+- OK opens a selector; Up/Down previews enabled options, OK confirms and Back
+  cancels. Editable text fields retain Left/Right for text; Up/Down leaves the field.
 - Cards: arrows navigate, OK opens. Torrent cards retain the existing Options
   button to the right; Left returns to the card.
-- Dialogs: arrows move between buttons. Selectors use the same explicit
+- Dialogs: arrows follow the controls’ visual positions, stay inside the dialog
+  and stop at its edges. Tab still cycles. Selectors use the same explicit
   open/preview/confirm behavior as the header. Back closes the topmost dialog and restores focus.
 - Playback: a torrent's Reproducir action and download cards start a single
   video directly; multiple unknown videos keep the file picker. Episode releases
@@ -110,7 +114,8 @@ entry with Basic auth. Verify actual Origin and requests with the TV Web Inspect
 
 ## Verification and rollback
 
-Unit tests cover key-code fallback, focus recovery, header/download navigation,
+Unit tests cover spatial rows and columns, edges, incomplete rows, hidden/disabled
+controls, loading placeholders, dialog confinement, key-code fallback, focus recovery, header/download navigation,
 player escape via Up/Down, media key dispatch, startup, background pause,
 root Back confirmation and strict direct-file selection. Build and inspect both outputs. Serve the frontend over HTTP at 390, 1366
 and 1920 pixels (TV UA for the latter), checking clicks, arrows, OK and Back.

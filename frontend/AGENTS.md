@@ -263,17 +263,19 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Handled input events must not reach root Back or dialog navigation.
 
 Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
-- Grid: arrows move across `.card` using the column count from `#grid`'s `grid-template-columns`;
-  Up from the first row focuses `#q`; ArrowDown on `#q` focuses the first card. Enter clicks the card (opens `TorrentDialog`).
-  ArrowRight on a card focuses its `.card-options`; ArrowLeft returns to the card; other arrows move as from the card.
-  Continuar viendo cards use `#continue`'s own columns; Down past its last row enters `#grid`, Up from the grid's
-  first row returns to the first `#continue` card, Up from `#continue` focuses `#q`.
-- Header/download controls cycle with arrows; TV selectors open on OK and
-  confirm explicitly; native selectors retain their platform keys. Text inputs keep
-  editing Left/Right while editing. `#q` Down enters cards. Body focus is
-  recovered on an arrow/Enter; TV initial focus is `#q`. Key-code-only remotes are supported.
+- TV (`html.tv`): `remoteKey` uses rendered control rectangles. Left/Right stays in the same row;
+  Up/Down enters the nearest row and chooses the control closest to the current horizontal center.
+  Edges stop without wrapping. This connects the header, Continuar viendo, filters, catalog and
+  download configuration in their visual order, including incomplete card rows and retry/empty actions.
+  Hidden, disabled and non-focusable loading placeholders are skipped.
+- Card options: ArrowRight enters the card's enabled `.card-options`; ArrowLeft returns to the card;
+  other arrows navigate from the card. Enter opens the focused card.
+- Desktop retains the existing grid column navigation, Search Down shortcut and cycling header controls.
+  Native selectors keep their platform keys. Text inputs keep Left/Right while editing.
+  Body focus recovers to Search on an arrow/Enter; TV initial focus is Search. Key-code-only remotes work.
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
-  Inside, arrows/Tab cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
+  Inside, TV arrows follow the same spatial rules within the topmost dialog. Tab (all platforms) and
+  desktop arrows cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in editable inputs. Native selectors keep their platform
   keys; TV selectors are buttons until opened and their modal handles preview/commit.
   A focused `<video>` keeps native keys except
