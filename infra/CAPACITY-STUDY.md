@@ -1,6 +1,6 @@
 # TV Center capacity and hosting study
 
-Date: 2026-12-17. Status: migration implemented and integrated in worktrees; production cutover blocked by the interrupted hardware capacity gate.
+Date: 2026-12-17. Status: deployed to Pi, Pages and the Samsung TV on 2026-12-17 after explicit user authorization; 50-user capacity and electrical stability remain uncertified.
 
 ## Context, objective and scope
 
@@ -404,3 +404,58 @@ results in the deployment record; do not remove D1 or TorrServer data.
 Production build adjustment: Compose now uses only `backend/` plus the named
 `backup` context (`infra/scripts/`). This supersedes the earlier repository-root
 build context and keeps Pi certificate directories outside Docker traversal.
+
+## Production deployment result — 2026-12-17
+
+The user authorized publishing and updating the live system. Published `main` and
+all four migration branches, preserving content commit `7cdfa62`. The integrated
+frontend passes 96 tests after asset regeneration; backend 22 and backup 2 tests
+pass. The Worker freeze dry-run passed before deployment.
+
+- GitHub Pages entry, platform config and JavaScript bundle were fetched and
+  compared with published main. Pages has no API base and remains static-only.
+- Pi checkout updated and ARM64 API built using the restricted backend/backup
+  contexts. Nginx now proxies `/api/` to the internal Node24 service. Exact browser
+  origins are configured independently of the wildcard listen address; API-only
+  external DNS preserves RarBg access despite ISP DNS returning localhost.
+- Deployed the compatible Worker with persistent `READ_ONLY=1` (version
+  `9af58ecc-47be-450b-a793-dc339884acaf`). Verified GET200 and POST/PUT/DELETE503
+  before the final D1 export. D1 has not been deleted or modified by an import.
+- Final D1 snapshot imported and content-checked in a private local database and
+  the Pi SQLite database: **2 profiles, 5 list rows, 0 sources, 8 progress rows,
+  20,000 media rows**. The eighth progress row appeared after the earlier rehearsal
+  and is preserved. Live API profiles/lists/progress/sources matched the final
+  snapshot before enabling writes; catalog metadata and CORS were exercised.
+- The Pi rebooted again before enabling writes; all three services restarted and
+  imported data survived. Its cause is still undiagnosed; historical undervoltage
+  and throttling flags remain `0x50000`. Automatic approval initially rejected
+  enabling writes with only a same-device backup. The required safer sequence was
+  completed: consistent Pi snapshot copied to the workstation and restored there,
+  with every row of all five application tables compared. Re-review then allowed
+  enabling local writes. No reviewer restriction was bypassed.
+- Pi environment is now `API_READ_ONLY=0`; a mutation of a verified nonexistent
+  wishlist item returned200 without altering existing data. Widget/public/LAN CORS
+  and the live torrent proxy returned expected responses. Old Worker remains
+  read-only, so there is only one application writer.
+- Existing public HTTPS hostname returns401 without credentials; TLS/Basic auth
+  and credentials were retained. API has no published host port. No external
+  authenticated-client or live-video quality claim follows from these checks.
+- Samsung `192.168.1.128:26101` received the freshly built WGT signed using the
+  existing `kevincd` profile. The package's config targets the Pi LAN API; SDK
+  confirmed successful installation and launch of `TVCenter01.TVCenter`.
+- Consistent backup stored as `infra/backups/api-cutover-20261217.sqlite` on Pi
+  and workstation; workstation restore check passed full content parity. Final
+  D1 SQL and pre-cutover Pi config are retained privately outside Git.
+- Pi user cron creates a consistent snapshot daily at **04:20** (Pi local time).
+  Its exact command was executed successfully. Workstation user cron synchronizes
+  `api-*.sqlite` snapshots over SSH hourly at minute **30**, while the workstation
+  is on and can reach the Pi; initial synchronization succeeded. Other cron jobs
+  were preserved. Do not promise off-device RPO when the workstation is offline.
+
+Still pending: diagnose power/restarts; repeat the 50-session Pi capacity test,
+two-hour/24-hour mixed soak and actual video/remote-control observation on the
+physical TV. Installation/launch success is not a codec or playback benchmark.
+Keep D1 frozen and snapshots for at least seven days; deletion is not authorized.
+Rollback after new local writes must preserve/reconcile those writes; never point
+clients at the old frozen snapshot without transferring the delta or restoring
+the authoritative local state. No TorrServer volume was deleted or recreated.

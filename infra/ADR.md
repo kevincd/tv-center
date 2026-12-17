@@ -108,7 +108,7 @@ Rollback: remove `COMPOSE_FILE` from `.env`, recreate `web`, delete the router p
 
 # Family API on Raspberry Pi with SQLite
 
-Status: accepted by the user on 2026-12-17; implementation in migration worktrees.
+Status: deployed on 2026-12-17 after explicit user authorization; capacity and electrical stability remain unverified. See CAPACITY-STUDY.md for the deployment and backup record.
 
 Context: the API is lightweight but Worker/D1 request and row quotas impose limits
 on a hobby/family service. Streaming already runs on the Pi. The user selected
