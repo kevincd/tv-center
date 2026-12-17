@@ -376,3 +376,15 @@ export and endpoint cutover. The development implementation is reviewable; the
 production migration and 50-user capacity are explicitly not certified. No push,
 production Worker freeze, D1 mutation, Pi checkout update or production container
 replacement was performed.
+
+Local functional load result (not Pi capacity): 50 synthetic sessions completed
+350 requests in 45.7 seconds in the development-host Node24 container, limited to
+0.75 CPU and 192 MiB, with 20,000 synthetic titles and fixed upstream fixtures.
+All 50 final progress records matched; there were no HTTP failures. Per-route
+p95/p99: profile creation 156/159 ms, catalog 488/505 ms, progress reads/writes
+414/485 ms. Progress latency exceeded the proposed 300 ms p95 target during the
+concurrent cold-start workload; this short test does not meet the capacity gate,
+replace the mixed soak, or establish performance on the Pi. Raw local results
+are in `/tmp/tv-center-local-load-results.json`; the figures above are the retained
+review evidence. The final Node24 image also passes all 75 frontend/Tizen tests
+and 22 backend tests; backup tests passed separately (2).
