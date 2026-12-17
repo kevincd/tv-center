@@ -195,10 +195,12 @@ own `/api/` proxy, so it works from the LAN and from outside without extra confi
 5. Add the cron jobs as root (`sudo crontab -e`, replace the path): IP update every 5 minutes and a weekly renewal.
 
    ```cron
-   */5 * * * * cd /home/kevin/tv-center/infra && . ./.env && curl -s "https://www.duckdns.org/update?domains=${PUBLIC_HOST%%.*}&token=$DUCKDNS_TOKEN" >/dev/null
+   */5 * * * * cd /home/kevin/tv-center/infra && . ./.env && V6=$(ip -6 -o addr show dev eth0 scope global | awk '!/temporary/{sub(/\/.*/,"",$4);print $4;exit}') && curl -s "https://www.duckdns.org/update?domains=${PUBLIC_HOST%%.*}&token=$DUCKDNS_TOKEN&ipv6=$V6" >/dev/null
    0 4 * * 1 cd /home/kevin/tv-center/infra && docker compose run --rm lego renew && docker compose exec -T web nginx -s reload
    ```
 
 Check from mobile data (not the home Wi-Fi): the page asks for the password and then loads.
 If the router's WAN IP differs from the one at [ifconfig.me](https://ifconfig.me), the ISP uses CG-NAT and
 inbound IPv4 cannot work: ask the ISP for a public IP (Digi usually provides it free on request).
+The cron also publishes the Pi's stable IPv6 (AAAA), which bypasses CG-NAT; the router's IPv6 firewall
+must allow inbound TCP 443 to the Pi for it to work.
