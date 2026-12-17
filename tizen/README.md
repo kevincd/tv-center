@@ -71,7 +71,9 @@ This is a personal developer installation, not a Samsung Store submission.
 - Playback: a torrent's Reproducir action and download cards start a single
   video directly; multiple unknown videos keep the file picker. Episode releases
   require the matching episode. Pause/continue icons follow the actual video state.
-- Player: Up/Down leaves the video to reach buttons and subtitles. Pause/resume
+- Player: app buttons replace native video controls on TV; initial focus is Pause.
+  Pantalla completa fills the app viewport and keeps playback/subtitle controls available.
+  Back first restores the compact view, then closes the player. Up/Down leaves the video to reach buttons and subtitles. Pause/resume
   and ten-second seek buttons work with both clicks and OK. The remote's
   Play/Pause key toggles playback. Backgrounding the app pauses the video and
   triggers the existing progress reporting. Back on the main screen asks for confirmation; Seguir aquí is initially

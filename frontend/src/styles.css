@@ -65,6 +65,12 @@
   #vstatus { min-height: 1.3em; font-size: 16px; color: var(--muted) }
   #vform .row { display: flex; gap: 12px; flex-wrap: wrap }
   #vform { max-height: 95vh; overflow-y: auto }
+  #vdlg.player-fullscreen { padding: 0; background: var(--black) }
+  .player-fullscreen #vform { position: relative; height: 100%; max-height: none; max-width: none; border-radius: 0; background: var(--black); padding: 24px; overflow-y: auto }
+  .player-fullscreen #player { position: absolute; top: 0; left: 0; height: 100%; max-height: none; object-fit: contain }
+  .player-fullscreen #vheading, .player-fullscreen #vform > label, .player-fullscreen #vurl, .player-fullscreen .video-submit { display: none }
+  .player-fullscreen #vform > .row { margin-top: auto }
+  .player-fullscreen #vform > .row, .player-fullscreen #vstatus, .player-fullscreen #subtitle-controls { position: relative; z-index: 1; background: var(--player-overlay); padding: 8px }
   #subtitle-controls label { min-width: 0; max-width: 100% }
   #subtitles { min-width: 0; max-width: 100% }
   #substatus { display: block; color: var(--muted); font-size: 16px; overflow-wrap: anywhere }

@@ -9,7 +9,9 @@ export function remoteKey (e, closeDialog, requestExit) {
     return
   }
   if (key === 'Escape') {
-    if (dialog) { closeDialog(dialog.id); e.preventDefault() }
+    var fullscreen = $('#vfullscreen')
+    if (dialog && dialog.id === 'vdlg' && fullscreen && fullscreen.getAttribute('aria-pressed') === 'true') { fullscreen.click(); fullscreen.focus(); e.preventDefault() }
+    else if (dialog) { closeDialog(dialog.id); e.preventDefault() }
     else if (requestExit) { e.preventDefault(); requestExit() }
     return
   }
@@ -20,7 +22,8 @@ export function remoteKey (e, closeDialog, requestExit) {
     var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[key]
     if (a.tagName === 'INPUT' && !a.readOnly && (key === 'ArrowLeft' || key === 'ArrowRight')) return
     if (a.tagName === 'SELECT' && key !== 'Tab' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
-    if (a.tagName === 'VIDEO' && key !== 'Tab' && key !== 'ArrowUp' && key !== 'ArrowDown') return
+    if (a.tagName === 'VIDEO' && !a.controls && key === 'Enter' && $('#vpause')) { e.preventDefault(); $('#vpause').click(); return }
+    if (a.tagName === 'VIDEO' && a.controls !== false && key !== 'Tab' && key !== 'ArrowUp' && key !== 'ArrowDown') return
     if (key === 'Tab') step = e.shiftKey ? -1 : 1
     if (step && controls.length) { e.preventDefault(); controls[(index + step + controls.length) % controls.length].focus() }
     return

@@ -230,6 +230,9 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
+- `#vfullscreen` expands the player to the app viewport with controls/subtitles overlaid; Back first
+  restores the compact view (an open subtitle selector keeps priority). No native Fullscreen API required.
+  TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop.
 - No transcoding: the TV browser must support the container and codecs.
 - External subtitles (phase 1): `SubtitleControls` lists `GET <base>/subs/<hash>/<file>` and fetches only the
   selected track with `?track=<index>&format=vtt&encoding=utf8`. File and track IDs are TorrServer's returned
@@ -282,7 +285,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   | HeaderPanel | `#hpanel` | `#view` or first profile button | previous, else `#settings` or `#profile` |
   | TorrentDialog | `#tdlg` | `#tplay` (or `#tinspect` if incompatible) | previous element, else `.card, #q` |
   | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
-  | PlayerDialog | `#vdlg` | `#player` with a URL, else `#vurl` | previous, else `#vopen` |
+  | PlayerDialog | `#vdlg` | `#vpause` on TV / `#player` elsewhere with a URL, else `#vurl` | previous, else `#vopen` |
   | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
   | ProfileDialog | `#pdlg` | `#pname` | previous, else `#pnew` |
   | FilterSheet (phones) | `#fsheet` | `#fapply` | previous, else `.filters-button` |

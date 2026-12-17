@@ -312,3 +312,33 @@ test('an open TV selector takes Back before its parent dialog and root confirmat
   remoteKey({ keyCode: 10009, preventDefault() {} }, id => { closed = id }, () => assert.fail('selector exited app'))
   assert.equal(closed, 'selectdlg')
 })
+
+
+test('fullscreen Back restores the player before closing; subtitle selector takes priority', () => {
+  const { element, document } = setup()
+  element('vdlg')
+  const fullscreen = element('vfullscreen')
+  fullscreen.getAttribute = () => 'true'
+  let closed
+  remoteKey({ keyCode: 10009, preventDefault() {} }, id => { closed = id })
+  assert.ok(fullscreen.clicked)
+  assert.equal(document.activeElement, fullscreen)
+  assert.equal(closed, undefined)
+  element('selectdlg')
+  fullscreen.clicked = false
+  remoteKey({ keyCode: 10009, preventDefault() {} }, id => { closed = id })
+  assert.equal(closed, 'selectdlg')
+  assert.equal(fullscreen.clicked, false)
+})
+
+test('video without native controls uses OK for pause and arrows for app controls', () => {
+  const { elements, element, document } = setup()
+  element('vdlg')
+  const pause = element('vpause')
+  elements['#player'].controls = false
+  elements['#player'].focus()
+  remoteKey({ keyCode: 13, preventDefault() {} })
+  assert.ok(pause.clicked)
+  remoteKey({ keyCode: 39, preventDefault() {} })
+  assert.equal(document.activeElement, elements['#vurl'])
+})
