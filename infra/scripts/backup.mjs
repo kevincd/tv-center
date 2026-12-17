@@ -12,6 +12,7 @@ export async function snapshot(source, destination) {
     db = new DatabaseSync(source, { readOnly: true })
     await backup(db, temporary)
     db.close()
+    db = null
     db = new DatabaseSync(temporary, { readOnly: true })
     if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' || db.prepare('PRAGMA foreign_key_check').all().length) {
       throw new Error('La copia no supera la comprobación de integridad')
