@@ -109,3 +109,36 @@ all three preflights, omits CORS permission for unrelated sites, enforces route
 methods, keeps admin paths at 404 and includes CORS on upstream errors. WGT
 inspection confirms the TV configuration, script order and matching app bundle.
 No live deployment, TV reinstall or hardware playback test was performed here.
+
+
+## Language selection and metadata inspection (2026-12-17)
+
+Language is a selection condition for movies and series, satisfied by declared
+ audio or usable associated subtitles. Release names are declarations, never
+proof of actual tracks. Spain Spanish requires explicit Castellano/Spain;
+generic Spanish and VOSE have an unconfirmed variant. MULTI/DUAL imply no
+language. Unknown evidence remains reviewable; errors never prove compatibility
+or incompatibility. Any language removes only the linguistic condition.
+
+Internal evaluation: `{ state, reasons, audio, subtitles }`, state is candidate,
+unknown or incompatible; evidence retains origin (name or metadata path).
+Ranking exposes shown candidates, hidden low-seed candidates and unknown rows;
+no consumer may assume the first arbitrary source is playable. Quality and seeds
+are mandatory for recommendations; stable ties retain input order.
+Inspection: validated server + torrent -> `{ hash, files }` with normalized
+`{ id, path, length }`; no internal track claims. Shared pending requests and
+successful ten-minute memory cache only. Errors retry. No persistent data changes.
+Only one video or one exact episode match may autoplay. Ambiguity asks the user.
+
+Phase ownership: rules owns release parsing/evaluation, filters/catalog and their
+tests; metadata owns torrserver.js and torrserver.test.mjs. Integration owns app,
+dialogs, badges/styles and interaction checks after both branches merge.
+Both branches start from this phase-0 commit in separate /tmp worktrees.
+No API, D1, deployment configuration, dependencies or storage keys change.
+
+Baseline: 74 frontend/Tizen and 15 backend tests pass on Node 26. Existing tests
+characterize IMDb/direct source filtering, library serialization, continue items,
+progress, downloads and subtitles. Metadata inspection remains disconnected until
+an isolated MatriX.152 fixture demonstrates zero downloaded content pieces.
+Real TV playback, external subtitles and remote acceptance remain a release gate.
+Rollback is the complete frontend change, preserving lists/progress/torrents.
