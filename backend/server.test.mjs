@@ -66,3 +66,17 @@ test('cache evicts failed/oversized responses and has a bounded entry count', as
   await load('https://fixed.example/large', options)
   assert.equal(calls, before + 1)
 })
+
+test('SQLite refuses untracked existing schema and applies migrations only once', async function () {
+  var { DatabaseSync } = await import('node:sqlite')
+  var { migrate, openDatabase } = await import('./sqlite.mjs')
+  var raw = new DatabaseSync(':memory:')
+  raw.exec('CREATE TABLE private_data (value TEXT); INSERT INTO private_data VALUES (\'keep\')')
+  assert.throws(function () { migrate(raw) }, /no local migration ledger/)
+  assert.equal(raw.prepare('SELECT value FROM private_data').get().value, 'keep')
+  raw.close()
+  var db = openDatabase(':memory:')
+  migrate(db.sqlite)
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM local_migrations').get().n, 4)
+  db.close()
+})
