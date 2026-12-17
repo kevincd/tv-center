@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/*.mjs
+backend/*.test.mjs
+!backend/migrations/
+!backend/migrations/*.sql
+!infra/
+!infra/scripts/
+!infra/scripts/backup.mjs

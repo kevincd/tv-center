@@ -9,3 +9,7 @@ profiles.xml
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+
+infra/data/
+infra/backups/
+backend/*.sqlite*
