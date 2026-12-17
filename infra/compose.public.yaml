@@ -18,4 +18,4 @@ services:
       DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?Set DUCKDNS_TOKEN in .env}
     volumes:
       - ./lego:/lego
-    entrypoint: ["/lego", "--path", "/lego", "--accept-tos", "--email", "${ACME_EMAIL:?Set ACME_EMAIL in .env}", "--dns", "duckdns", "--domains", "${PUBLIC_HOST}"]
+    entrypoint: ["/lego", "--path", "/lego", "--accept-tos", "--dns", "duckdns", "--domains", "${PUBLIC_HOST}"]

@@ -181,7 +181,7 @@ Port 8080 stays LAN-only; only 443 is opened. The page calls the profile API thr
 own `/api/` proxy, so it works from the LAN and from outside without extra configuration.
 
 1. Create a free subdomain at [duckdns.org](https://www.duckdns.org/) and copy its token.
-2. In `.env`, uncomment and fill `COMPOSE_FILE`, `PUBLIC_HOST`, `DUCKDNS_TOKEN` and `ACME_EMAIL`.
+2. In `.env`, uncomment and fill `COMPOSE_FILE`, `PUBLIC_HOST` and `DUCKDNS_TOKEN` (no email: Let's Encrypt no longer sends expiry mail).
 3. Point the name at your IP, create the password and get the certificate, from `infra/`:
 
    ```sh

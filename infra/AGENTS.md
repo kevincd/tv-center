@@ -14,7 +14,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`; public access adds `COMPOSE_FILE`,
-  `PUBLIC_HOST`, `DUCKDNS_TOKEN`, `ACME_EMAIL`.
+  `PUBLIC_HOST`, `DUCKDNS_TOKEN`.
 
 ## `compose.public.yaml` (optional public access)
 - Adds host port 443 (IPv4 and IPv6) to `web`, renders `public.conf.template` with `PUBLIC_HOST` (nginx image
@@ -45,7 +45,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## Operate
 - Update frontend: `git pull` in the Pi clone; bind mounts pick it up, no restart.
-- Nginx config change: `docker compose exec web nginx -t && docker compose exec web nginx -s reload`.
+- Nginx config change: `docker compose up -d --force-recreate web` after `git pull` (single-file bind mounts
+  keep the old inode, so a reload alone serves the previous config). Local edits in place: `nginx -t` + `nginx -s reload`.
 - External subtitle rollout needs that reload after pulling; the running TorrServer must provide `/subs`.
   Pi baseline: Raspberry Pi 3 Model B / aarch64, MatriX.152 with `/subs` and `built_in: false` for GStreamer.
   Phase 1 requires no TorrServer upgrade. Later audio phases and their gates live in `ADR.md`.
