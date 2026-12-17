@@ -182,3 +182,40 @@ exact episode IDs, metadata promotion/retry/stale responses and static fallback 
 Existing navigation/selector browser checks also pass. No dependencies or public schemas changed.
 The owner authorized publishing source/assets and updating Pi/Tizen on 2026-12-17.
 Real-device playback, subtitle rendering and progress acceptance remain unverified; names and metadata never certify actual track contents.
+
+
+## Partial track inspection experiment (2026-12-17)
+
+The owner reports that repeated source warnings hurt UX and asks to try a small
+content download. This replaces the metadata-only scope for this experiment;
+no production UI or API has changed yet. Keep one eventual check-and-play action
+instead of repeated warnings. Inspect one selected source/file, never every row.
+
+`python3 frontend/partial-probe.py` generates controlled media and asserts local
+ffprobe extraction of embedded tracks: 64 KiB identifies MKV English/Spanish audio
+and Russian subtitle tracks; 256 KiB identifies faststart MP4 audio. A normal MP4
+with its moov at the end fails with a 1 MiB prefix, but succeeds with a sparse file
+containing 64 KiB head + 256 KiB tail (327680 bytes read, offsets preserved).
+Missing language tags do not establish a language or Spanish regional variant.
+The fixture carries synthetic tones: this verifies tag extraction, not detection
+of the language actually spoken or real-TV track selection.
+
+A separate local-only BEP9 peer served the 42126573-byte MKV to disposable
+MatriX.152 image sha256:26f49986c8ddac8f16027cfc704f26d1e1e527dbc1e60ae412b0b2d3ddd5327d.
+Metadata downloaded zero content. A subsequent Range bytes=0-65535 play request
+returned HTTP 206 and the expected 65536-byte prefix; ffprobe found eng audio and
+spa audio titled Castellano. The peer sent 5242880 content bytes (320 requests),
+not 65536, due to buffering/read-ahead. With ReaderReadAHead=0 and ResponsiveMode
+false in the disposable server only, it still sent 4112384 bytes (251 requests).
+These are observations, not strict torrent download limits. Production settings,
+existing torrents, database and UI were untouched. Evidence and full controlled
+peer live at /tmp/tv-partial-probe/torrent.py and torrent-result.json; the latter
+contains the second run. Disposable server is removed after testing.
+
+Pi prerequisite check: neither ffprobe nor ffmpeg is installed on its host.
+Production integration needs an explicitly approved system dependency (ffprobe),
+a fixed local TorrServer target, bounded time/HTTP reads and concurrency, no
+client-controlled probing URL, no invented track languages on timeout, and no
+assumption that a found track can be selected in the current HTML video player.
+The owner has been asked to approve ffprobe because root AGENTS forbids new
+dependencies. No API/container/deployment changes until that decision.
