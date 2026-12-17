@@ -7,3 +7,5 @@ backend/*.test.mjs
 !infra/
 !infra/scripts/
 !infra/scripts/backup.mjs
+!backend/scripts/
+!backend/scripts/migrate-pi.mjs
