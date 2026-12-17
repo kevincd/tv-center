@@ -105,8 +105,24 @@ IMDb dataset import, with posters from Cinemeta and IMDb ratings. Use Ctrl/Cmd+K
 or original title, optionally combined with **Películas** or **Series**. Enter applies the search
 immediately and Escape clears it. Genre and sorting apply to the loaded page. Genres come from Cinemeta.
 Language and quality narrow the releases in the title dialog and direct torrent searches.
-Opening a title updates its quality and language badges for this session using available release tags.
-Releases without matching tags can be hidden. **Ajustes → Seeds mínimos** applies only to direct searches.
+The selected language is a condition for candidate releases, with Spanish (Spain) as the default.
+Declared audio or associated subtitles can satisfy it. Spain Spanish needs an explicit regional tag;
+generic Spanish/VOSE have an unconfirmed variant. MULTI/DUAL alone never prove a language.
+Unknown releases remain under **Revisar fuentes sin verificar**; incompatible variants require
+**Cualquiera**. Forced subtitles alone do not declare a full translation. Changing the language applies
+the same rules to English or Russian. **Ajustes → Seeds mínimos** also applies to the title drawer;
+low-seed candidates require explicit disclosure and never back the primary play action.
+
+**Reproducir candidata** opens the source details. Both playback and download require
+**Continuar con esta fuente** after a warning; navigating, saving a list entry and reviewing unknowns
+do not start a torrent. **Inspeccionar metadata** voluntarily asks the configured TorrServer for file
+names and sizes using stat, without play/preload/save. It can find an episode or companion subtitle,
+but cannot identify embedded MKV audio/subtitle tracks. File names remain declarations, not proof.
+Successful results are shared in memory for ten minutes; failures can be retried. Inspection errors
+never turn an unknown release into a candidate. If several movie videos or episode matches exist,
+choose the file explicitly. Subtitle selection remains available through the existing player controls.
+
+Opening a title shows aggregate quality/language badges only when one release supplies both tags.
 The web URL keeps `tipo`, `genero`, `idioma`, `calidad`, `orden` and `q` for sharing and Back navigation.
 **Mi lista** opens **Favoritos**. All three profile lists are available under **Ajustes y fuentes → Ver**.
 

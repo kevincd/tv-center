@@ -24,7 +24,9 @@ function SourceRow ({ row, recommended, title, onPlay, onSelect }) {
   return <li className="source-row">
     {release.quality ? <Badge>{release.quality}</Badge> : <Badge className="muted">?</Badge>}
     <div className="source-info">
-      <strong>{language + (item.size ? ' · ' + fmtSize(item.size).replace('.', ',') : '')}{recommended && <Badge className="recommended">Recomendada</Badge>}</strong>
+      <strong>{language + (item.size ? ' · ' + fmtSize(item.size).replace('.', ',') : '')}{recommended && <Badge className="recommended">Candidata</Badge>}</strong>
+      <small className="source-evidence">Audio declarado: {(row.evaluation.audio || []).map(function (e) { return ({ Spanish: 'Español', English: 'Inglés', Russian: 'Ruso' }[e.language] || e.language) + (e.variant === 'Spain' ? ' (España)' : e.variant === 'Latin America' ? ' (Latinoamérica)' : '') + (e.forced ? ' (forzados)' : '') + (e.origin === 'metadata' ? ' [archivo]' : ' [nombre]') }).join(', ') || 'sin confirmar'} · Subtítulos declarados: {(row.evaluation.subtitles || []).map(function (e) { return ({ Spanish: 'Español', English: 'Inglés', Russian: 'Ruso' }[e.language] || e.language) + (e.variant === 'Spain' ? ' (España)' : e.variant === 'Latin America' ? ' (Latinoamérica)' : '') + (e.forced ? ' (forzados)' : '') + (e.origin === 'metadata' ? ' [archivo]' : ' [nombre]') }).join(', ') || 'sin confirmar'}</small>
+      <small className="source-evidence">{row.evaluation.reasons.join(' · ')}</small>
       {details && <small>{details}</small>}
       <small className={'health ' + health(item.seeds)}><span aria-hidden="true">●</span> {item.seeds} seeds</small>
     </div>
@@ -38,7 +40,7 @@ function SourceRow ({ row, recommended, title, onPlay, onSelect }) {
   </li>
 }
 
-export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, onReleases, onPlay, onToggle, onSelect, onClose }) {
+export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, files, onReleases, onPlay, onToggle, onSelect, onClose }) {
   var [items, setItems] = useState([]), [status, setStatus] = useState(''), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0)
   var [meta, setMeta] = useState(null), [episode, setEpisode] = useState(item.episode || null), [showHidden, setShowHidden] = useState(false)
   var [season, setSeason] = useState(item.episode ? item.episode.season : 0), [message, setMessage] = useState('')
@@ -71,9 +73,9 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     return function () { active = false }
   }, [item.id, attempt])
 
-  var ranked = rankSources(items, { lang: lang, languages: languages, quality: quality, minSeeds: minSeeds, season: episode && episode.season, episode: episode && episode.episode })
+  var ranked = rankSources(items, { lang: lang, languages: languages, quality: quality, minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode })
   var rows = showHidden ? ranked.shown.concat(ranked.hidden) : ranked.shown
-  var best = ranked.shown[0] || ranked.hidden[0]
+  var best = ranked.shown[0]
   function saved (name) { return lists && lists[name].filter(function (entry) { return entry.imdb === item.id })[0] }
   var favorite = saved('favorites'), seen = saved('downloaded')
   var hashes = items.map(function (it) { return it.id }).concat(lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }).map(function (entry) { return entry.id.toLowerCase() }) : [])
@@ -109,7 +111,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
       <div className="drawer-body">
         <div className="drawer-actions">
           <Button variant="primary" className="drawer-play" disabled={!best} onClick={function () { play(best.item) }}>
-            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>Reproducir mejor fuente{episode ? ' · ' + episodeLabel(episode) : ''}
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>Reproducir candidata{episode ? ' · ' + episodeLabel(episode) : ''}
           </Button>
           <Button aria-pressed={!!favorite} disabled={!lists || busy || (!favorite && !best)} onClick={function () { toggle('favorites', favorite || best.item) }}>
             {favorite ? '✓ En mi lista' : '+ Mi lista'}
@@ -118,7 +120,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
             {seen ? '✓ Visto' : 'Marcar como visto'}
           </Button>
         </div>
-        <p role="status" className="drawer-status">{message || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente recomendada.' : '')}</p>
+        <p role="status" className="drawer-status">{message || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente candidata.' : '')}</p>
         {meta && meta.description && <p className="drawer-synopsis">{meta.description}</p>}
         <dl className="drawer-facts">
           {item.rating > 0 && <div><dt>Valoración</dt><dd>★ {item.rating.toFixed(1)}</dd></div>}
@@ -139,14 +141,16 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
           })}</ol>
         </div>}
         <h3>Fuentes disponibles{episode ? ' · ' + episodeLabel(episode) : ''}</h3>
-        <p className="drawer-subtitle">Ordenadas por salud y calidad</p>
+        <p className="drawer-subtitle">Candidatas por idioma declarado, calidad, episodio y seeds. Los nombres no prueban las pistas reales.</p>
+        {!loading && !status && !best && <p>{item.type === 'series' && !episode ? 'Selecciona un episodio para buscar una fuente adecuada.' : 'No hay candidatas con estos filtros. Revisa las fuentes sin verificar, las fuentes con pocas seeds o selecciona «Cualquier idioma».'}</p>}
         {loading ? <ul className="sources" aria-busy="true">{[0, 1, 2].map(function (n) { return <li key={n} className="source-row skeleton" /> })}</ul>
           : status ? <div className="sources-state"><p role="alert">{status}</p><Button onClick={function () { setAttempt(attempt + 1) }}>Reintentar</Button></div>
-          : !rows.length && !ranked.hidden.length ? <p className="sources-state">{episode ? 'No hay fuentes para ' + episodeLabel(episode) + '. Prueba con otro episodio o quita la selección.' : 'No hay fuentes verificadas para este título.'}</p>
+          : !rows.length && !ranked.hidden.length ? <p className="sources-state">{episode ? 'No hay fuentes para ' + episodeLabel(episode) + '. Prueba con otro episodio o quita la selección.' : 'No hay candidatas para este título con estos filtros.'}</p>
           : <ul className="sources">{rows.map(function (row, i) {
             return <SourceRow key={row.item.id} row={row} recommended={i === 0 && row === best} title={item.title + (episode ? ' ' + episodeLabel(episode) : '')}
-              onPlay={play} onSelect={onSelect} />
+              onPlay={play} onSelect={function (item) { onSelect(item, episode) }} />
           })}</ul>}
+        {!loading && !status && ranked.unknown.length > 0 && <details><summary>Revisar fuentes sin verificar ({ranked.unknown.length})</summary><ul className="sources">{ranked.unknown.map(function (row) { return <SourceRow key={row.item.id} row={row} title={item.title} onPlay={play} onSelect={function (item) { onSelect(item, episode) }} /> })}</ul></details>}
         {!loading && !status && !showHidden && ranked.hidden.length > 0 && <Button variant="ghost" onClick={function () { setShowHidden(true) }}>
           Mostrar {ranked.hidden.length} {ranked.hidden.length === 1 ? 'fuente' : 'fuentes'} con pocas seeds
         </Button>}

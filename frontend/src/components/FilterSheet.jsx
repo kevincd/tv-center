@@ -35,7 +35,7 @@ export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange,
       <div className="sheet-actions">
         <Button onClick={function () { onChange({ genre: '', lang: '', quality: '', order: '' }); onClose() }}>Limpiar</Button>
         <Button id="fapply" variant="primary" onClick={function () {
-          onChange(Object.assign({}, draft, { lang: draft.lang === 'all' ? '' : draft.lang, order: draft.order === (imdb ? 'rating' : '') ? '' : draft.order })) // defaults stay out of the URL and the count
+          onChange(Object.assign({}, draft, { lang: draft.lang === Object.keys(languages)[0] ? '' : draft.lang, order: draft.order === (imdb ? 'rating' : '') ? '' : draft.order })) // defaults stay out of the URL and the count
           onClose()
         }}>Aplicar</Button>
       </div>

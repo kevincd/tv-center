@@ -1,4 +1,6 @@
 import { keep, catalogMatch } from './catalog.js'
+import { parseReleaseName, evaluateSource } from './releases.js'
+export { parseReleaseName, evaluateSource } from './releases.js'
 
 var genreNames = {
   action: 'Acción', adventure: 'Aventura', animation: 'Animación', biography: 'Biografía', comedy: 'Comedia',
@@ -73,54 +75,38 @@ export function filterReleases (items, lang, languages, quality) {
 }
 
 export function releaseBadges (items) {
+  if (items.length !== 1) return {} // Aggregate tags can describe different releases.
   var quality = '', language = ''
   items.forEach(function (item) {
     if (matchesQuality(item, '4k')) quality = '4K'
     else if (quality !== '4K' && matchesQuality(item, '1080p')) quality = '1080p'
     else if (!quality && matchesQuality(item, '720p')) quality = '720p'
-    var title = item.title.replace(/_/g, ' ')
-    if (/\bvose\b/i.test(title)) language = 'VOSE'
-    else if (!language && /\b(castellano|espa[nñ]ol|spanish|esp|spa|es)\b/i.test(title)) language = 'ES'
+    var declared = parseReleaseName(item.title).language
+    if (declared === 'VOSE') language = 'VOSE'
+    else if (declared === 'Castellano' || declared === 'Español') language = 'ES'
   })
   return { quality: quality, language: language }
-}
-
-// Quality, language, codec, HDR, audio and episode from a release name (the API sends only the name).
-export function parseReleaseName (name) {
-  var raw = String(name || ''), s = ' ' + raw.toLowerCase().replace(/[._[\]()+,]+/g, ' ') + ' '
-  function has (re) { return re.test(s) }
-  var quality = has(/\b(2160p|4k|uhd)\b/) ? '4K' : has(/\b1080[pi]\b/) ? '1080p' : has(/\b720p\b/) ? '720p' : has(/\b(480p|576p|dvdrip|xvid)\b/) ? 'SD' : ''
-  var language = has(/\bcastellano\b/) ? 'Castellano' : has(/\blatino\b/) ? 'Latino' : has(/\bvose\b/) ? 'VOSE' :
-    has(/\b(espa[nñ]ol|spanish|esp|spa)\b/) ? 'Español' : has(/\bmulti\b/) ? 'Multi' : has(/\bdual\b/) ? 'Dual' :
-    has(/\b(english|eng)\b/) ? 'Inglés' : has(/\b(rus|russian)\b/) ? 'Ruso' : ''
-  var codec = has(/\b(x265|h 265|h265|hevc)\b/) ? 'HEVC' : has(/\b(x264|h 264|h264|avc)\b/) ? 'H.264' : has(/\bav1\b/) ? 'AV1' : has(/\bxvid\b/) ? 'XviD' : ''
-  var hdr = has(/\b(dolby vision|dovi|dv)\b/) ? 'DV' : has(/\bhdr10\s?plus\b|hdr10\+/) || /hdr10\+/i.test(raw) ? 'HDR10+' : has(/\bhdr10\b/) ? 'HDR10' : has(/\bhdr\b/) ? 'HDR' : ''
-  var format = has(/\b(eac3|ddp\d?|dd\+)/) || /dd\+/i.test(raw) ? 'EAC3' : has(/\btruehd\b/) ? 'TrueHD' : has(/\bdts/) ? 'DTS' :
-    has(/\b(ac3|dd\d?)\b/) ? 'AC3' : has(/\baac/) ? 'AAC' : has(/\bopus\b/) ? 'Opus' : ''
-  var channels = raw.match(/(?:^|[^\d])([257])[ .]([01])(?![\d])/)
-  var audio = format && channels ? format + ' ' + channels[1] + '.' + channels[2] : format
-  var episode = raw.match(/\bS(\d{1,2})[ .]?E(\d{1,3})\b/i) || raw.match(/\b(\d{1,2})x(\d{2,3})\b/)
-  var range = /\bS\d{1,2}\s?-\s?S?\d{1,2}\b|\b(?:seasons?|temporadas?)[ ._]?\d{1,2}\s?-\s?\d{1,2}\b/i.test(raw) // multi-season pack
-  var season = episode || range ? null : raw.match(/\bS(\d{1,2})\b|\b(?:season|temporada)[ ._]?(\d{1,2})\b/i)
-  return { quality: quality, language: language, codec: codec, hdr: hdr, audio: audio,
-    season: episode ? +episode[1] : season ? +(season[1] || season[2]) : 0, episode: episode ? +episode[2] : 0 }
 }
 
 // Drawer sources: preferred language/quality first, then seeds; low-seed releases are hidden.
 // An episode keeps its own releases, season packs and releases without season information.
 export function rankSources (items, options) {
-  var rows = items.map(function (item) {
+  var rows = items.map(function (item, index) {
     var release = parseReleaseName(item.title)
-    var score = (options.lang && options.lang !== 'all' && keep(item, { lang: options.lang, languages: options.languages, minSeeds: 0 }) ? 2 : 0) +
-      (options.quality && matchesQuality(item, options.quality) ? 1 : 0)
-    return { item: item, release: release, score: score }
+    var evaluation = evaluateSource(item, { lang: options.lang, type: options.type, files: options.files && options.files[item.id], episode: options.season ? { season: options.season, episode: options.episode } : null })
+    return { item: item, release: release, evaluation: evaluation, index: index,
+      evidence: evaluation.audio.concat(evaluation.subtitles).filter(function (entry) { return entry.origin === 'metadata' && (options.lang === 'all' || entry.language === options.lang)
+        && (options.lang !== 'Spanish' || entry.variant === 'Spain') }).length,
+      exact: options.season && release.season === options.season && release.episode === options.episode ? 1 : 0 }
   }).filter(function (row) {
-    if (!options.season) return true
-    return (!row.release.season || row.release.season === options.season) && (!row.release.episode || row.release.episode === options.episode)
-  }).sort(function (a, b) { return b.score - a.score || b.item.seeds - a.item.seeds })
+    return matchesQuality(row.item, options.quality) && (!options.season ||
+      ((!row.release.season || row.release.season === options.season) && (!row.release.episode || row.release.episode === options.episode)))
+  }).sort(function (a, b) { return b.exact - a.exact || b.evidence - a.evidence || b.item.seeds - a.item.seeds || a.index - b.index })
   return {
-    shown: rows.filter(function (row) { return row.item.seeds >= options.minSeeds }),
-    hidden: rows.filter(function (row) { return row.item.seeds < options.minSeeds })
+    shown: rows.filter(function (row) { return row.evaluation.state === 'candidate' && row.item.seeds >= options.minSeeds }),
+    hidden: rows.filter(function (row) { return row.evaluation.state === 'candidate' && row.item.seeds < options.minSeeds }),
+    unknown: rows.filter(function (row) { return row.evaluation.state === 'unknown' }),
+    incompatible: rows.filter(function (row) { return row.evaluation.state === 'incompatible' })
   }
 }
 

@@ -39,6 +39,8 @@
   #tdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 5; align-items: center; justify-content: center; padding: 40px }
   #tdlg.open { display: flex }
   #tdlg .box { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 12px }
+  #tdlg .box p { margin: 0; overflow-wrap: break-word }
+  #tdlg .box li { overflow-wrap: break-word }
   #tdlg .meta { color: var(--muted); font-size: 15px }
   #tdlg input { width: 100%; max-width: none; font-size: var(--size-body) }
   #tdlg .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
@@ -277,6 +279,7 @@
   .source-row .badge { flex: none; min-width: 3.5em; text-align: center; background: var(--segment-active) }
   .source-row .badge.recommended { min-width: 0; margin-left: var(--space-2); background: var(--accent); vertical-align: middle }
   .source-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  .source-info .source-evidence { white-space: normal; overflow-wrap: break-word }
   .source-info strong { font-size: var(--size-body); font-weight: 600 }
   .source-info small { color: var(--muted); font-size: var(--size-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .health.ok span { color: var(--ok) }

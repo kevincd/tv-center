@@ -6,7 +6,7 @@ import { Select } from './Select.jsx'
 export function FilterBar ({ filters, type, typeSupported, genres, lang, languages, imdb, onChange, onSheet }) {
   var keys = Object.keys(genres), types = { all: 'Todos', movie: 'Películas', series: 'Series' }
   var extra = keys.slice(7)
-  var active = [filters.genre, filters.lang && filters.lang !== 'all', filters.quality, filters.order].filter(Boolean).length
+  var active = [filters.genre, lang !== Object.keys(languages)[0], filters.quality, filters.order].filter(Boolean).length
   return <div id="filters" className="container">
     <div id="type" role="group" aria-label="Tipo">
       {Object.keys(types).map(function (key) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
+import { inspectMetadata, pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
 
 const hash = '0123456789abcdef0123456789abcdef01234567'
 const base = 'http://pi.test:8080/torrent'
@@ -151,9 +151,9 @@ test('pasted magnets use the display name and reject invalid hashes before conta
   assert.deepEqual(bodies, [{ action: 'add', link, title: 'Mi serie', save_to_db: true }])
 })
 
-test('pickVideo plays the requested episode or the largest file, and gives up when the episode is missing', () => {
+test('pickVideo requires one movie or one exact episode match', () => {
   const files = [{ id: 1, path: 'Show/Show.S02E04.mkv', length: 9 }, { id: 2, path: 'Show/Show.S02E05.mkv', length: 5 }, { id: 3, path: 'Show/sample.mkv', length: 1 }]
-  assert.equal(pickVideo(files).id, 1)
+  assert.equal(pickVideo(files), null)
   assert.equal(pickVideo(files, { season: 2, episode: 5 }).id, 2)
   assert.equal(pickVideo([{ id: 4, path: 'Friends 2x05.avi' }], { season: 2, episode: 5 }).id, 4)
   assert.equal(pickVideo(files, { season: 2, episode: 6 }), null)
@@ -168,4 +168,115 @@ test('direct playback requires one video or an identified episode instead of gue
   assert.equal(pickVideo([], null, true), null)
   assert.equal(pickVideo([{ id: 8, path: 'Show.S02E05.mp4' }, files[0]], { season: 2, episode: 5 }, true).id, 8)
   assert.equal(pickVideo([files[0]], { season: 2, episode: 5 }, true), null)
+})
+
+test('inspection requests only stat with the magnet, shares pending work and caches successes', async () => {
+  const requests = []
+  let finish
+  globalThis.fetch = (url, options) => {
+    requests.push({ url, options })
+    return new Promise(resolve => { finish = resolve })
+  }
+  const server = base + '/inspect-shared'
+  const a = inspectMetadata(server, { id: hash, magnet })
+  const b = inspectMetadata(server, { id: hash, magnet })
+  finish(Response.json({ hash, file_stats: [{ id: 8, path: '../Movie.mkv', length: 10 }] }))
+  const result = await a
+  assert.deepEqual(result, { hash, files: [{ id: 8, path: '../Movie.mkv', length: 10 }] })
+  assert.equal(await b, result)
+  assert.equal(await inspectMetadata(server, { id: hash, magnet }), result)
+  assert.equal(requests.length, 1)
+  const url = new URL(requests[0].url)
+  assert.deepEqual([...url.searchParams.keys()], ['link', 'stat'])
+  assert.equal(url.searchParams.get('link'), magnet)
+  assert.equal(requests[0].options.method, 'GET')
+  assert.equal(requests[0].options.body, undefined)
+})
+
+test('inspection rejects invalid inputs before traffic and rejects malformed metadata without caching errors', async () => {
+  globalThis.fetch = () => assert.fail('invalid input reached network')
+  for (const item of [{ id: 'bad', magnet }, { id: hash, magnet: magnet.replace(hash, 'a'.repeat(40)) }, { id: hash, magnet: 'https://x.test' }]) {
+    await assert.rejects(inspectMetadata(base, item))
+  }
+  const data = [ {}, { hash: 'a'.repeat(40), file_stats: [] }, { hash }, { hash, file_stats: [] } ]
+  const valid = { id: 2, path: 'Movie.mkv', length: 10 }
+  for (const file of [{ ...valid, id: 0 }, { ...valid, id: '2' }, { ...valid, path: '' }, { ...valid, path: 'a\u0000.mkv' }, { ...valid, length: -1 }, { ...valid, length: Infinity }]) data.push({ hash, file_stats: [file] })
+  data.push({ hash, file_stats: [valid, valid] })
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return Response.json(data.shift()) }
+  const total = data.length
+  for (let i = 0; i < total; i++) await assert.rejects(inspectMetadata(base + '/retry', { id: hash, magnet }))
+  assert.equal(calls, total)
+})
+
+test('closing inspection cancels only that waiter and ignores its late success', async () => {
+  let finish, calls = 0
+  globalThis.fetch = () => { calls++; return new Promise(resolve => { finish = resolve }) }
+  const controller = new AbortController()
+  const a = inspectMetadata(base + '/cancel', { id: hash, magnet }, controller.signal)
+  const b = inspectMetadata(base + '/cancel', { id: hash, magnet })
+  controller.abort()
+  await assert.rejects(a, /cancelada/)
+  finish(Response.json({ hash, file_stats: [{ id: 1, path: 'Movie.mkv', length: 1 }] }))
+  assert.equal((await b).files[0].id, 1)
+  assert.equal(calls, 1)
+  await assert.rejects(inspectMetadata(base, { id: hash, magnet }, controller.signal), /cancelada/)
+})
+
+test('inspection times out, retries failures, and expires successful metadata after ten minutes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  globalThis.fetch = () => new Promise(() => {})
+  const request = inspectMetadata(base + '/expire', { id: hash, magnet })
+  t.mock.timers.tick(90000)
+  await assert.rejects(request, /tarda demasiado/)
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return Response.json({ hash, file_stats: [{ id: 1, path: 'Movie.mkv', length: 1 }] }) }
+  await inspectMetadata(base + '/expire', { id: hash, magnet })
+  t.mock.timers.tick(599999)
+  await inspectMetadata(base + '/expire', { id: hash, magnet })
+  assert.equal(calls, 1)
+  t.mock.timers.tick(1)
+  await inspectMetadata(base + '/expire', { id: hash, magnet })
+  assert.equal(calls, 2)
+})
+
+test('ambiguous episodes and malformed file identifiers never autoplay', () => {
+  const file = { id: 1, path: 'Show.S02E05.mkv', length: 1 }
+  assert.equal(pickVideo([file, { ...file, id: 2 }], { season: 2, episode: 5 }), null)
+  assert.equal(pickVideo([{ ...file, id: 0 }]), null)
+  assert.equal(pickVideo([{ id: 1, path: 'extras.txt' }]), null)
+})
+
+test('inspection accepts a matching base32 BTIH and isolates server caches', async () => {
+  const zero = '0'.repeat(40), link = 'magnet:?xt=urn:btih:' + 'A'.repeat(32)
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return Response.json({ hash: zero, file_stats: [{ id: 1, path: 'Movie.mkv', length: 1 }] }) }
+  await inspectMetadata(base + '/base32', { id: zero, magnet: link })
+  await inspectMetadata(base + '/other-server', { id: zero, magnet: link })
+  assert.equal(calls, 2)
+})
+
+test('an unselected series or multi-episode file needs a manual choice', () => {
+  for (const path of ['Show.S02E05E06.mkv', 'Show.S02E05-06.mkv', 'Show.S02E05-E06.mkv']) {
+    assert.equal(pickVideo([{ id: 1, path }], { season: 2, episode: 5 }), null)
+  }
+  assert.equal(pickVideo([{ id: 1, path: 'Show.S02E05.mkv' }]), null)
+})
+
+
+test('episode playback distinguishes release tags from ranges and rejects ambiguous identifiers', () => {
+  const episode = { season: 2, episode: 5 }
+  for (const path of ['Show.S02E05.1080p.mkv', 'Show.S02E05.720p.mkv', 'Show.S02E05.2024.mkv', 'Show.2x05.1080p.mkv']) {
+    assert.equal(pickVideo([{ id: 1, path }], episode).id, 1, path)
+  }
+  for (const path of ['Show.S02E05extra.mkv', 'Show.S02E05and06.mkv', 'Show.S02E05 & 06.mkv', 'Show.S02E05+06.mkv', 'Show.2x05-06.mkv', 'Show.S02E05-06.mkv', 'Show.S02E05-E06.mkv', 'Show.S02E05.S02E06.mkv']) {
+    assert.equal(pickVideo([{ id: 1, path }], episode), null, path)
+  }
+  assert.equal(pickVideo([{ id: 1, path: 'Show.S02E05.mkv' }, { id: 1, path: 'Other.mkv' }], episode), null)
+  assert.equal(pickVideo([{ id: Number.MAX_SAFE_INTEGER + 1, path: 'Movie.mkv' }]), null)
+})
+
+test('metadata inspection requires an explicitly configured server before network traffic', async () => {
+  globalThis.fetch = () => assert.fail('unconfigured inspection reached network')
+  await assert.rejects(inspectMetadata('', { id: hash, magnet }), /Configura la dirección/)
 })

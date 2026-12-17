@@ -51,16 +51,22 @@ search state in `app.jsx`. Tests: `catalog.test.mjs`.
 Business rules:
 - Controls: `#source` (`rarbg` | `ybt` | `csv` | custom source id), `#lang` (a key of the languages table:
   `Spanish` | `English` | `Russian`, or `all` = "Cualquiera"), `#seeds` (0, 1, 5, 10, 25, 50, 100), `#q`.
-  Defaults: The RarBg, `Spanish`, seeds ≥ 5.
+  Defaults: IMDb, `Spanish` (also on IMDb), seeds ≥ 5; RarBg remains the static fallback.
 - Languages come from `backend/languages.mjs` (imported into the bundle as the default, replaced by
   `GET /api/languages` on load; if the current key disappears, the first key is selected). Each entry:
   `label` (option text), `query` (empty-search term), `wiki` (poster Wikipedia), and regex sources
   `prefer`, `include`, `exclude` (case-insensitive). The key is sent as The RarBg `language`.
-- Minimum seeds always applies. Language (`keep`): The RarBg already filters server-side, so only `exclude`
-  drops titles there; other sources keep a title if it matches `prefer`, else if it matches `include` and not
-  `exclude`. `all`: no language filter.
-  - Spanish: prefer `castellano|spain|españa`, include `español|spanish|esp|spa|vose`, exclude `latino|latina`.
-  - English: include `english|inglés|ingles|eng`. Russian: include `rus|russian` or Cyrillic.
+- Language selection is a condition evaluated by `src/releases.js` for both direct releases and drawer sources.
+  Audio or associated non-forced subtitles may satisfy it. Names and file paths are declarations, not track proof.
+  Spain Spanish needs explicit Castellano/Spain; generic Spanish and VOSE leave the variant unknown.
+  MULTI/DUAL and Cyrillic/title words do not prove a language. Unknowns stay in a closed review section;
+  declared incompatible variants are excluded. `all` removes the language condition.
+- `keep` retains the legacy source-marker rules for older callers. App searches use `includeUnknown: true`,
+  retain unknowns, and apply the shared evaluator when rendering. RarBg combines language discovery and
+  unfiltered results (deduplicated, maximum 48), preserving success if either query fails. Its language
+  parameter helps discovery only; it is never evidence. Candidates take priority over unknowns at the cap.
+- Minimum seeds applies to direct searches; drawer candidates below it require explicit disclosure and
+  never back the primary action. Quality is required for drawer recommendations.
 - Empty query: The RarBg browses the top seeded titles of the language; the other sources need a term
   and search the language's `query` (`castellano`, `english`, `rus`) or `1080p` (all).
 - Results are filtered and capped at 48. One card per torrent, so the same title can repeat.
@@ -84,7 +90,7 @@ Sources (client-side, must allow CORS):
   public CORS proxies (rate-limited or key-gated).
 
 Implementation details:
-- `searchTorrents`/`keep` options: `{ source, custom, proxy, type, lang, languages, minSeeds, query }`.
+- `searchTorrents`/`keep` options: `{ source, custom, proxy, type, lang, languages, minSeeds, query, includeUnknown? }`.
 - Each `searchX` normalizes to the torrent item (root `AGENTS.md`); `searchTorrents` picks
   `{ rarbg, ybt, csv }[source]` or falls back to `searchCustom`.
 - The search effect cancels stale results with an `active` flag; it reruns on
@@ -96,8 +102,8 @@ Implementation details:
 - Cards resolve `catalogMatch` for an informational Película / Serie / Sin identificar label. Pending lookup
   shows Identificando…; no match, ambiguity, failure or a 10 s timeout shows Sin identificar.
 - Status texts: `Cargando…`, `Sin resultados con estos filtros`, `No se pudo cargar la fuente…`.
-- Limitation: YourBittorrent, torrents-csv and custom sources hide releases without language tags
-  unless `Cualquiera` (`all`) is chosen.
+- Limitation: source discovery remains one page; not finding a suitable release does not prove none exists.
+  Unlabelled releases remain reviewable, without initiating torrent inspection until requested.
 
 ## Posters
 Files: `posterFor(it, wiki)`, `metadataFor(it)`, `wikiPoster` in `src/catalog.js`; used by `TitleCard` (`wiki` prop
@@ -274,7 +280,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   | Dialog | Id | Initial focus | Focus returns to |
   |---|---|---|---|
   | HeaderPanel | `#hpanel` | `#view` or first profile button | previous, else `#settings` or `#profile` |
-  | TorrentDialog | `#tdlg` | `#tplay` | previous element, else `.card, #q` |
+  | TorrentDialog | `#tdlg` | `#tplay` (or `#tinspect` if incompatible) | previous element, else `.card, #q` |
   | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
   | PlayerDialog | `#vdlg` | `#player` with a URL, else `#vurl` | previous, else `#vopen` |
   | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
@@ -311,13 +317,23 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
   link loads the title from the loaded page or `GET /api/media/:imdb`. Focus: `#mclose` on open, the card on close.
   The page scroll is locked while open. `openDownload` closes the drawer and replaces the URL.
-- Sources: `parseReleaseName` (filters.js) reads quality/language/codec/HDR/audio/season/episode from the name;
-  `rankSources` puts the filter bar's language (via `keep`) and quality first, then seeds; the Ajustes seed threshold
-  hides the rest behind "Mostrar N fuentes con pocas seeds". The first row is "Recomendada" and backs
-  "Reproducir mejor fuente". A selected episode keeps its releases, season packs and season-less packs.
-  Each row's ⋯ opens TorrentDialog (Descargar, copiar magnet, lists for that release).
-- Play: `playSource` adds the torrent and opens DownloadDialog with `autoplay: { episode, item }`; it plays `pickVideo`
-  (the episode's SxxEyy/NxMM file, else the largest video) and closes, or asks for the file when the episode is missing.
+- Sources: `src/releases.js` owns `parseReleaseName`, language declarations and
+  `evaluateSource` (re-exported by filters.js). Names and metadata paths retain
+  distinct evidence origins; neither verifies container tracks. Spain Spanish
+  requires explicit Castellano/Spain; generic Spanish/VOSE have unknown variant.
+  `rankSources` exposes `shown`, `hidden` (low seeds), `unknown`, `incompatible`.
+  Quality/seeds are mandatory for the main candidate. Unknown sources require
+  explicit disclosure; incompatible sources require Any language. Series without
+  an episode remain unknown. Aggregate title badges never combine releases.
+- Play/download: the existing TorrentDialog shows a declaration warning and
+  requires Continuar con esta fuente before add. This also covers next episode
+  and saved entries; resuming an existing file retains file/position.
+  `pickVideo` only selects a unique movie or unique exact episode, never largest.
+- Explicit metadata inspection uses `inspectMetadata(base,item,signal)` with stat
+  magnet only, validated matching hash and files, ten-minute successful memory
+  cache and shared pending queries. Closing cancels the waiter; errors retry.
+  No add/save/preload/play/rem during inspection. MatriX.152 zero-piece gate and
+  positive playback control passed (ADR); real TV acceptance remains pending.
 - + Mi lista / Marcar como visto toggle the saved entry with this IMDb id, else save the recommended release.
   Episode states (✓ Visto / N %) come from progress on this title's torrents (sources or saved entries) by SxxEyy.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping (`closeMedia`).

@@ -16,7 +16,7 @@ export function remoteKey (e, closeDialog, requestExit) {
   if (key === 'MediaPlayPause' && $('#vpause')) { e.preventDefault(); $('#vpause').click(); return }
   var a = document.activeElement
   if (dialog) {
-    var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, select:not(:disabled), a[href], video'))
+    var controls = Array.prototype.slice.call(dialog.querySelectorAll('button:not(:disabled), input, select:not(:disabled), a[href], video, summary')).filter(function (el) { return el.offsetWidth !== 0 })
     var index = controls.indexOf(a), step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[key]
     if (a.tagName === 'INPUT' && !a.readOnly && (key === 'ArrowLeft' || key === 'ArrowRight')) return
     if (a.tagName === 'SELECT' && key !== 'Tab' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
@@ -42,7 +42,7 @@ export function remoteKey (e, closeDialog, requestExit) {
     if (key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault(); return } }
     if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight') && !a.readOnly) return
     if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
-    var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #downloads-config input, #downloads-config button:not(:disabled)')).filter(function (el) { return el.offsetWidth !== 0 }) // CSS-hidden controls (e.g. .filters-button on TV) would swallow focus
+    var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #downloads-config input, #downloads-config button:not(:disabled), main ~ details summary, main ~ details[open] button')).filter(function (el) { return el.offsetWidth !== 0 }) // CSS-hidden controls (e.g. .filters-button on TV) would swallow focus
     var position = header.indexOf(a), move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[key]
     if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return
