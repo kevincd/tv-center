@@ -23,6 +23,31 @@ services:
     logging:
       driver: local
 
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_PATH: /data/tv-center.sqlite
+      PORT: 8787
+      READ_ONLY: ${API_READ_ONLY:-0}
+      ALLOWED_ORIGINS: "http://localhost:8000,http://127.0.0.1:8000,http://localhost:8080,http://127.0.0.1:8080,http://${PI_IP}:8080,http://tv-center.local:8080,https://${PUBLIC_HOST:-},null,file://"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "node", "--input-type=module", "-e", "var r = await fetch('http://127.0.0.1:8787/api/profiles'); if (!r.ok) process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: local
+
   torrserver:
     image: ghcr.io/yourok/torrserver:latest
     restart: unless-stopped
