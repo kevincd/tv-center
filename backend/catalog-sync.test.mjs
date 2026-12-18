@@ -261,6 +261,51 @@ test('the export keeps only the top N while streaming, and ratings commit in bat
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM media WHERE rating = 6').get().n, 5001)
 })
 
+test('russian-titles adds only Wikidata titles outside the catalog whose torrents the app would find, resumable and monthly', async function (t) {
+  var rarbgFails = false, ids = ['tt0000001', 'tt0000002', 'tt0000003', 'tt0000004', 'tt0000005', 'bad']
+  var db = setup(t, {
+    'query\\.wikidata': function (_, options) {
+      assert.match(options.headers['user-agent'], /tv-center-sync-bot/)
+      return { results: { bindings: ids.map(function (id) { return { imdb: { type: 'literal', value: id } } }) } }
+    },
+    '/3/find/(tt\\d+)\\?': function (m) {
+      var n = +m[1].slice(2)
+      if (n === 2 || n === 5) return { movie_results: [{ id: n, title: 'Movie ' + n }], tv_results: [] }
+      if (n === 3) return { movie_results: [], tv_results: [{ id: n, name: 'Show ' + n }] }
+      return { movie_results: [], tv_results: [] }
+    },
+    'therarbg': function (m) {
+      if (rarbgFails) return new Response('', { status: 503 })
+      var q = new URL(m.input).searchParams, n = +q.get('q').split(' ')[1]
+      // Show 3 only has torrents of another title; Movie 2 and 5 have their own.
+      return { results: [{ imdb: n === 3 ? 'tt0000009' : 'tt000000' + n, name: q.get('q') + ' 1080p', infoHash: 'a'.repeat(40), seeders: 5 }] }
+    },
+    '/3/movie/(\\d+)\\?': function (m) { return detail('movie', +m[1]) },
+    '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) }
+  })
+  insert(db.sqlite, 'tt0000001')
+  var first = await db.run('russian-titles', { limit: 2 })
+  assert.deepEqual([first.ok, first.done, first.added, first.remaining], [true, false, 1, 2])
+  assert.ok(db.calls.some(function (url) { return /therarbg.*q=Movie\+2&category=movies&sort=seeders&limit=250/.test(url) }))
+  assert.ok(db.calls.some(function (url) { return /therarbg.*q=Show\+3&category=tv/.test(url) }))
+  assert.equal(db.calls.filter(function (url) { return /find\/tt0000001/.test(url) }).length, 0) // already in the catalog
+  rarbgFails = true
+  var failed = await db.run('russian-titles')
+  assert.deepEqual([failed.ok, failed.error], [false, 'RarBg HTTP 503'])
+  rarbgFails = false
+  var second = await db.run('russian-titles')
+  assert.deepEqual([second.ok, second.done, second.added, second.remaining], [true, true, 1, 0])
+  assert.deepEqual(db.sqlite.prepare("SELECT id FROM media WHERE id != 'tt0000001' ORDER BY id").all().map(function (r) { return r.id }), ['tt0000002', 'tt0000005'])
+  assert.equal(db.media('tt0000005').title, 'Movie 5')
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM sync_state WHERE job = 'russian-titles-queue'").get().n, 0)
+  var calls = db.calls.length
+  assert.deepEqual((await db.run('russian-titles')).added, 0)
+  assert.equal(db.calls.length, calls) // finished and fresh: no requests
+  var later = await db.run('russian-titles', { now: function () { return now + 31 * 86400000 } })
+  assert.deepEqual([later.ok, later.done, later.added], [true, true, 0])
+  assert.equal(db.calls.slice(calls).filter(function (url) { return /find\/tt000000[25]/.test(url) }).length, 0) // added ones are not rechecked
+})
+
 test('the daemon runs due jobs, slices tmdb-initial until done, retries only failures and skips the backup hour', async function (t) {
   var { tick, dueJobs } = await import('./sync.mjs')
   var db = setup(t, {
@@ -271,7 +316,7 @@ test('the daemon runs due jobs, slices tmdb-initial until done, retries only fai
     'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) }
   })
   function deps(at) { return { fetch: db.fetch, env: { TMDB_API_KEY: 'k' }, now: function () { return at }, sleep: async function () {}, slice: 2 } }
-  var all = ['tmdb-initial', 'tmdb-changes', 'imdb-ratings', 'prune']
+  var all = ['tmdb-initial', 'tmdb-changes', 'russian-titles', 'imdb-ratings', 'prune']
   var backup = new Date(2026, 11, 18, 4, 30).getTime(), noon = new Date(2026, 11, 18, 12, 0).getTime()
   assert.deepEqual(await tick(db.sqlite, deps(backup)), [])
   assert.equal(db.calls.length, 0)
@@ -279,6 +324,6 @@ test('the daemon runs due jobs, slices tmdb-initial until done, retries only fai
   assert.deepEqual(first.map(function (r) { return r.job }), ['tmdb-initial', 'tmdb-initial', ...all.slice(1)])
   assert.deepEqual([first[0].done, first[1].done, db.count()], [false, true, 4])
   assert.equal(first.find(function (r) { return r.job === 'tmdb-changes' }).ok, false) // trending/changes answer 404 here
-  assert.deepEqual(dueJobs(db.sqlite, noon + 3600000), ['tmdb-changes'])
+  assert.deepEqual(dueJobs(db.sqlite, noon + 3600000), ['tmdb-changes', 'russian-titles']) // no Wikidata route here
   assert.deepEqual(dueJobs(db.sqlite, noon + 25 * 3600000), all) // after a long power-off everything is due at start
 })

@@ -150,6 +150,19 @@ The Wikidata job was removed (user decision): it kept failing and added ~4 % Spa
 
 Rollback: revert the code; older API versions ignore the new columns and the stored `extra.omdb`.
 
+## Russian titles only with torrents (catalog sync phase 6)
+
+Evidence in `DATA-STUDY.md` §10: 9,917 Russian/Soviet titles with a Kinopoisk and IMDb id on Wikidata are outside the
+TMDB subset; TMDB has 92 %, but only 1.6 % return torrents with the app's lookup (RarBg by English title, matched by
+IMDb id) and 0 by their Russian title. The user chose to add only titles that open with sources. The `russian-titles`
+job takes the list from Wikidata (no key; replaces the planned Kinopoisk API, which adds nothing servable), asks TMDB
+`/find` and RarBg with the same query as `mediaService.torrents`, and stores hits with the normal TMDB `store()`, so
+the existing changes/rolling refresh, ratings and pruning maintain them. No schema change. The `sync` service now
+uses 1.1.1.1 DNS like `api`, because the ISP DNS resolves the torrent index to localhost. Candidates without
+torrents are checked again when the list is rebuilt (30 days), about 9.9k RarBg requests at 1/s per month.
+
+Rollback: revert the code; added rows are ordinary TMDB rows and age out with the 180-day prune if no longer refreshed.
+
 ## Torrent probes: verified tracks per infohash (torrent probe phase 1)
 
 Plan and decision log: `TORRENT-PROBE-PLAN.md`. Release names only declare languages; the container's tracks

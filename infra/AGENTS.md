@@ -14,12 +14,13 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - `api`: built from `backend/Dockerfile` (pinned Node24 ARM64), internal port 8787,
   SQLite bind `./data` → `/data`; prepare UID1000 mode700 data/backups dirs. No host API port.
   Environment: DB_PATH, PORT, READ_ONLY from API_READ_ONLY, exact ALLOWED_ORIGINS (override with API_ALLOWED_ORIGINS for wildcard binds).
-  API-only DNS uses 1.1.1.1/1.0.0.1 to preserve access to the ISP-blocked fixed index.
+  `api` and `sync` use DNS 1.1.1.1/1.0.0.1 to preserve access to the ISP-blocked fixed index.
   Healthcheck reads `/api/profiles`; ignored data/backups must never be committed.
 - `sync`: same build as `api` (YAML anchor), `node sync.mjs` daemon, `init: true` (SIGTERM stops it at once;
   SQLite transactions and the per-batch cursor make kills safe). Same `./data` bind. Runs due jobs (> 24 h or never)
   at start and hourly; pauses 04:00-04:59 in `TZ` (host backup cron at 04:20). Heap flags in `NODE_OPTIONS`
-  (peak RSS ~107 MB measured). Starts after `api` is healthy so only `api` migrates. Env: `TMDB_API_KEY`; `api` gets `OMDB_API_KEY`.
+  (peak RSS ~107 MB measured). `russian-titles` checks 1,000 candidates per hourly run until its queue ends.
+  Starts after `api` is healthy so only `api` migrates. Env: `TMDB_API_KEY`; `api` gets `OMDB_API_KEY`.
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`, `TMDB_API_KEY`, `OMDB_API_KEY`, optional `TZ`; public access adds `COMPOSE_FILE`,

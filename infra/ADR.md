@@ -169,3 +169,6 @@ inside the API process (blocks requests and shares its memory), a fixed daily ti
 
 Rollback: `docker compose stop sync` (or remove the service); the API and lists are
 unaffected and the synced rows stay until phase 4 serves them.
+
+Phase 6 (2026-12-18): `sync` gets the same 1.1.1.1/1.0.0.1 DNS as `api`, because the `russian-titles` job queries
+the torrent index the ISP DNS hides (`backend/ADR.md` → Russian titles only with torrents). Rollback: remove the line.

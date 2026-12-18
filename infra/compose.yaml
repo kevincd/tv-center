@@ -59,6 +59,8 @@ services:
     restart: unless-stopped
     init: true
     command: ["node", "sync.mjs"]
+    # The ISP DNS can resolve the fixed torrent index to localhost (russian-titles checks it).
+    dns: [1.1.1.1, 1.0.0.1]
     environment:
       DB_PATH: /data/tv-center.sqlite
       TZ: ${TZ:-Europe/Madrid}

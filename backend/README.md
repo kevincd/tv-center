@@ -177,7 +177,7 @@ from validated hashes; missing/unverified IMDb associations are omitted. An unkn
 title returns 404, upstream failure returns a retryable Spanish 502. An empty list
 means no verified releases, not necessarily that no torrents exist anywhere.
 
-## Catalog sync (CLI and Pi daemon; not served yet)
+## Catalog sync (CLI and Pi daemon)
 
 Plan and status: `CATALOG-SYNC-PLAN.md`. Providers and field mapping: `providers.json`.
 Keys come from the environment (`TMDB_API_KEY`; `OMDB_API_KEY` is used from phase 4).
@@ -191,7 +191,9 @@ DB_PATH=./tv-center.sqlite node --max-semi-space-size=1 --max-old-space-size=48 
 
 Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, resumable;
 `--limit` loads a slice; the ranked queue is dropped once finished), `tmdb-changes` (changes since the last success, max 14 days, plus
-the 2,500 oldest rows and featured ranks), `imdb-ratings`,
+the 2,500 oldest rows and featured ranks), `russian-titles` (Russian/Soviet titles with a Kinopoisk id on
+Wikidata that are not in the catalog, added only when RarBg has torrents for their IMDb id; 1,000 candidates per run,
+~1.6 s each, resumable; the list is rebuilt every 30 days), `imdb-ratings`,
 `prune` (TMDB rows older than 180 days, then least popular rows over 300 MB; never titles
 saved in a list). Each prints one JSON line and records `sync_state`; a failed job exits 1
 without stopping the others. The TMDB export is ranked keeping only the top N (trimmed every 4×N

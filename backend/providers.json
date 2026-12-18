@@ -38,5 +38,15 @@
     "recentDays": 90,
     "map": { "rated": "Rated", "awards": "Awards", "director": "Director", "actors": "Actors", "metacritic": "Metascore" }
   },
+  "russian": {
+    "kind": "sparql+rarbg",
+    "wikidata": "https://query.wikidata.org/sparql",
+    "userAgent": "tv-center-sync-bot/1.0 (https://github.com/kevincd/tv-center)",
+    "query": "SELECT DISTINCT ?imdb WHERE { ?item wdt:P2603 ?kp; wdt:P495 ?c; wdt:P345 ?imdb. VALUES ?c { wd:Q159 wd:Q15180 } }",
+    "rarbg": "https://therarbg.to/api/v1/search/",
+    "perSecond": 1,
+    "perRun": 1000,
+    "refreshDays": 30
+  },
   "catalog": { "maxBytes": 314572800, "maxAgeDays": 180 }
 }

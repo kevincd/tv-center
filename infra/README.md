@@ -192,9 +192,11 @@ OMDB_API_KEY=...   # api (used from catalog phase 4)
 sudo docker compose up -d --build api sync
 sudo docker compose logs -f sync           # one JSON line per job (ok, counts, seconds or error)
 sudo docker stats --no-stream tv-center-sync-1
-sudo docker compose run --rm --no-deps sync node sync.mjs <tmdb-initial|tmdb-changes|imdb-ratings|prune|all> --once [--limit N]
+sudo docker compose run --rm --no-deps sync node sync.mjs <tmdb-initial|tmdb-changes|russian-titles|imdb-ratings|prune|all> --once [--limit N]
 ```
 
+`russian-titles` checks 1,000 candidates per hourly run (~27 min) until its queue ends (~10 runs the
+first time, again every 30 days); `done:false` in the log means it continues next hour.
 Job state (`last_success`, `last_error`, cursor) is in the `sync_state` table. Stopping `sync`
 never affects the API or lists. Details: `backend/README.md` → Catalog sync.
 
@@ -340,9 +342,9 @@ When `PI_IP` is a wildcard bind such as `0.0.0.0`, set `API_ALLOWED_ORIGINS`
 in `.env` to the exact LAN/public browser origins, plus `null,file://` for Tizen.
 A listen address is not a browser origin. Recreate `api` after changing the value.
 
-The API container uses external DNS (1.1.1.1/1.0.0.1) because the ISP DNS may
-resolve the fixed torrent index to localhost. This does not change host or
-other-container DNS; verify the upstream from the API container after updates.
+The `api` and `sync` containers use external DNS (1.1.1.1/1.0.0.1) because the ISP DNS may
+resolve the fixed torrent index to localhost (`sync` needs it for `russian-titles`). This does
+not change host or other-container DNS; verify the upstream from both containers after updates.
 
 The API build context is `backend/`; the backup helper is a separate named
 context limited to `infra/scripts/`. Certificates, environment files and databases

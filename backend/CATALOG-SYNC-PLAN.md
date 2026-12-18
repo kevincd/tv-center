@@ -223,7 +223,7 @@ Decisions (2026-12-18, while implementing; defaults that follow the phase-4 user
   episodes and as fallback when the API has no overview.
 - Attribution: TMDB logo (official SVG inlined) + required notice, IMDb and OMDb credit, in the catalog footer.
 
-Status: **pushed 2026-12-18 (`0ae3fa8`): Pages and the Pi serve it (bundle checked); signed WGT built (`tizen/TV-Center.wgt`), not installed: the TV was off.**
+Status: **pushed 2026-12-18 (`0ae3fa8`): Pages and the Pi serve it (bundle checked); signed WGT rebuilt and installed on the Q70A 2026-12-18 (launch OK); real remote check pending.**
 - `npm test` 105/105 (new: API genres without Cinemeta + Spanish A–Z; default order keeps API order; `page`/featured paths;
   remote: Destacados row between Continuar viendo and the grid, `#more` after the last row). `npm run build` ok.
   `ux-check.cjs` (Playwright, mocked API) passes at 390/768/1366/1920 TV.
@@ -234,23 +234,27 @@ Status: **pushed 2026-12-18 (`0ae3fa8`): Pages and the Pi serve it (bundle check
   0 page errors at 390/1366/1920. Static entry on a non-dev host: only direct RarBg requests, no `/api`, no Destacados.
 - Cinemeta still serves Continuar viendo artwork (list entries) and legacy rows without TMDB data (by design).
 - Drawer sources failed locally only because the workstation's DNS resolves therarbg.to to ::1 (known ISP block).
-- Deferred (user, 2026-12-18): installing the WGT on the TV and the real remote check; the signed `tizen/TV-Center.wgt` is ready
-  (`sdb connect 192.168.1.128:26101`, `tizen install … TV-Center.wgt`; check Destacados, Cargar más, ficha, Back).
-## Phase 6 — Russian catalog from Kinopoisk (after phase 4)
+- Installed (2026-12-18): signed WGT on the Q70A, `tizen run` launched it. Pending: real remote check
+  (Destacados, Cargar más, ficha, Back).
+## Phase 6 — Russian catalog (Kinopoisk ids via Wikidata) — **IMPLEMENTED, not committed/deployed**
 Objective: Russian/Soviet films and series outside the TMDB top N appear in the catalog with the same
 data as other titles (Spanish texts when TMDB has them), served by IMDb id like every other title.
-Evidence (2026-12-18, Wikidata SPARQL): 11,302 works with country Russia/USSR (Q159/Q15180) and a Kinopoisk
-id (P2603); 10,888 (96 %) also have an IMDb id (P345), so the public `tt…` id is not a blocker for them.
-Approach to settle in a study step before coding (tier 4: new provider, maybe schema; `ADR.md` entry):
-- Candidate list: Wikidata P2603 + P495 query (no key) → IMDb ids → existing TMDB detail via
-  `/find/{imdb}?external_source=imdb_id`; rows marked so the top-N re-evaluation and pruning keep them.
-- Kinopoisk API only for what Wikidata misses: kinopoisk.dev (free token via Telegram bot, ~200 req/day)
-  or kinopoiskapiunofficial.tech (free token, ~500/day); key in `infra/.env`, own daily cap like OMDb.
-Open (settled by the study, not before): how many of the 10,888 are already in the subset; how many
-Kinopoisk-only titles lack an IMDb id (not served, as today); whether RarBg returns torrents for them
-(else they are cards with no sources); KP rating/Russian title worth storing in `extra.kinopoisk`.
-Verification: fixture tests for the new job (mapping, cap, idempotency, pruning keeps the rows); count of
-added titles and DB size on a production copy; sample of 20 titles with torrents via `/api/media/:imdb/torrents`.
+Study (2026-12-18, `DATA-STUDY.md` §10): 11,303 works with a Kinopoisk id (P2603) and country Russia/USSR;
+10,889 with an IMDb id; 972 already in the catalog, **9,917 missing**. TMDB `/find` has 92 % of them, only 4 % with
+Spanish text, and only **1.6 % have RarBg torrents** with the app's lookup (0 by Russian title). The 414 without an
+IMDb id stay out (public id is IMDb). Discarded: the Kinopoisk APIs (kinopoisk.dev, kinopoiskapiunofficial.tech) add
+nothing servable; loading all ~9.1k (cards with no sources); marking rows (existing refresh and pruning keep them).
+Decision (user, 2026-12-18): add **only titles with torrents** (ADR "Russian titles only with torrents").
+Implemented: `russian-titles` job in `catalog-sync.mjs` (config `providers.json` → `russian`): Wikidata list minus
+`media` ids → per candidate TMDB `/find`, RarBg with the same query/match as `mediaService.torrents`, TMDB detail +
+`store()` on a hit. Resumable queue (`russian-titles-queue` + cursor, like `tmdb-initial`), 1,000 per run (hourly
+while `done:false`), rebuilt every 30 days. `sync` service DNS 1.1.1.1. No schema change.
+Verification: `npm test` 46/46 (new fixture test: filter, resume after a RarBg error, no requests when fresh, monthly
+rebuild skips added titles; daemon test lists the job). Real run on a copy of `api-pre-phase4-…` in a container with
+1.1.1.1 DNS: queue 9,919, `--limit 100` → 8 added in 163 s (oldest ids first: 1920s classics);
+`/api/media/tt0014646/torrents` 2 sources, detail in Spanish. Rating stays 0 until the next `imdb-ratings`.
+Remaining: commit, Pi deploy (verified backup first; `up -d --build sync`), check the first hourly runs in the logs
+(`added`, `remaining`, errors), total added and DB size once the queue ends.
 
 ---
 
@@ -268,10 +272,12 @@ added titles and DB size on a production copy; sample of 20 titles with torrents
 - Power-related reboots during loads: short batches, cursor, idempotency.
 - Pi latency for TMDB/OMDb was measured from the workstation LAN; confirm on the Pi in phase 3.
 - OMDb quota-exhausted response not observed; own counter stops first.
+- `russian-titles` depends on RarBg availability; a RarBg error stops the run and it resumes from its cursor next hour.
 
 ## Handoff for the next session
-Phase 4 is deployed; phase 5 is pushed (status in its section; TV install deferred by the user).
-Then close phase 4's two checks and phase 3's 04:20 backup check, then phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
-`migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
-(2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
-(backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).
+Phases 1-4 are deployed to the Pi; phase 5 is pushed (Pages + Pi) and the WGT is installed on the TV (real remote
+check pending). Phase 6 is implemented but not committed/deployed (see its section). Time-based checks still open:
+phase 3's 04:20 backup (2026-12-19) and phase 4's `tmdb-initial-queue` deletion (next `tmdb-initial`, ~2026-12-19
+12:39 CET). Code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`, `migrations/0005_catalog_sync.sql`;
+CLI usage in `backend/README.md` → Catalog sync. Read `infra/AGENTS.md` and `infra/README.md` (backup, Compose)
+before deploying. Keys: `set -a; . infra/.env; set +a` (never print them).

@@ -115,6 +115,26 @@ only titles entering the top N. Pruning touches only `media` rows not saved in a
   If trending fails, the previous ranks stay. Featured needs no extra recency filter: trending is recent by nature.
 Fixtures: `fixtures/tmdb-trending-movie.json`, `fixtures/tmdb-trending-tv.json`.
 
+## 10. Russian/Soviet catalog (phase 6 study, measured 2026-12-18 from the workstation)
+- Wikidata (one SPARQL request, 6.6 s, 1.3 MB CSV, UA as above): works with a Kinopoisk id (P2603) and country
+  Russia/USSR (P495 Q159/Q15180) → **11,303**; 10,889 with an IMDb id; **414 without** (not servable: public id is IMDb).
+  Query: `?item wdt:P2603 ?kp; wdt:P495 ?c. VALUES ?c {wd:Q159 wd:Q15180} OPTIONAL {?item wdt:P345 ?imdb}`.
+- Against the Pi DB (`api-pre-phase4-…`, 68,930 titles): **972 already in the catalog, 9,917 missing**.
+  Missing by type (P31): film 7,309, animated film 1,007, TV series 665, animated short 395, TV film 289, short 149,
+  miniseries 117. By decade: 1960s–1980s are 4,610; 2000s+ 2,072; 907 without date.
+- TMDB `/find/{imdb}` on a random 200 of the missing: **184 found** (174 movies, 10 series), 179 with poster,
+  only **8 with a Spanish overview** and 6 with a Spanish title different from the original; popularity p50 0.59
+  (subset titles are far above). Loading all ≈ 9.1k rows ≈ 10 MB, ~30 min at 10 req/s (`/find` + detail).
+- **Torrents (decisive):** the app's lookup (`/api/media/:imdb/torrents`: RarBg by English title, kept only if
+  `imdb` matches) on those 184 → **3 titles with torrents (1.6 %)**. Searching by the original (Russian) title:
+  23/60 return results, **0** match the IMDb id. RarBg `language=russian` first pages (500 torrents, 322 titles):
+  only **11** are Russian titles missing from the catalog; the rest are Russian dubs of titles already present.
+  The torrent-probe DB (1,965 titles) contains 2 Russian titles, 0 missing ones.
+- Kinopoisk API: not needed for coverage (Wikidata gives KP→IMDb for 96 %; TMDB gives the data). The 414
+  KP-only titles cannot be served without an IMDb id.
+- Conclusion: adding the whole list gives ~9k cards of which ~98 % open with no sources and ~96 % with no Spanish
+  text. The titles that are watchable through the app are the ones RarBg indexes with their IMDb id.
+
 ## Decision log
 | Decided | Why | Discarded | Pending |
 |---|---|---|---|
@@ -128,3 +148,4 @@ Fixtures: `fixtures/tmdb-trending-movie.json`, `fixtures/tmdb-trending-tv.json`.
 | Wikidata batches of 200, UA with repo URL | 1.5 s per batch; WMF policy | Per-title queries | — |
 | OMDb on demand → `extra.omdb`, cap 900/day, TTL 30 d (7 d if recent) | RT/Metacritic/age rating/awards not elsewhere | OMDb as a batch job (quota) | — |
 | DB cap 300 MB on SD | 85 MB measured for 75k | External disk | — |
+| Russian titles: Wikidata list, added only with RarBg torrents (user) | 1.6 % have torrents; KP→IMDb on Wikidata for 96 % | Kinopoisk API; loading all ~9.1k | Real count after the first full queue |

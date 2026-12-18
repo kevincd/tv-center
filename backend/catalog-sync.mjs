@@ -264,7 +264,53 @@ function prune(ctx) {
   return { expired: expired, trimmed: trimmed }
 }
 
-export var jobs = { 'tmdb-initial': tmdbInitial, 'tmdb-changes': tmdbChanges, 'imdb-ratings': imdbRatings, prune: prune }
+// Russian/Soviet titles (Kinopoisk id on Wikidata) outside the subset, added only when the app would find
+// torrents for them: 98 % have none (DATA-STUDY.md §10). Resumable queue like tmdb-initial, rebuilt every refreshDays.
+async function russianTitles(ctx, limit) {
+  var config = providers.russian
+  var cursor = JSON.parse(ctx.state('russian-titles').cursor || 'null')
+  var queue = JSON.parse(ctx.state('russian-titles-queue').cursor || 'null')
+  var finished = cursor && cursor.index >= cursor.total
+  if (finished && ctx.now() - Date.parse(cursor.date) < config.refreshDays * day) return { done: true, added: 0, remaining: 0 }
+  if (!cursor || finished || !queue || queue.date !== cursor.date) {
+    var response = await ctx.request(config.wikidata + '?' + new URLSearchParams({ query: config.query, format: 'json' }),
+      { headers: { 'user-agent': config.userAgent, accept: 'application/sparql-results+json' } }, 1, 120000)
+    if (!response.ok) throw new Error('Wikidata HTTP ' + response.status)
+    var data = await response.json()
+    if (!data || !data.results || !Array.isArray(data.results.bindings)) throw new Error('Invalid Wikidata response')
+    var known = new Set(ctx.sqlite.prepare('SELECT id FROM media').all().map(function (row) { return row.id }))
+    var items = [...new Set(data.results.bindings.map(function (b) { return b && b.imdb && b.imdb.value }))]
+      .filter(function (id) { return /^tt\d{7,10}$/.test(id || '') && !known.has(id) }).sort()
+    queue = { date: iso(ctx.now()), items: items }
+    cursor = { date: queue.date, index: 0, total: items.length, added: 0 }
+    transaction(ctx.sqlite, function () { ctx.cursor('russian-titles-queue', queue); ctx.cursor('russian-titles', cursor) })
+  }
+  var end = Math.min(cursor.total, cursor.index + (limit || config.perRun)), added = 0
+  while (cursor.index < end) {
+    var id = queue.items[cursor.index], found = await ctx.tmdb('/find/' + id, { external_source: 'imdb_id' })
+    var movie = found && Array.isArray(found.movie_results) && found.movie_results[0], show = found && Array.isArray(found.tv_results) && found.tv_results[0]
+    var type = movie ? 'movie' : 'series', hit = movie || show, detail = null
+    if (hit && Number.isSafeInteger(hit.id) && typeof (hit.title || hit.name) === 'string') {
+      // Same query and match as mediaService.torrents: the card must open with sources.
+      var url = new URL(config.rarbg)
+      url.search = new URLSearchParams({ q: hit.title || hit.name, category: movie ? 'movies' : 'tv', sort: 'seeders', limit: '250' })
+      var answer = await ctx.request(url, {}, config.perSecond)
+      if (!answer.ok) throw new Error('RarBg HTTP ' + answer.status)
+      var results = (await answer.json()).results
+      if (!Array.isArray(results)) throw new Error('Invalid RarBg response')
+      if (results.some(function (t) { return t && t.imdb === id && /^[a-f0-9]{40}$/i.test(t.infoHash || '') })) detail = await ctx.detail(type, hit.id)
+    }
+    cursor.index++
+    transaction(ctx.sqlite, function () {
+      if (detail) { store(ctx, type, hit.id, detail); added++; cursor.added++ }
+      ctx.cursor('russian-titles', cursor)
+    })
+  }
+  if (cursor.index >= cursor.total) ctx.sqlite.prepare("DELETE FROM sync_state WHERE job = 'russian-titles-queue'").run()
+  return { done: cursor.index >= cursor.total, added: added, remaining: cursor.total - cursor.index }
+}
+
+export var jobs = { 'tmdb-initial': tmdbInitial, 'tmdb-changes': tmdbChanges, 'russian-titles': russianTitles, 'imdb-ratings': imdbRatings, prune: prune }
 
 // Runs one job and records the outcome; a failure is stored in sync_state and returned, never thrown.
 export async function runJob(sqlite, name, deps = {}) {

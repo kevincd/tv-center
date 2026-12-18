@@ -145,7 +145,7 @@ decisions and rollback: `ADR.md`.
   the `quota` row of the UTC day is below 900. "Not found" stores `{}`; any other error sets the day's quota to the cap.
   The title never fails because of OMDb.
 - Sync (`catalog-sync.mjs` logic + SQL, `sync.mjs` CLI, `providers.json` URLs/limits/`map` dot paths):
-  jobs `tmdb-initial`, `tmdb-changes`, `imdb-ratings`, `prune`. It writes `media`, `sync_state`
+  jobs `tmdb-initial`, `tmdb-changes`, `russian-titles` (Wikidata Kinopoisk list, added only with RarBg torrents), `imdb-ratings`, `prune`. It writes `media`, `sync_state`
   and nothing else; it reads `list_items` only to never delete saved titles. Merge priority: IMDb →
   `rating/votes`; TMDB → identity, texts, images, popularity; OMDb → `extra` only (written by the API).
   `extra.wikidata`/`wikidata_at` are legacy (job removed in phase 4) and unread. Validate every
