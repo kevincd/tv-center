@@ -354,7 +354,8 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   IMDb uses a typed Cinemeta lookup per title. Direct sources share the card metadata cache.
   Missing metadata never blocks unfiltered results.
 - If media list loading fails, switch to RarBg so static torrent browsing remains available.
-- Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh.
+- Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh. Planned paging/featured/sync:
+  `backend/CATALOG-SYNC-PLAN.md`.
 
 ## UX controls
 

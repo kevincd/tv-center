@@ -128,6 +128,8 @@ decisions and rollback: `ADR.md`.
   files offline and merges the 20k most-voted eligible titles. No imported data in git.
 - IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.
 - Plan/recovery: `MEDIA-PLAN.md`. Import commands, subset and quota caveats: `README.md`.
+- In progress: daily-synced catalog (TMDB + IMDb + OMDb + Wikidata). Plan, decisions and next phase:
+  `CATALOG-SYNC-PLAN.md`; measurements and provider terms: `DATA-STUDY.md`. Not wired in yet.
 - Media service enriches list entries with nullable Cinemeta posters (typed IMDb endpoint).
   GET `/api/media/:imdb` → `{ item }` (title fields + poster, 404 if not imported) serves shared `?titulo=` links.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,
