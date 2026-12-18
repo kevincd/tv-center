@@ -63,6 +63,10 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   `infra/data/torrent-probes-2026.sqlite` (separate DB so probe only sees this year; `merge` takes each DB).
   Runner script and logs in the session scratchpad (`run-2026.sh`, `catalog-2026.log`, `probe-2026.log`).
   The unfiltered run in `torrent-probes.sqlite` is paused at title 844.
+- Partial merge 2026-12-18 23:35 (run still going): `.backup` snapshot → Pi `infra/data/torrent-probes-2026-partial.sqlite`,
+  verified backup `backups/api-20261218-233500-before-probe-merge.sqlite`, `merge` → Pi 0 → 34,215 torrents, 4,241 probes
+  (3,395 ok), integrity ok, `/api/profiles` 7–12 ms before and after. 0006 was already applied (phase 4 build).
+  Re-merging the final DB is safe: it never overwrites `ok`/`no_video`.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
