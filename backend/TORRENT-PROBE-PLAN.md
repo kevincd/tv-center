@@ -67,6 +67,10 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   verified backup `backups/api-20261218-233500-before-probe-merge.sqlite`, `merge` → Pi 0 → 34,215 torrents, 4,241 probes
   (3,395 ok), integrity ok, `/api/profiles` 7–12 ms before and after. 0006 was already applied (phase 4 build).
   Re-merging the final DB is safe: it never overwrites `ok`/`no_video`.
+- Second partial merge 2026-12-19 00:23 CET (run still going): same steps, backup
+  `backups/api-20261218-232313-before-probe-merge.sqlite` (verified); `merge` → 0 torrents, 319 probes; Pi now 4,560 probes
+  (3,583 ok, 574 no_peers, 402 error), 1,650 titles with a verified track; quick_check ok, `/api/profiles` 7–9 ms before and after.
+  Of the ok probes: 1,283 have ≥ 2 audio languages, 986 have an untagged track; both `fre` and `fra` codes appear.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
