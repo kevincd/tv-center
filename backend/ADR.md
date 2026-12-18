@@ -131,3 +131,17 @@ D1 export taken before `0005` still imports. The reverse export includes the new
 `migrate:remote` first and a trimmed `media` table to stay inside Free write quotas.
 
 Rollback: revert the code; the added columns and tables are unused by older code and can stay.
+
+## Torrent probes: verified tracks per infohash (torrent probe phase 1)
+
+Plan and decision log: `TORRENT-PROBE-PLAN.md`. Release names only declare languages; the container's tracks
+prove them. `0006_torrents.sql` adds `torrents` and `torrent_probe`, keyed by infohash: content never changes, so
+a finished probe is kept forever and merges never conflict; seeds are separate volatile data.
+
+Probing needs RAM the Pi lacks (its TorrServer peaked at 244 MB of ~334 MB free during the spike), so
+`torrent-probe.mjs` is a CLI run from a workstation with the same image and its own TorrServer, writing a local
+SQLite that `merge` copies into the Pi database. This replaces the catalog plan's "No torrent harvesting":
+the user chose to scan the most-seeded RarBg torrents. Each probe joins the swarm from the running machine's IP and
+downloads a few MB. The tables are Pi-only: `scripts/migrate-pi.mjs` exports a fixed table list that excludes them.
+
+Rollback: revert the code; the added tables are unused by older code and can stay.

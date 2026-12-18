@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql', '0006_torrents.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }

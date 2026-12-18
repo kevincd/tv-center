@@ -1,0 +1,106 @@
+# Verified audio/subtitle languages per torrent
+
+Living plan and decision log (approved 2026-12-18). Same process rules as `CATALOG-SYNC-PLAN.md`.
+
+## Context
+- Language is inferred from release names (`frontend/src/releases.js`); names are declarations, not proof.
+  The browser can inspect one torrent's file list (`inspectMetadata`), never its tracks.
+- TorrServer MatriX.152 exposes `GET /ffp/{hash}/{id}` (ffprobe over the stream). Its JSON has each stream's
+  `codec_type`, `tags.language`, `tags.title`, `disposition.forced`.
+
+## Objective (observable)
+- Our SQLite stores, per infohash, the files and the real audio/subtitle languages of its main video; seeds
+  are stored separately as volatile data. Later: catalog/title page filter by verified language.
+- Unchanged: static Pages, direct sources, current API responses.
+
+## User decisions
+- Link torrents to the title (IMDb id), probe their magnets, keep the result as our own metadata.
+- Isolated from the catalog sync: probing runs from the workstation (more RAM), N torrents in parallel,
+  into a local SQLite; a separate `merge` copies it into the Pi database.
+- Input: scan RarBg by most seeds; match the catalog through RarBg's IMDb id, and when a catalog exists,
+  query RarBg per title in batches.
+- This replaces "No torrent harvesting" from `CATALOG-SYNC-PLAN.md`.
+
+## Phase 0 — Spike on the Pi — DONE (2026-12-18)
+- `GET /stream?link=<magnet>&stat` gets metadata without `add` (1.2–8 s); `/ffp` 1.4–53 s; 2–15 MB per probe.
+  `stat` lists the torrent in memory; `rem` removes it. Cache is RAM (`UseDisk:false`).
+- 22/24 files (Spanish-heavy sample) had audio language tags. Names lie ("Interstellar MULTi" = fre+eng).
+  `spa` does not separate Castellano/Latino; only some track titles do ("Spanish (European)").
+- Pi TorrServer peaked at 244 MB RSS (~334 MB free) → no bulk probing on the Pi.
+
+## Phase 1 — Schema + workstation CLI — DONE, committed (2026-12-18), not deployed
+- `migrations/0006_torrents.sql`: `torrents` (hash, imdb, name, size, category, seeds, seeds_at, first_seen) and
+  `torrent_probe` (status ok|no_video|no_peers|error, file, files/audio/subs JSON, attempts, next_try).
+- `torrent-probe.mjs`: `scan [--pages N]`, `catalog [--limit N] [--from db]`, `probe [--concurrency N] [--limit N]`,
+  `merge --from db`. Probe = stat → `pickVideo` (largest video; first SxxEyy of a pack) → `/ffp` → `rem` unless
+  the torrent was already in TorrServer. Failures retry after 1, 2, 4… (max 30) days. `und`/missing tag → `lang: null`.
+- Evidence: `npm test` 41/41. Workstation run: `scan --pages 1` 200 rows in 17 s (186/195 with IMDb);
+  `probe --concurrency 8 --limit 24` 3.5 min, 20 ok / 4 error (`/ffp` 400 with few active peers; the same file
+  probed fine on a manual retry), TorrServer peak 234 MiB, its list empty before and after.
+  7/20 ok probes (English WEB/YTS releases) had no audio language tag at all.
+
+- Resume: `probe` saves each result as it ends and keeps its in-flight hashes in `sync_state('torrent-probe')`;
+  the next run removes those from TorrServer first (verified: SIGKILL left 2, the rerun removed them). `scan` restarts
+  from page 1 (idempotent upsert, ~300 requests); `catalog` saves its cursor per title and repeats only the interrupted title; `merge` is one transaction.
+- An `/ffp` answer with no audio stream (ffprobe got no data in time) is an `error` to retry, never `ok`.
+
+- Purpose clarified by the user (2026-12-18): collect every language a title has, not only Spanish. Queue =
+  per title (IMDb; torrents without one stand alone) and video quality (2160/1080/720/other, from the name), the
+  largest torrent with ≥ `--min-seeds` (5) seeds, then by seeds (`--per-quality N`). A finished probe fills its slot;
+  a failed one yields it to the next. Groups are served by their best seeds (popular titles first).
+  Why size: in the first 166 ok probes, 1080p 2–5 GB averaged 1.05 audio languages (15 % with ≥ 2), 5–15 GB 1.60 (53 %),
+  > 15 GB 2.44 (66 %); 2160p > 15 GB 4.62 (75 %). Small samples, same direction in every quality.
+- Catalog run 2026-12-18 from backup copy `infra/data/catalog-20261218.sqlite` (68,930 titles, integrity ok):
+  ~2 s per title (RarBg rate) → ~38 h; 10 titles → 443 torrents, 511 titles → 31,669 torrents (~2,400 title+quality
+  groups per 700 titles). One batch crashed once (cause not logged) → cursor is now saved per title.
+- `probe --concurrency 8 --limit 200` (global seeds order, before sampling): 166 ok, 31 error, 3 no_peers, median
+  52 s per probe. 29 errors were `/ffp` 400; probed alone, 4 of 5 passed at once → load-related: `/ffp` 400 now retried
+  twice in place (5 s apart). 30/166 ok had no audio language tag. Languages seen: eng 128, ita 36, spa 33, fre 13,
+  hin 9, rus 9, ger 8, tel 7, tam 7, jpn 5 …
+
+## Phase 2 — Bulk run and merge into the Pi
+- Started 2026-12-18 ~14:20 with titles released in 2026 (3,193: 2,506 movies, 687 series) into
+  `infra/data/torrent-probes-2026.sqlite` (separate DB so probe only sees this year; `merge` takes each DB).
+  Runner script and logs in the session scratchpad (`run-2026.sh`, `catalog-2026.log`, `probe-2026.log`).
+  The unfiltered run in `torrent-probes.sqlite` is paused at title 844.
+- Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
+  `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
+Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
+
+## Phase 3 — API, Phase 4 — Frontend
+As in the approved plan: `/api/media/:imdb/torrents` adds optional `probe`; `?lang=` uses verified tracks;
+`evaluateSource` treats `probe` as stronger evidence than names. Contract change in root `AGENTS.md`.
+
+Requirement (user, 2026-12-18): languages belong to a torrent (one download), never to the title. Title-level
+languages are computed by grouping its torrents and must always name the torrent (and quality/size) that has each
+one; a language filter means "at least one torrent has it". A probe covers one file (`file`): packs assume all
+episodes share tracks; multi-movie packs (1 of 225 so far, e.g. Matrix 1-4) are known for one movie only.
+
+- `catalog` skips titles released after today (NULL date = legacy IMDb row, kept) and accepts `--since/--until`
+  release-date windows, each with its own cursor (`sync_state` job `torrent-catalog:<since>:<until>`), so runs can go
+  by release date. The default run keeps the old `torrent-catalog` cursor (offsets shift by the unreleased titles skipped).
+- Requirement (user, 2026-12-18): a title opened before its torrents were probed is probed on the fly. Today only the
+  torrent list is live (`/api/media/:imdb/torrents`); phase 3 queues those unprobed hashes first and the Pi probes them
+  one at a time (its RAM allows a single probe, see phase 0).
+
+- Real test 2026-12-18 (114 featured + 100 newest released movies = 187 titles, `infra/data/torrent-probes-test.sqlite`):
+  `catalog` 187 titles → 4,622 torrents in 6 min (510 title+quality groups); `probe --concurrency 8` stopped by the user
+  at 117 probes / 16 min: 110 ok, 4 no_peers, 3 error. `/ffp` 400 fell from 15 % to < 3 % with the in-place retries.
+  Largest-per-group picks multi-language REMUXes (Spider-Man 42 GB: eng, spa, fre, ger, ita, hin, rus, por, tha) and
+  Russian multi-dub releases. The user accepted the approach.
+- Next (proposed): add the language declared in the name to the sampling group (title × quality × declared language),
+  because single-language releases ([Esp] 720p, Italian, Latino) are smaller and would never be picked.
+
+## Open decisions
+- Untagged audio (`lang: null`) stays "unknown"; whether a single untagged track may count as the name's
+  declared language: settle in phase 4.
+
+## Usage (workstation, `infra/`)
+```sh
+mkdir -p data   # bind mount; Compose never creates it
+docker compose build api
+docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs scan
+docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs probe --concurrency 8 --limit 500 [--per-quality 1] [--min-seeds 5]
+docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs catalog --limit 500 --from /data/catalog-20261218.sqlite [--since 2026-01-01] [--until 2026-12-18]
+```
+`api` has DNS 1.1.1.1 (the ISP hides therarbg.to) and reaches TorrServer at `http://torrserver:8090` (`TORRSERVER_URL`).

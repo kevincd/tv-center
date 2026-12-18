@@ -140,11 +140,21 @@ decisions and rollback: `ADR.md`.
   `rating/votes`; TMDB → identity, texts, images, popularity; Wikidata/OMDb → `extra` only. Validate every
   provider value (`tt\d{5,12}`, control-free bounded text, finite numbers, image paths only).
   Tests: `catalog-sync.test.mjs` with `fixtures/` and an injected `fetch`.
+
 - Media service enriches list entries with nullable Cinemeta posters (typed IMDb endpoint).
   GET `/api/media/:imdb` → `{ item }` (title fields + poster, 404 if not imported) serves shared `?titulo=` links.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,
   keeps exact IMDb associations and rebuilds magnets. No language filter. Eight-second upstream
   timeout; artwork errors preserve titles, torrent errors are 502. No client-supplied upstream URLs.
+
+## Torrent probes (verified tracks)
+- Plan, decisions, usage: `TORRENT-PROBE-PLAN.md`. CLI `torrent-probe.mjs` (`scan`, `catalog`, `probe`, `merge`),
+  run from a workstation with spare RAM, never as a Pi daemon. Owns the SQL of `torrents` and `torrent_probe` (`0006`).
+- Infohash content never changes: an `ok`/`no_video` probe is final and `merge` never replaces it. Seeds are
+  volatile (`seeds_at`, newer wins). A known IMDb id is never replaced by a missing one.
+- Validate RarBg (40-hex hash, `tt\d{5,12}`, bounded text) and TorrServer (matching hash, 1-based file ids).
+  Probing must `rem` every torrent it adds and never one that was already in TorrServer's list.
+- Not read by the API yet. Tests: `torrent-probe.test.mjs` (injected `fetch`).
 
 ## SQLite migration and backup verification
 

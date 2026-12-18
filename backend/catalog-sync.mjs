@@ -19,7 +19,7 @@ function mapped(map, obj) {
   return Object.fromEntries(Object.entries(map).map(function (entry) { return [entry[0], field(obj, entry[1])] }))
 }
 
-function text(value, max) {
+export function text(value, max) {
   if (typeof value !== 'string') return null
   value = value.replace(/\s+/g, ' ').trim()
   return value && value.length <= max && !/[\x00-\x1f\x7f]/.test(value) ? value : null
@@ -31,7 +31,7 @@ function image(path) {
 
 function iso(ms) { return new Date(ms).toISOString() }
 
-function transaction(sqlite, work) {
+export function transaction(sqlite, work) {
   sqlite.exec('BEGIN IMMEDIATE')
   try { work(); sqlite.exec('COMMIT') } catch (error) { sqlite.exec('ROLLBACK'); throw error }
 }
