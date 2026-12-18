@@ -163,6 +163,6 @@ requests; WGT on the TV. Commit + push + Pages check.
 
 ## Handoff for the next session
 Start phase 3 from this file. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
-`migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are committed
-locally, not pushed or deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
+`migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
+(2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).
