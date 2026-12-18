@@ -190,8 +190,8 @@ DB_PATH=./tv-center.sqlite node --max-semi-space-size=1 --max-old-space-size=48 
 ```
 
 Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, resumable;
-`--limit` loads a slice), `tmdb-changes` (changes since the last success, max 14 days, plus
-the 2,500 oldest rows and featured ranks), `imdb-ratings`, `wikidata` (`--limit` titles),
+`--limit` loads a slice; the ranked queue is dropped once finished), `tmdb-changes` (changes since the last success, max 14 days, plus
+the 2,500 oldest rows and featured ranks), `imdb-ratings`,
 `prune` (TMDB rows older than 180 days, then least popular rows over 300 MB; never titles
 saved in a list). Each prints one JSON line and records `sync_state`; a failed job exits 1
 without stopping the others. The TMDB export is ranked keeping only the top N (trimmed every 4×N

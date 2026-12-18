@@ -16,6 +16,8 @@
     "trendingPages": 3,
     "rollingRefresh": 2500,
     "perSecond": 10,
+    "images": { "poster": "https://image.tmdb.org/t/p/w342", "backdrop": "https://image.tmdb.org/t/p/w780" },
+    "genres": { "12": "Aventura", "14": "Fantasía", "16": "Animación", "18": "Drama", "27": "Terror", "28": "Acción", "35": "Comedia", "36": "Historia", "37": "Western", "53": "Suspense", "80": "Crimen", "99": "Documental", "878": "Ciencia ficción", "9648": "Misterio", "10402": "Música", "10749": "Romance", "10751": "Familia", "10752": "Bélica", "10759": "Acción y aventura", "10762": "Infantil", "10763": "Noticias", "10764": "Reality", "10765": "Ciencia ficción y fantasía", "10766": "Telenovela", "10767": "Entrevistas", "10768": "Bélica y política", "10770": "Película de TV" },
     "map": {
       "movie": { "id": "external_ids.imdb_id", "tmdb_id": "id", "title": "title", "original_title": "original_title", "release_date": "release_date", "overview": "overview", "poster": "poster_path", "backdrop": "backdrop_path", "popularity": "popularity", "genres": "genres", "adult": "adult", "softcore": "softcore" },
       "series": { "id": "external_ids.imdb_id", "tmdb_id": "id", "title": "name", "original_title": "original_name", "release_date": "first_air_date", "overview": "overview", "poster": "poster_path", "backdrop": "backdrop_path", "popularity": "popularity", "genres": "genres", "adult": "adult", "softcore": "softcore" }
@@ -26,15 +28,6 @@
     "url": "https://datasets.imdbws.com/title.ratings.tsv.gz",
     "map": { "id": "tconst", "rating": "averageRating", "votes": "numVotes" }
   },
-  "wikidata": {
-    "kind": "sparql",
-    "url": "https://query.wikidata.org/sparql",
-    "userAgent": "tv-center-sync-bot/1.0 (https://github.com/kevincd/tv-center)",
-    "batch": 200,
-    "perSecond": 1,
-    "ttlDays": 30,
-    "map": { "id": "imdb.value", "qid": "item.value", "labelEs": "labelEs.value", "country": "country.value", "tmdbMovie": "tmdbMovie.value", "tmdbTv": "tmdbTv.value" }
-  },
   "omdb": {
     "kind": "json-api",
     "key": "OMDB_API_KEY",
@@ -42,7 +35,8 @@
     "dailyQuota": 900,
     "ttlDays": 30,
     "recentTtlDays": 7,
-    "map": { "rated": "Rated", "awards": "Awards", "director": "Director", "actors": "Actors" }
+    "recentDays": 90,
+    "map": { "rated": "Rated", "awards": "Awards", "director": "Director", "actors": "Actors", "metacritic": "Metascore" }
   },
   "catalog": { "maxBytes": 314572800, "maxAgeDays": 180 }
 }

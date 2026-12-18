@@ -44,6 +44,9 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   produced by `frontend/src/catalog.js`, sent to TorrServer as `magnet` + `title`. Saved in a list it becomes a
   **library entry**: plus optional `poster` (HTTPS), `name`, `year`, `source`, `lang` (`libraryItem` in
   `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in SQLite (D1 during rollback compatibility); the API adds `savedAt`.
+- **Media item** (IMDb id) from `GET /api/media`, `/api/media/featured`, `/api/media/:imdb`: legacy fields
+  `{ id, title, originalTitle, type, year, rating, votes, poster }` never change (installed TV app); optional `titleEs`,
+  `overview`, `genres`, `backdrop`, detail-only `omdb`; `page` adds `next`. Backend `media-service.mjs`, frontend `media.js`.
 - **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt }` per profile, torrent and
   TorrServer file id: `PUT/GET/DELETE /api/profiles/:id/progress` (API), `progress` table, `saveProgress` /
   `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).

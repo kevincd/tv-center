@@ -169,6 +169,35 @@ Verification: HTTP tests (`page`, `featured`, validation, unchanged response wit
 no call, stale → call, quota exhausted → no call, error → stored data). p95 latency on the Pi before/after.
 Commit + deploy API.
 
+Decisions (user, 2026-12-18; evidence from `api-catalog-20261218T120315Z.sqlite`):
+- Wikidata job **removed** (job, config, test, docs). It only added a new Spanish title to ~4 % of checked rows
+  (1,140 / 27,000) and WDQS kept failing. Stored `extra.wikidata` and `wikidata_at` are left unread (no schema change);
+  phase 6 writes its own SPARQL query. The objective's "Wikidata extras" is dropped.
+- `page` size 60, ordered by TMDB `popularity DESC` (NULL = 2,172 legacy IMDb-only rows last), then votes. Without
+  `page`: still 250 by votes; items only gain fields; no `next`.
+- `name` also matches `title_es`, with or without `page` (adds matches only).
+- `genres` served as Spanish names from a static TMDB id map in `providers.json` (`tmdb.genres`, from
+  `/genre/{movie,tv}/list?language=es-ES`; TMDB leaves TV-only genres in English, translated by hand).
+- `featured` uses the same page size; without `type` movies and series interleave by rank.
+- OMDb "not found" stores an empty `extra.omdb` (waits for the TTL); any other error or `Response: False`
+  sets the day's quota to the cap. Detail adds `omdb` only when it has fields.
+- `tmdb-initial-queue` is deleted once the queue is finished; the cursor keeps `total` for the 7-day reload rule.
+- Pi offline during the session (power): the "before" p95 is taken from the deployed version before updating.
+
+Status: **implemented and verified locally 2026-12-18; not committed/deployed** (Pi offline since ~16:30, power).
+- `npm test` 45/45: two new HTTP tests (paging by popularity, `next`, legacy list unchanged and without Cinemeta for
+  stored posters, `title_es` search, Spanish genres, featured order/filter, validation; OMDb no key / fresh / 30-day and
+  7-day TTL / cap / HTTP error stops the day / refusal stops the day / not found stored as `{}` / `extra.wikidata` kept).
+  The existing media tests pass unchanged. Sync tests: Wikidata test removed; queue dropped when finished, no export
+  download before `reloadDays`.
+- Real run on a copy of `api-catalog-20261218T120315Z.sqlite` with real keys (workstation): page 1 = 60 items, `next` 2;
+  featured movies 58; `name=vengadores` 18 matches by Spanish title; OMDb for tt0133093 stored RT 83 % / Metacritic 73;
+  `/api/media` 250 items, 0 Cinemeta requests (was up to 250), 206 KB. Workstation p95: `/api/media` 4 ms, `page=1` 7 ms,
+  `page=500` 64 ms, `name=star&page=1` 7 ms, featured 2 ms, detail 1 ms. Compose `api` image builds and loads.
+- Pending: commit; on the Pi (after a verified backup) p95 of `/api/media` with the deployed version, then
+  `up -d --build api sync`, p95 again, one OMDb detail, `docker compose logs sync` shows no `wikidata`, and
+  `tmdb-initial-queue` row gone after the next `tmdb-initial` run. Phase 3's 04:20 backup check is still open.
+
 ## Phase 5 — Frontend: paging, Destacados, Spanish data, attribution
 - `frontend/src/media.js` (`page`, featured), `app.jsx` (page state), Destacados row with `TitleCard`
   and the `ContinueWatching` pattern, focusable "Cargar más" button, `TitleDrawer` uses API data and keeps
@@ -211,7 +240,8 @@ added titles and DB size on a production copy; sample of 20 titles with torrents
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Phase 3 is deployed; close its remaining checks (status above), then start phase 4. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+Phase 4 is implemented locally (status in its section): commit if not done, deploy to the Pi with the before/after p95
+when it is back online, close phase 3's 04:20 backup check, then phase 5 (frontend) or phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).

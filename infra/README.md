@@ -192,7 +192,7 @@ OMDB_API_KEY=...   # api (used from catalog phase 4)
 sudo docker compose up -d --build api sync
 sudo docker compose logs -f sync           # one JSON line per job (ok, counts, seconds or error)
 sudo docker stats --no-stream tv-center-sync-1
-sudo docker compose run --rm --no-deps sync node sync.mjs <tmdb-initial|tmdb-changes|imdb-ratings|wikidata|prune|all> --once [--limit N]
+sudo docker compose run --rm --no-deps sync node sync.mjs <tmdb-initial|tmdb-changes|imdb-ratings|prune|all> --once [--limit N]
 ```
 
 Job state (`last_success`, `last_error`, cursor) is in the `sync_state` table. Stopping `sync`

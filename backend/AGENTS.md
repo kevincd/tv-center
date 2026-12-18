@@ -124,25 +124,35 @@ decisions and rollback: `ADR.md`.
 - Free quotas: 100k requests/day, D1 5M row reads, 100k writes/day, 5 GB. Over quota → errors, never charges.
 
 ## Media (IMDb catalog)
-- `media-controller.mjs` validates GET `/api/media` filters (`name`, `type=movie|series`,
-  minimum `rating`, exact `year`); `media-service.mjs` orchestrates; `media-repository.mjs`
+- `media-controller.mjs` validates GET `/api/media` filters (`name` in title/original/Spanish title, `type=movie|series`,
+  minimum `rating`, exact `year`, `page` 1-9999); `media-service.mjs` orchestrates; `media-repository.mjs`
   owns the module's SQL. Catalog results and title releases are capped at 250; upstream requests
   ask for 250 releases, but sources may return fewer. This is the requested exception to the existing single `data.mjs` repository.
 - `0004_media.sql` is additive. `scripts/import-imdb.mjs` streams official basics/ratings gzip
   files offline and merges the 20k most-voted eligible titles. No imported data in git.
 - IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.
 - Plan/recovery: `MEDIA-PLAN.md`. Import commands, subset and quota caveats: `README.md`.
-- In progress: daily-synced catalog (TMDB + IMDb + OMDb + Wikidata). Plan, decisions and next phase:
-  `CATALOG-SYNC-PLAN.md`; measurements and provider terms: `DATA-STUDY.md`. Not wired into the API yet.
+- Daily-synced catalog (TMDB + IMDb + OMDb). Plan, decisions and next phase: `CATALOG-SYNC-PLAN.md`;
+  measurements and provider terms: `DATA-STUDY.md`.
+- Items: `{ id, title, originalTitle, type, year, rating, votes, poster }` plus, only when stored, `titleEs`, `overview`,
+  `genres` (Spanish names from `providers.json` `tmdb.genres`) and `backdrop` (full TMDB image URLs). `poster` = stored
+  TMDB image, Cinemeta only when the row has none. Without `page`: `{ items }`, the 250 most-voted (installed TV app);
+  with `page`: `{ items, next }`, 60 per page by TMDB `popularity` (legacy NULL rows last), `next` null on the last page.
+- GET `/api/media/featured?type=&page=` → `{ items, next }` by `featured_rank` (TMDB weekly trending; without `type`
+  movies and series interleave).
+- OMDb (detail only): `item.omdb = { rated, awards, director, actors, metacritic, rottenTomatoes }` when stored. Refreshed
+  on GET `/api/media/:imdb` when `omdb_at` is older than 30 days (7 if released < 90 days ago), `OMDB_API_KEY` is set and
+  the `quota` row of the UTC day is below 900. "Not found" stores `{}`; any other error sets the day's quota to the cap.
+  The title never fails because of OMDb.
 - Sync (`catalog-sync.mjs` logic + SQL, `sync.mjs` CLI, `providers.json` URLs/limits/`map` dot paths):
-  jobs `tmdb-initial`, `tmdb-changes`, `imdb-ratings`, `wikidata`, `prune`. It writes `media`, `sync_state`
+  jobs `tmdb-initial`, `tmdb-changes`, `imdb-ratings`, `prune`. It writes `media`, `sync_state`
   and nothing else; it reads `list_items` only to never delete saved titles. Merge priority: IMDb →
-  `rating/votes`; TMDB → identity, texts, images, popularity; Wikidata/OMDb → `extra` only. Validate every
+  `rating/votes`; TMDB → identity, texts, images, popularity; OMDb → `extra` only (written by the API).
+  `extra.wikidata`/`wikidata_at` are legacy (job removed in phase 4) and unread. Validate every
   provider value (`tt\d{5,12}`, control-free bounded text, finite numbers, image paths only).
   Tests: `catalog-sync.test.mjs` with `fixtures/` and an injected `fetch`.
 
-- Media service enriches list entries with nullable Cinemeta posters (typed IMDb endpoint).
-  GET `/api/media/:imdb` → `{ item }` (title fields + poster, 404 if not imported) serves shared `?titulo=` links.
+- GET `/api/media/:imdb` → `{ item }` (fields above + `omdb`, 404 if not stored) serves shared `?titulo=` links.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,
   keeps exact IMDb associations and rebuilds magnets. No language filter. Eight-second upstream
   timeout; artwork errors preserve titles, torrent errors are 502. No client-supplied upstream URLs.

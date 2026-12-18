@@ -373,3 +373,103 @@ test('media releases request and retain up to 250 validated sources in seed orde
   assert.equal(response.data.items[0].seeds, 259)
   assert.equal(response.data.items[249].seeds, 10)
 })
+
+function tmdbMedia(f, id, extra) {
+  var row = { id: id, title: 'Movie ' + id, original_title: 'Movie ' + id, type: 'movie', year: 2020, rating: 7, votes: 10, ...extra }
+  return f.env.DB.prepare('INSERT INTO media (' + Object.keys(row).join(', ') + ') VALUES (' + Object.keys(row).map(function () { return '?' }).join(', ') + ')').bind(...Object.values(row)).run()
+}
+
+test('media pages by popularity, serves stored TMDB data and featured ranks; no page keeps the legacy list', async function (t) {
+  var f = fixture(t), cinemeta = []
+  t.mock.method(globalThis, 'fetch', async function (url) {
+    cinemeta.push(String(url))
+    return Response.json({ meta: { id: 'tt0000001', type: 'movie', poster: 'https://images.metahub.space/poster/small/tt0000001/img' } })
+  })
+  await tmdbMedia(f, 'tt0000001', { votes: 999999 }) // legacy IMDb-only row: no popularity, no poster
+  for (var i = 2; i <= 62; i++) await tmdbMedia(f, 'tt' + String(i).padStart(7, '0'), { tmdb_id: i, popularity: i, votes: i, poster: '/p' + i + '.jpg' })
+  await tmdbMedia(f, 'tt0000100', { type: 'series', tmdb_id: 100, popularity: 1, votes: 1, title_es: 'Vengadores', overview: 'Resumen', genres: '[878,28,10759,1]',
+    poster: '/a.jpg', backdrop: '/b.jpg', featured_rank: 1 })
+  await f.env.DB.prepare('UPDATE media SET featured_rank = ? WHERE id = ?').bind(1, 'tt0000002').run()
+  await f.env.DB.prepare('UPDATE media SET featured_rank = ? WHERE id = ?').bind(2, 'tt0000003').run()
+
+  var legacy = (await f.request('/media')).data
+  assert.deepEqual(Object.keys(legacy), ['items'])
+  assert.equal(legacy.items.length, 63)
+  assert.equal(legacy.items[0].id, 'tt0000001') // most voted first, as before
+  assert.equal(legacy.items[0].poster, 'https://images.metahub.space/poster/small/tt0000001/img')
+  assert.deepEqual(cinemeta, ['https://v3-cinemeta.strem.io/meta/movie/tt0000001.json']) // only the row without a stored poster
+  assert.deepEqual(legacy.items[1], { id: 'tt0000062', title: 'Movie tt0000062', originalTitle: 'Movie tt0000062', type: 'movie', year: 2020, rating: 7, votes: 62,
+    poster: 'https://image.tmdb.org/t/p/w342/p62.jpg' })
+
+  var first = (await f.request('/media?page=1')).data, second = (await f.request('/media?page=2')).data
+  assert.deepEqual([first.items.length, first.next, first.items[0].id], [60, 2, 'tt0000062'])
+  assert.deepEqual(second.items.map(function (it) { return it.id }), ['tt0000002', 'tt0000100', 'tt0000001']) // NULL popularity last
+  assert.equal(second.next, null)
+  assert.deepEqual((await f.request('/media?page=3')).data, { items: [], next: null })
+  var show = (await f.request('/media?name=vengadores&page=1')).data.items
+  assert.deepEqual(show, [{ id: 'tt0000100', title: 'Movie tt0000100', originalTitle: 'Movie tt0000100', type: 'series', year: 2020, rating: 7, votes: 1,
+    titleEs: 'Vengadores', overview: 'Resumen', genres: ['Ciencia ficción', 'Acción', 'Acción y aventura'],
+    backdrop: 'https://image.tmdb.org/t/p/w780/b.jpg', poster: 'https://image.tmdb.org/t/p/w342/a.jpg' }])
+  assert.equal((await f.request('/media?name=vengadores')).data.items[0].id, 'tt0000100') // Spanish title also without page
+
+  var featured = (await f.request('/media/featured')).data
+  assert.deepEqual(featured.items.map(function (it) { return it.id }), ['tt0000002', 'tt0000100', 'tt0000003'])
+  assert.equal(featured.next, null)
+  assert.deepEqual((await f.request('/media/featured?type=series&page=1')).data.items.map(function (it) { return it.id }), ['tt0000100'])
+  assert.deepEqual((await f.request('/media/featured?page=2')).data, { items: [], next: null })
+  for (var query of ['/media?page=0', '/media?page=x', '/media?page=10000', '/media?page=1&page=2', '/media/featured?type=x',
+    '/media/featured?page=0', '/media/featured?name=x', '/media/featured?rating=5']) assert.equal((await f.request(query)).status, 400, query)
+  assert.equal((await f.request('/media/featured', 'POST', {})).status, 405)
+})
+
+test('title details use stored OMDb data, refresh it when stale within the daily cap and never fail because of OMDb', async function (t) {
+  var f = fixture(t), omdb = [], reply = function () { return new Response(readFileSync(new URL('./fixtures/omdb-movie.json', import.meta.url))) }
+  t.mock.method(globalThis, 'fetch', async function (url) {
+    url = new URL(url)
+    if (url.hostname === 'www.omdbapi.com') { omdb.push(url); return reply() }
+    return Response.json({ meta: null })
+  })
+  var day = 86400000, today = new Date().toISOString().slice(0, 10), ago = function (days) { return new Date(Date.now() - days * day).toISOString() }
+  async function get() { var response = await f.request('/media/tt0133093'); assert.equal(response.status, 200); return response.data.item }
+  async function set(sql, ...values) { await f.env.DB.prepare(sql).bind(...values).run() }
+  await tmdbMedia(f, 'tt0133093', { tmdb_id: 603, release_date: '1999-03-31', extra: '{"wikidata":{"id":"Q83495"}}' })
+  var full = { rated: 'R', awards: 'Won 4 Oscars. 42 wins & 52 nominations total', director: 'Lana Wachowski, Lilly Wachowski',
+    actors: 'Keanu Reeves, Laurence Fishburne, Carrie-Anne Moss', metacritic: '73', rottenTomatoes: '83%' }
+
+  assert.equal((await get()).omdb, undefined) // no key: stored data only, no call
+  f.env.OMDB_API_KEY = 'secret'
+  assert.deepEqual((await get()).omdb, full)
+  assert.deepEqual([omdb.length, omdb[0].searchParams.get('i'), omdb[0].searchParams.get('apikey')], [1, 'tt0133093', 'secret'])
+  assert.deepEqual((await get()).omdb, full) // fresh: no call
+  assert.equal(omdb.length, 1)
+  await set('UPDATE media SET omdb_at = ? WHERE id = ?', ago(29), 'tt0133093')
+  await get()
+  assert.equal(omdb.length, 1) // within 30 days
+  await set('UPDATE media SET omdb_at = ?, release_date = ? WHERE id = ?', ago(8), ago(30).slice(0, 10), 'tt0133093')
+  await get()
+  assert.equal(omdb.length, 2) // recent release: 7-day TTL
+  await set('UPDATE media SET omdb_at = ? WHERE id = ?', ago(40), 'tt0133093')
+  await set('UPDATE quota SET used = 900 WHERE provider = ? AND day = ?', 'omdb', today)
+  assert.deepEqual((await get()).omdb, full) // cap reached: stored data, no call
+  assert.equal(omdb.length, 2)
+  await set('DELETE FROM quota')
+  reply = function () { return new Response('Error', { status: 500 }) }
+  assert.deepEqual((await get()).omdb, full) // error: stored data and OMDb stops for the day
+  assert.equal(omdb.length, 3)
+  assert.equal((await f.env.DB.prepare('SELECT used FROM quota WHERE provider = ? AND day = ?').bind('omdb', today).first()).used, 900)
+  await get()
+  assert.equal(omdb.length, 3)
+  assert.deepEqual(JSON.parse((await f.env.DB.prepare('SELECT extra FROM media WHERE id = ?').bind('tt0133093').first()).extra).wikidata, { id: 'Q83495' })
+
+  await set('DELETE FROM quota')
+  await tmdbMedia(f, 'tt0000404', {})
+  reply = function () { return Response.json({ Response: 'False', Error: 'Error getting data.' }) }
+  assert.equal((await f.request('/media/tt0000404')).status, 200)
+  assert.equal((await f.env.DB.prepare('SELECT used FROM quota').first()).used, 900) // refusal: stops for the day
+  await set('DELETE FROM quota')
+  reply = function () { return Response.json({ Response: 'False', Error: 'Movie not found!' }) }
+  assert.equal((await f.request('/media/tt0000404')).data.item.omdb, undefined)
+  var stored = await f.env.DB.prepare('SELECT extra, omdb_at FROM media WHERE id = ?').bind('tt0000404').first()
+  assert.deepEqual([stored.extra, !!stored.omdb_at], ['{"omdb":{}}', true]) // not found waits for the TTL
+  assert.equal((await f.env.DB.prepare('SELECT used FROM quota').first()).used, 1)
+})

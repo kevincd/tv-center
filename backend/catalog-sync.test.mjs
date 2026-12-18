@@ -186,23 +186,6 @@ test('imdb-ratings streams the gzip file and updates only stored titles in one p
   assert.match((await empty.run('imdb-ratings')).error, /refusing/)
 })
 
-test('wikidata queries batches of 200 with the bot User-Agent and stores extras', async function (t) {
-  var bodies = []
-  var db = setup(t, { 'query\\.wikidata': function (_, options) { bodies.push(options); return JSON.parse(fixture('wikidata-batch.json')) } })
-  for (var i = 0; i < 201; i++) insert(db.sqlite, 'tt' + String(i + 1).padStart(7, '0'), { popularity: 1000 - i })
-  insert(db.sqlite, 'tt0006333', { popularity: 2000, extra: '{"omdb":{"rated":"R"}}' })
-  var result = await db.run('wikidata')
-  assert.deepEqual([result.ok, result.checked], [true, 202])
-  assert.equal(bodies.length, 2)
-  assert.equal(bodies[0].headers['User-Agent'], 'tv-center-sync-bot/1.0 (https://github.com/kevincd/tv-center)')
-  assert.match(bodies[0].body.get('query'), /"tt0006333"/)
-  assert.deepEqual(JSON.parse(db.media('tt0006333').extra), { omdb: { rated: 'R' }, wikidata: { id: 'Q111655', tmdbMovie: 30266, country: ['US'], labelEs: '20,000 Leagues Under the Sea' } })
-  assert.deepEqual(JSON.parse(db.media('tt0000075').extra).wikidata, { id: 'Q153591', tmdbMovie: 104466, country: ['FR'], labelEs: 'Desaparición de una dama en el teatro Robert-Houdin' })
-  assert.equal(db.media('tt0000002').extra, null)
-  assert.ok(db.media('tt0000002').wikidata_at)
-  assert.equal((await db.run('wikidata')).checked, 0) // within TTL
-})
-
 test('one failing job does not stop the others and is recorded', async function (t) {
   var db = setup(t, { 'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) } })
   insert(db.sqlite, 'tt0000001')
@@ -263,8 +246,15 @@ test('the export keeps only the top N while streaming, and ratings commit in bat
       return gzipSync(lines.join('\n') + '\n')
     }
   })
-  assert.equal((await db.run('tmdb-initial')).ok, true)
-  assert.deepEqual(JSON.parse(db.sqlite.prepare("SELECT cursor FROM sync_state WHERE job = 'tmdb-initial-queue'").get().cursor).items, ['m10', 's2', 'm2'])
+  assert.equal((await db.run('tmdb-initial', { limit: 1 })).done, false)
+  var queue = function () { return db.sqlite.prepare("SELECT cursor FROM sync_state WHERE job = 'tmdb-initial-queue'").get() }
+  assert.deepEqual(JSON.parse(queue().cursor).items, ['m10', 's2', 'm2'])
+  assert.equal((await db.run('tmdb-initial')).done, true)
+  assert.equal(queue(), undefined) // the finished queue is dropped; the cursor keeps its total
+  assert.deepEqual(JSON.parse(db.sqlite.prepare("SELECT cursor FROM sync_state WHERE job = 'tmdb-initial'").get().cursor), { date: '2026-12-17', index: 3, total: 3 })
+  var calls = db.calls.length
+  assert.deepEqual(await db.run('tmdb-initial'), { job: 'tmdb-initial', ok: true, done: true, loaded: 0, remaining: 0 })
+  assert.equal(db.calls.length, calls) // no export download before reloadDays
   for (var i = 3; i <= 5002; i++) if (i !== 10) insert(db.sqlite, 'tt' + String(i).padStart(7, '0')) // 2 and 10 came from TMDB
   var ratings = await db.run('imdb-ratings')
   assert.deepEqual([ratings.ok, ratings.updated], [true, 5001])
@@ -278,11 +268,10 @@ test('the daemon runs due jobs, slices tmdb-initial until done, retries only fai
     'tv_series_ids': function () { return exportFile([{ id: 9, popularity: 1 }]) },
     '/3/movie/(\\d+)\\?': function (m) { return detail('movie', +m[1]) },
     '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) },
-    'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) },
-    'wikidata': function () { return { results: { bindings: [] } } }
+    'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) }
   })
   function deps(at) { return { fetch: db.fetch, env: { TMDB_API_KEY: 'k' }, now: function () { return at }, sleep: async function () {}, slice: 2 } }
-  var all = ['tmdb-initial', 'tmdb-changes', 'imdb-ratings', 'wikidata', 'prune']
+  var all = ['tmdb-initial', 'tmdb-changes', 'imdb-ratings', 'prune']
   var backup = new Date(2026, 11, 18, 4, 30).getTime(), noon = new Date(2026, 11, 18, 12, 0).getTime()
   assert.deepEqual(await tick(db.sqlite, deps(backup)), [])
   assert.equal(db.calls.length, 0)

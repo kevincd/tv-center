@@ -11,6 +11,7 @@ export function startServer(options = {}) {
     DB: database.DB,
     ALLOWED_ORIGINS: options.origins ?? process.env.ALLOWED_ORIGINS ?? 'http://localhost:8000,http://127.0.0.1:8000,null,file://',
     READ_ONLY: options.readOnly ?? process.env.READ_ONLY,
+    OMDB_API_KEY: options.omdbKey ?? process.env.OMDB_API_KEY,
     FETCH: cachedFetch(options.fetcher)
   }
   var server = createServer(async function (incoming, outgoing) {

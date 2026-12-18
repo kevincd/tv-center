@@ -160,8 +160,14 @@ async function tmdbInitial(ctx, limit) {
   var date = iso(ctx.now() - day).slice(0, 10) // yesterday's export is always published
   var cursor = JSON.parse(ctx.state('tmdb-initial').cursor || 'null')
   var queue = JSON.parse(ctx.state('tmdb-initial-queue').cursor || 'null')
-  if (!cursor || !queue || queue.date !== cursor.date ||
-    (cursor.index >= queue.items.length && ctx.now() - Date.parse(cursor.date) >= providers['tmdb-export'].reloadDays * day)) {
+  if (cursor && cursor.total === undefined && queue && queue.date === cursor.date) cursor.total = queue.items.length // cursor written before `total`
+  var finished = cursor && cursor.index >= cursor.total
+  // A finished queue (~720 KB) is dropped; the export is ranked again only after reloadDays.
+  if (finished && ctx.now() - Date.parse(cursor.date) < providers['tmdb-export'].reloadDays * day) {
+    ctx.sqlite.prepare("DELETE FROM sync_state WHERE job = 'tmdb-initial-queue'").run()
+    return { done: true, loaded: 0, remaining: 0 }
+  }
+  if (!cursor || finished || !queue || queue.date !== cursor.date) {
     var ranked = []
     for (var type of ['movie', 'series']) {
       var ids = await exportIds(ctx, type, date)
@@ -169,14 +175,15 @@ async function tmdbInitial(ctx, limit) {
     }
     ranked.sort(function (a, b) { return a[1] - b[1] })
     queue = { date: date, items: ranked.map(function (entry) { return entry[0] }) }
-    cursor = { date: date, index: 0 }
+    cursor = { date: date, index: 0, total: queue.items.length }
     transaction(ctx.sqlite, function () { ctx.cursor('tmdb-initial-queue', queue); ctx.cursor('tmdb-initial', cursor) })
   }
   var start = cursor.index, keys = queue.items.slice(start, limit ? start + limit : undefined).map(function (key) {
     return [key[0] === 'm' ? 'movie' : 'series', +key.slice(1)]
   })
-  await load(ctx, keys, function (done) { ctx.cursor('tmdb-initial', { date: cursor.date, index: start + done }) }, true)
+  await load(ctx, keys, function (done) { ctx.cursor('tmdb-initial', { date: cursor.date, index: start + done, total: cursor.total }) }, true)
   var index = start + keys.length
+  if (index >= queue.items.length) ctx.sqlite.prepare("DELETE FROM sync_state WHERE job = 'tmdb-initial-queue'").run()
   return { done: index >= queue.items.length, loaded: keys.length, remaining: queue.items.length - index }
 }
 
@@ -241,45 +248,6 @@ async function imdbRatings(ctx) {
   return { updated: updated }
 }
 
-// Wikidata extras in SPARQL batches; rows without a match are marked too, so they wait for the TTL.
-async function wikidata(ctx, limit) {
-  var config = providers.wikidata, total = 0
-  while (!limit || total < limit) {
-    var ids = ctx.sqlite.prepare('SELECT id FROM media WHERE wikidata_at IS NULL OR wikidata_at < ? ORDER BY popularity DESC, votes DESC LIMIT ?')
-      .all(iso(ctx.now() - config.ttlDays * day), limit ? Math.min(config.batch, limit - total) : config.batch)
-      .map(function (row) { return row.id }).filter(function (id) { return /^tt\d{5,12}$/.test(id) })
-    if (!ids.length) break
-    var query = 'SELECT ?imdb ?item ?tmdbMovie ?tmdbTv ?labelEs ?country WHERE { VALUES ?imdb { ' + ids.map(function (id) { return '"' + id + '"' }).join(' ') +
-      ' } ?item wdt:P345 ?imdb . OPTIONAL { ?item wdt:P4947 ?tmdbMovie } OPTIONAL { ?item wdt:P4983 ?tmdbTv }' +
-      ' OPTIONAL { ?item rdfs:label ?labelEs FILTER(lang(?labelEs) = "es") } OPTIONAL { ?item wdt:P495 ?c . ?c wdt:P297 ?country } }'
-    var response = await ctx.request(config.url, { method: 'POST', body: new URLSearchParams({ query: query }),
-      headers: { 'User-Agent': config.userAgent, Accept: 'application/sparql-results+json' } }, config.perSecond, 60000)
-    if (!response.ok) throw new Error('Wikidata HTTP ' + response.status)
-    var data = await response.json(), found = new Map()
-    if (!data || !data.results || !Array.isArray(data.results.bindings)) throw new Error('Invalid Wikidata response')
-    for (var binding of data.results.bindings) {
-      var row = mapped(config.map, binding)
-      if (!ids.includes(row.id)) continue
-      var entry = found.get(row.id) || {}, qid = /\/(Q\d{1,12})$/.exec(row.qid || ''), label = text(row.labelEs, 500)
-      if (qid) entry.id = qid[1]
-      if (label) entry.labelEs = label
-      if (/^[A-Z]{2}$/.test(row.country || '') && !(entry.country || []).includes(row.country)) entry.country = (entry.country || []).concat(row.country).slice(0, 10)
-      if (/^\d{1,9}$/.test(row.tmdbMovie || '')) entry.tmdbMovie = +row.tmdbMovie
-      if (/^\d{1,9}$/.test(row.tmdbTv || '')) entry.tmdbTv = +row.tmdbTv
-      found.set(row.id, entry)
-    }
-    transaction(ctx.sqlite, function () {
-      var update = ctx.sqlite.prepare("UPDATE media SET wikidata_at = ?, extra = CASE WHEN ? IS NULL THEN extra ELSE json_set(coalesce(extra, '{}'), '$.wikidata', json(?)) END WHERE id = ?")
-      for (var id of ids) {
-        var value = found.has(id) ? JSON.stringify(found.get(id)) : null
-        update.run(iso(ctx.now()), value, value, id)
-      }
-    })
-    total += ids.length
-  }
-  return { checked: total }
-}
-
 // Deletes TMDB rows past the 6-month cache limit, then the least popular rows while over the size cap.
 function prune(ctx) {
   var config = providers.catalog, sqlite = ctx.sqlite
@@ -296,7 +264,7 @@ function prune(ctx) {
   return { expired: expired, trimmed: trimmed }
 }
 
-export var jobs = { 'tmdb-initial': tmdbInitial, 'tmdb-changes': tmdbChanges, 'imdb-ratings': imdbRatings, wikidata: wikidata, prune: prune }
+export var jobs = { 'tmdb-initial': tmdbInitial, 'tmdb-changes': tmdbChanges, 'imdb-ratings': imdbRatings, prune: prune }
 
 // Runs one job and records the outcome; a failure is stored in sync_state and returned, never thrown.
 export async function runJob(sqlite, name, deps = {}) {

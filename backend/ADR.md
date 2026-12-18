@@ -132,6 +132,24 @@ D1 export taken before `0005` still imports. The reverse export includes the new
 
 Rollback: revert the code; the added columns and tables are unused by older code and can stay.
 
+## Catalog API: paging, featured, stored artwork, OMDb on demand (catalog sync phase 4)
+
+`/api/media` without `page` keeps its contract (250 by votes, `{ items }`) for the installed Tizen app; items only gain
+optional fields, and `name` also matches the Spanish title. `page` and `/api/media/featured` are opt-in and return
+`next`. Paged results follow TMDB popularity (user choice) instead of votes. Artwork comes from stored TMDB paths
+(Cinemeta remains the fallback for rows without one), so a catalog page no longer fans out to Cinemeta. Genres are
+served as Spanish names from a static map in `providers.json` (TMDB's list rarely changes; no daily request).
+
+OMDb is called by the API, not a sync job, because the daily quota (900 own cap of 1,000) only fits on-demand titles.
+The `quota` upsert counts atomically in SQLite; any error or refusal sets the day to the cap, so a broken key or a
+quota answer never retries in a loop. "Not found" is stored as `{}` so unknown ids wait for the TTL instead of
+stopping OMDb for everyone. The API now writes `media.extra`/`omdb_at`/`quota`; the sync never writes those columns
+(`store()` leaves `extra` alone), so both writers coexist under WAL.
+
+The Wikidata job was removed (user decision): it kept failing and added ~4 % Spanish titles. Its columns stay.
+
+Rollback: revert the code; older API versions ignore the new columns and the stored `extra.omdb`.
+
 ## Torrent probes: verified tracks per infohash (torrent probe phase 1)
 
 Plan and decision log: `TORRENT-PROBE-PLAN.md`. Release names only declare languages; the container's tracks
