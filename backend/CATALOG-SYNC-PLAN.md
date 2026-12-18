@@ -236,7 +236,7 @@ Status: **pushed 2026-12-18 (`0ae3fa8`): Pages and the Pi serve it (bundle check
 - Drawer sources failed locally only because the workstation's DNS resolves therarbg.to to ::1 (known ISP block).
 - Installed (2026-12-18): signed WGT on the Q70A, `tizen run` launched it. Pending: real remote check
   (Destacados, Cargar más, ficha, Back).
-## Phase 6 — Russian catalog (Kinopoisk ids via Wikidata) — **IMPLEMENTED, not committed/deployed**
+## Phase 6 — Russian catalog (Kinopoisk ids via Wikidata) — **DEPLOYED to the Pi 2026-12-18 (`7de2537`)**
 Objective: Russian/Soviet films and series outside the TMDB top N appear in the catalog with the same
 data as other titles (Spanish texts when TMDB has them), served by IMDb id like every other title.
 Study (2026-12-18, `DATA-STUDY.md` §10): 11,303 works with a Kinopoisk id (P2603) and country Russia/USSR;
@@ -253,8 +253,11 @@ Verification: `npm test` 46/46 (new fixture test: filter, resume after a RarBg e
 rebuild skips added titles; daemon test lists the job). Real run on a copy of `api-pre-phase4-…` in a container with
 1.1.1.1 DNS: queue 9,919, `--limit 100` → 8 added in 163 s (oldest ids first: 1920s classics);
 `/api/media/tt0014646/torrents` 2 sources, detail in Spanish. Rating stays 0 until the next `imdb-ratings`.
-Remaining: commit, Pi deploy (verified backup first; `up -d --build sync`), check the first hourly runs in the logs
-(`added`, `remaining`, errors), total added and DB size once the queue ends.
+Pi deploy (2026-12-18 23:49 CET): backup `api-pre-phase6-20261218T224851Z.sqlite` (copied to the workstation, sha256
+matches, integrity ok, profiles 2 / lists 5 / progress 11 / media 68,930); pulled `bd7bb5d` → `7de2537`,
+`up -d --build sync` 21 s (also recreated `api`, same image; healthy). From `sync`: therarbg.to resolves to Cloudflare,
+HTTP 200. First run after ~5 min: 167/9,919 checked, 12 added, no error; `sync` RSS 110 MB.
+Still to check: the first runs' log lines (`added`, `remaining`, errors) until `done`, then total added and DB size.
 
 ---
 
@@ -276,7 +279,7 @@ Remaining: commit, Pi deploy (verified backup first; `up -d --build sync`), chec
 
 ## Handoff for the next session
 Phases 1-4 are deployed to the Pi; phase 5 is pushed (Pages + Pi) and the WGT is installed on the TV (real remote
-check pending). Phase 6 is implemented but not committed/deployed (see its section). Time-based checks still open:
+check pending). Phase 6 is deployed (`7de2537`); its queue runs ~10 hourly runs (see its section for the open checks). Time-based checks still open:
 phase 3's 04:20 backup (2026-12-19) and phase 4's `tmdb-initial-queue` deletion (next `tmdb-initial`, ~2026-12-19
 12:39 CET). Code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`, `migrations/0005_catalog_sync.sql`;
 CLI usage in `backend/README.md` → Catalog sync. Read `infra/AGENTS.md` and `infra/README.md` (backup, Compose)
