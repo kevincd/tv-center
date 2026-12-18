@@ -234,7 +234,8 @@ Status: **pushed 2026-12-18 (`0ae3fa8`): Pages and the Pi serve it (bundle check
   0 page errors at 390/1366/1920. Static entry on a non-dev host: only direct RarBg requests, no `/api`, no Destacados.
 - Cinemeta still serves Continuar viendo artwork (list entries) and legacy rows without TMDB data (by design).
 - Drawer sources failed locally only because the workstation's DNS resolves therarbg.to to ::1 (known ISP block).
-- Pending: `sdb connect 192.168.1.128:26101`, `tizen install … TV-Center.wgt`, run, and a real remote check (Destacados, Cargar más, ficha, Back).
+- Deferred (user, 2026-12-18): installing the WGT on the TV and the real remote check; the signed `tizen/TV-Center.wgt` is ready
+  (`sdb connect 192.168.1.128:26101`, `tizen install … TV-Center.wgt`; check Destacados, Cargar más, ficha, Back).
 ## Phase 6 — Russian catalog from Kinopoisk (after phase 4)
 Objective: Russian/Soviet films and series outside the TMDB top N appear in the catalog with the same
 data as other titles (Spanish texts when TMDB has them), served by IMDb id like every other title.
@@ -269,7 +270,7 @@ added titles and DB size on a production copy; sample of 20 titles with torrents
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Phase 4 is deployed; phase 5 is pushed (status in its section): install the WGT on the TV and check it with the remote.
+Phase 4 is deployed; phase 5 is pushed (status in its section; TV install deferred by the user).
 Then close phase 4's two checks and phase 3's 04:20 backup check, then phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
