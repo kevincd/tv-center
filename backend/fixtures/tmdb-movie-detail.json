@@ -1,0 +1,127 @@
+{
+ "adult": false,
+ "backdrop_path": "/tXNt66khUBZcusc22INKCeGRr4l.jpg",
+ "belongs_to_collection": {
+  "id": 86311,
+  "name": "The Avengers Collection",
+  "poster_path": "/yFSIUVTCvgYrpalUktulvk3Gi5Y.jpg",
+  "backdrop_path": "/2UNUv4NJdC36E5myDHACBJ99EwL.jpg"
+ },
+ "budget": 400000000,
+ "genres": [
+  {
+   "id": 878,
+   "name": "Science Fiction"
+  },
+  {
+   "id": 28,
+   "name": "Action"
+  },
+  {
+   "id": 12,
+   "name": "Adventure"
+  }
+ ],
+ "homepage": "https://movies.disney.com/avengers-doomsday",
+ "id": 1003596,
+ "imdb_id": "tt21357150",
+ "origin_country": [
+  "US"
+ ],
+ "original_language": "en",
+ "original_title": "Avengers: Doomsday",
+ "overview": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+ "popularity": 1326.3147,
+ "poster_path": "/jzPwsojjFStf5lR5Nm07w2hH56G.jpg",
+ "production_companies": [
+  {
+   "id": 420,
+   "logo_path": "/mIkZDuulwMPzESbzF9lg3rD8CcO.png",
+   "name": "Marvel Studios",
+   "origin_country": "US"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "US",
+   "name": "United States"
+  }
+ ],
+ "release_date": "2026-12-16",
+ "revenue": 0,
+ "runtime": 152,
+ "softcore": false,
+ "spoken_languages": [
+  {
+   "english_name": "English",
+   "iso_639_1": "en",
+   "name": "English"
+  },
+  {
+   "english_name": "Spanish",
+   "iso_639_1": "es",
+   "name": "Español"
+  },
+  {
+   "english_name": "Albanian",
+   "iso_639_1": "sq",
+   "name": "shqip"
+  }
+ ],
+ "status": "Released",
+ "tagline": "Meet your doom.",
+ "title": "Avengers: Doomsday",
+ "video": false,
+ "vote_average": 6.7,
+ "vote_count": 324,
+ "external_ids": {
+  "imdb_id": "tt21357150",
+  "wikidata_id": "Q113244839",
+  "facebook_id": "avengers",
+  "instagram_id": "avengers",
+  "twitter_id": "Avengers"
+ },
+ "translations": {
+  "translations": [
+   {
+    "iso_3166_1": "US",
+    "iso_639_1": "en",
+    "name": "English",
+    "english_name": "English",
+    "data": {
+     "homepage": "https://movies.disney.com/avengers-doomsday",
+     "overview": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+     "runtime": 152,
+     "tagline": "Meet your doom.",
+     "title": ""
+    }
+   },
+   {
+    "iso_3166_1": "ES",
+    "iso_639_1": "es",
+    "name": "Español",
+    "english_name": "Spanish",
+    "data": {
+     "homepage": "https://www.disney.es/peliculas/vengadores-doomsday",
+     "overview": "Los héroes más queridos de tres universos distintos son abocados a una colisión catastrófica donde tendrán que hacer frente a la mayor amenaza a su existencia hasta la fecha.",
+     "runtime": 165,
+     "tagline": "Te espera tu fin.",
+     "title": "Vengadores: Doomsday"
+    }
+   },
+   {
+    "iso_3166_1": "MX",
+    "iso_639_1": "es",
+    "name": "Español",
+    "english_name": "Spanish",
+    "data": {
+     "homepage": "https://tickets.disneylatino.com/avengers-doomsday",
+     "overview": "Los queridos héroes de tres universos distintos se ven arrastrados hacia una colisión mortal donde enfrentarán una amenaza existencial como ninguna otra que hayan encontrado.",
+     "runtime": 165,
+     "tagline": "Enfréntate a tu perdición.",
+     "title": ""
+    }
+   }
+  ]
+ }
+}

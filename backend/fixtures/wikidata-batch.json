@@ -1,0 +1,103 @@
+{
+ "head": {
+  "vars": [
+   "imdb",
+   "item",
+   "tmdbMovie",
+   "tmdbTv",
+   "labelEs",
+   "country"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "imdb": {
+     "type": "literal",
+     "value": "tt0000682"
+    },
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q94748"
+    },
+    "tmdbMovie": {
+     "type": "literal",
+     "value": "85221"
+    },
+    "country": {
+     "type": "literal",
+     "value": "FR"
+    }
+   },
+   {
+    "imdb": {
+     "type": "literal",
+     "value": "tt0006333"
+    },
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q111655"
+    },
+    "tmdbMovie": {
+     "type": "literal",
+     "value": "30266"
+    },
+    "country": {
+     "type": "literal",
+     "value": "US"
+    },
+    "labelEs": {
+     "xml:lang": "es",
+     "type": "literal",
+     "value": "20,000 Leagues Under the Sea"
+    }
+   },
+   {
+    "imdb": {
+     "type": "literal",
+     "value": "tt0000075"
+    },
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q153591"
+    },
+    "tmdbMovie": {
+     "type": "literal",
+     "value": "104466"
+    },
+    "country": {
+     "type": "literal",
+     "value": "FR"
+    },
+    "labelEs": {
+     "xml:lang": "es",
+     "type": "literal",
+     "value": "Desaparición de una dama en el teatro Robert-Houdin"
+    }
+   },
+   {
+    "imdb": {
+     "type": "literal",
+     "value": "tt0000091"
+    },
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q153603"
+    },
+    "tmdbMovie": {
+     "type": "literal",
+     "value": "133063"
+    },
+    "country": {
+     "type": "literal",
+     "value": "FR"
+    },
+    "labelEs": {
+     "xml:lang": "es",
+     "type": "literal",
+     "value": "La mansión del diablo"
+    }
+   }
+  ]
+ }
+}

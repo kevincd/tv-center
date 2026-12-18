@@ -1,0 +1,156 @@
+{
+ "adult": false,
+ "backdrop_path": "/5cVCYkEhGyRCO7VuBttPY1q8BVl.jpg",
+ "created_by": [
+  {
+   "id": 1988831,
+   "credit_id": "6ac2c89f5aef7ed4fc15f286",
+   "name": "Ethem Özışık",
+   "original_name": "Ethem Özışık",
+   "gender": 2,
+   "profile_path": null
+  }
+ ],
+ "episode_run_time": [],
+ "first_air_date": "2026-12-15",
+ "genres": [
+  {
+   "id": 18,
+   "name": "Drama"
+  }
+ ],
+ "homepage": "https://www.primevideo.com/detail/0K4Z310R4DX8NQG2BPAS4A5WHM?ref_=atv_sr_fle_c_sr0ef1cf_pvsearchresults_1_1&_ssoLoop=1",
+ "id": 337372,
+ "in_production": true,
+ "languages": [
+  "tr"
+ ],
+ "last_air_date": "2026-12-15",
+ "last_episode_to_air": {
+  "id": 7907979,
+  "name": "Episode 1",
+  "overview": "",
+  "vote_average": 9.684,
+  "vote_count": 76,
+  "air_date": "2026-12-15",
+  "episode_number": 1,
+  "episode_type": "standard",
+  "production_code": null,
+  "runtime": 113,
+  "season_number": 1,
+  "show_id": 337372,
+  "still_path": "/57dDVyHvXpQ5kxFPVo5n7XRW3Qg.jpg"
+ },
+ "name": "Eshref Tek",
+ "next_episode_to_air": {
+  "id": 7947251,
+  "name": "Episode 2",
+  "overview": "",
+  "vote_average": 8.571,
+  "vote_count": 7,
+  "air_date": "2026-12-22",
+  "episode_number": 2,
+  "episode_type": "standard",
+  "production_code": null,
+  "runtime": null,
+  "season_number": 1,
+  "show_id": 337372,
+  "still_path": null
+ },
+ "networks": [
+  {
+   "id": 1024,
+   "logo_path": "/w7HfLNm9CWwRmAMU58udl2L7We7.png",
+   "name": "Prime Video",
+   "origin_country": ""
+  }
+ ],
+ "number_of_episodes": 8,
+ "number_of_seasons": 1,
+ "origin_country": [
+  "TR"
+ ],
+ "original_language": "tr",
+ "original_name": "Eşref Tek",
+ "overview": "Fleeing a bloody incident in Cyprus with his friend Kadir, Eşref Tek opens Istanbul's highest-stakes secret casino to buy a $1M classic car, the last memory of his childhood love, Rüya. Crossing paths with The Orphans and facing a tough test when gambling baron Tayfun's daughter, Derin, falls in love with him, Eşref enters a major war against Istanbul's dark underworld.",
+ "popularity": 1997.0737,
+ "poster_path": "/g7HLi8pEZR43E7wEXrJiAk8QzHx.jpg",
+ "production_companies": [
+  {
+   "id": 125897,
+   "logo_path": "/n4s8xYaH85zkTESfVhbjbX5Bsj3.png",
+   "name": "Tims&B",
+   "origin_country": "TR"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "TR",
+   "name": "Turkey"
+  }
+ ],
+ "seasons": [
+  {
+   "air_date": "2026-12-15",
+   "episode_count": 8,
+   "id": 548170,
+   "name": "Season 1",
+   "overview": "",
+   "poster_path": "/n9WeNMhAhdkg30vL4VXMSnBBT3J.jpg",
+   "season_number": 1,
+   "vote_average": 9.1
+  }
+ ],
+ "softcore": false,
+ "spoken_languages": [
+  {
+   "english_name": "Turkish",
+   "iso_639_1": "tr",
+   "name": "Türkçe"
+  }
+ ],
+ "status": "Returning Series",
+ "tagline": "",
+ "type": "Scripted",
+ "vote_average": 8.7,
+ "vote_count": 32,
+ "external_ids": {
+  "imdb_id": "tt47723123",
+  "freebase_mid": null,
+  "freebase_id": null,
+  "tvdb_id": 485756,
+  "tvrage_id": null,
+  "wikidata_id": null,
+  "facebook_id": null,
+  "instagram_id": "esreftek",
+  "twitter_id": "timsbitv"
+ },
+ "translations": {
+  "translations": [
+   {
+    "iso_3166_1": "US",
+    "iso_639_1": "en",
+    "name": "English",
+    "english_name": "English",
+    "data": {
+     "name": "Eshref Tek",
+     "overview": "Fleeing a bloody incident in Cyprus with his friend Kadir, Eşref Tek opens Istanbul's highest-stakes secret casino to buy a $1M classic car, the last memory of his childhood love, Rüya. Crossing paths with The Orphans and facing a tough test when gambling baron Tayfun's daughter, Derin, falls in love with him, Eşref enters a major war against Istanbul's dark underworld.",
+     "homepage": "",
+     "tagline": ""
+    }
+   },
+   {
+    "iso_3166_1": "ES",
+    "iso_639_1": "es",
+    "name": "Español",
+    "english_name": "Spanish",
+    "data": {
+     "name": "",
+     "overview": "",
+     "homepage": "",
+     "tagline": ""
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "adult": false,
+   "backdrop_path": "/tXNt66khUBZcusc22INKCeGRr4l.jpg",
+   "genre_ids": [
+    878,
+    28,
+    12
+   ],
+   "id": 1003596,
+   "title": "Vengadores: Doomsday",
+   "original_language": "en",
+   "original_title": "Avengers: Doomsday",
+   "overview": "Los héroes más queridos de tres universos distintos son abocados a una colisión catastrófica donde tendrán que hacer frente a la mayor amenaza a su existencia hasta la fecha.",
+   "popularity": 1326.3147,
+   "poster_path": "/7bQczUMnjz8iwxNP9YrmLkfI8od.jpg",
+   "release_date": "2026-12-16",
+   "softcore": false,
+   "video": false,
+   "vote_average": 6.661,
+   "vote_count": 357,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg",
+   "genre_ids": [
+    878,
+    12
+   ],
+   "id": 1170608,
+   "title": "Dune: Parte tres",
+   "original_language": "en",
+   "original_title": "Dune: Part Three",
+   "overview": "Como emperador, Paul Atreides se enfrenta a las consecuencias de su ascenso al poder, mientras conspiraciones políticas y una guerra santa que abarca toda la galaxia amenazan el futuro que solo él puede prever.",
+   "popularity": 358.3777,
+   "poster_path": "/viQkjYdpKm73qDqx66f9xRIAwoI.jpg",
+   "release_date": "2026-12-15",
+   "softcore": false,
+   "video": false,
+   "vote_average": 7.237,
+   "vote_count": 207,
+   "media_type": "movie"
+  }
+ ],
+ "total_pages": 500,
+ "total_results": 10000
+}

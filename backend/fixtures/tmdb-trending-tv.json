@@ -1,0 +1,53 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "adult": false,
+   "backdrop_path": "/5cVCYkEhGyRCO7VuBttPY1q8BVl.jpg",
+   "genre_ids": [
+    18
+   ],
+   "id": 337372,
+   "origin_country": [
+    "TR"
+   ],
+   "original_language": "tr",
+   "original_name": "Eşref Tek",
+   "overview": "",
+   "popularity": 1997.0737,
+   "poster_path": "/g7HLi8pEZR43E7wEXrJiAk8QzHx.jpg",
+   "first_air_date": "2026-12-15",
+   "softcore": false,
+   "name": "Eşref Tek",
+   "vote_average": 8.7,
+   "vote_count": 32,
+   "media_type": "tv"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/vcpj6rRDS93ImHCLPY8bwBuFGjR.jpg",
+   "genre_ids": [
+    80,
+    18,
+    9648
+   ],
+   "id": 259909,
+   "origin_country": [
+    "US"
+   ],
+   "original_language": "en",
+   "original_name": "Dexter: Resurrection",
+   "overview": "Dexter Morgan despierta de un coma de diez semanas y, mientras comienza una dolorosa recuperación, se entera de que su hijo Harrison Morgan ha huido a Nueva York. Tanto el padre como el hijo se sienten más cerca de enfrentarse a la oscuridad de la que han intentado escapar.",
+   "popularity": 89.2821,
+   "poster_path": "/9g3aBbdil24htceqmx7xLdFISOj.jpg",
+   "first_air_date": "2025-07-13",
+   "softcore": false,
+   "name": "Dexter: Resurrección",
+   "vote_average": 8.5,
+   "vote_count": 824,
+   "media_type": "tv"
+  }
+ ],
+ "total_pages": 500,
+ "total_results": 10000
+}
