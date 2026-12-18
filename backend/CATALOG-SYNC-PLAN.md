@@ -28,6 +28,8 @@ commit only working states; push/deploy only when nothing breaks and after a ver
 
 ## User decisions
 - Sources for now: TMDB and IMDb (+ OMDb on demand, Wikidata in batches). No torrent harvesting.
+- Kinopoisk (2026-12-18): add Russian films/series missing from the TMDB top-N subset. Scheduled after
+  phase 4 as phase 6 (independent of phase 5). Not kinopoisk.ru scraping (Yandex SSO/captcha, ToS).
 - Sync design (user-defined): TMDB daily ID export initial load, progressive and resumable; daily
   `/movie/changes`; daily `title.ratings.tsv.gz` (and any needed IMDb file) streamed; OMDb on demand
   when a title has no or stale data, within the daily quota; Wikidata batches.
@@ -142,8 +144,19 @@ Status: **deployed to the Pi 2026-12-18 (`2cf9d8e`); initial load running.**
   ~10 ms during the load. `docker compose kill sync` at cursor 1360 → restart resumed (1660 after 45 s). Manual
   `backup.mjs` while sync writes: verified. The Pi had rebooted ~3 min before the deploy (throttled=0x50000: past
   undervoltage), not caused by it.
-- Still to check: initial load completion time and DB size, first run of the other jobs, the next 04:20 cron
-  backup (`backups/backup.log`) and that nothing started 04:00-04:59 (`docker compose logs sync`).
+- Pi results 2026-12-18: `tmdb-initial` done 12:38 CET (≈ 3 h incl. three power-related reboots, each resumed
+  from its cursor) → 68,930 `media` rows; `tmdb-changes` 2,798 changed / 2,500 refreshed (637 s); `imdb-ratings`
+  63,889 updated (107 s); `prune` ok. DB 60 MB + 17 MB WAL; `sync` RSS 113 MB, peak 137 MB. Verified copy on the
+  workstation: `infra/backups/api-catalog-20261218T120315Z.sqlite` (integrity ok, sha256 matches the Pi).
+  The reboots were undervoltage (Pi temporarily on PS5 USB power); `throttled=0x0` since 13:22.
+- `wikidata` fails every hourly run (WDQS `HTTP 502` / 60 s timeout; the study measured 1.5 s per 200-id batch),
+  stuck at 31,200 / 68,930. Isolated failure: other jobs unaffected, finished batches kept. Nothing reads
+  `extra.wikidata` yet and TMDB already covers Spanish titles and cross ids. **Decision (user, 2026-12-18): leave
+  it as is**; in phase 4 decide whether it is needed (if so: per-batch retries + smaller batches; else drop it).
+  The job panel must show its `last_error`. Also: `tmdb-initial-queue` cursor (~720 KB) is left in `sync_state`
+  after completion; clear it in phase 4.
+- Still to check: the next 04:20 cron backup (`backups/backup.log`) and that nothing started 04:00-04:59
+  (`docker compose logs sync`).
 
 ## Phase 4 — API: paging, enriched data, featured, OMDb on demand
 - `GET /api/media` accepts `page` (≥ 1) → fixed page + `next`. Without `page`: identical to today. Items
@@ -163,6 +176,22 @@ Commit + deploy API.
 Verification: `npm ci && npm test && npm run build`; HTTP browser at 390/1366/1920 (TV UA): arrows,
 Enter, Escape/10009, focus after "Cargar más", Destacados → title → sources → play; Pages makes no `/api`
 requests; WGT on the TV. Commit + push + Pages check.
+
+## Phase 6 — Russian catalog from Kinopoisk (after phase 4)
+Objective: Russian/Soviet films and series outside the TMDB top N appear in the catalog with the same
+data as other titles (Spanish texts when TMDB has them), served by IMDb id like every other title.
+Evidence (2026-12-18, Wikidata SPARQL): 11,302 works with country Russia/USSR (Q159/Q15180) and a Kinopoisk
+id (P2603); 10,888 (96 %) also have an IMDb id (P345), so the public `tt…` id is not a blocker for them.
+Approach to settle in a study step before coding (tier 4: new provider, maybe schema; `ADR.md` entry):
+- Candidate list: Wikidata P2603 + P495 query (no key) → IMDb ids → existing TMDB detail via
+  `/find/{imdb}?external_source=imdb_id`; rows marked so the top-N re-evaluation and pruning keep them.
+- Kinopoisk API only for what Wikidata misses: kinopoisk.dev (free token via Telegram bot, ~200 req/day)
+  or kinopoiskapiunofficial.tech (free token, ~500/day); key in `infra/.env`, own daily cap like OMDb.
+Open (settled by the study, not before): how many of the 10,888 are already in the subset; how many
+Kinopoisk-only titles lack an IMDb id (not served, as today); whether RarBg returns torrents for them
+(else they are cards with no sources); KP rating/Russian title worth storing in `extra.kinopoisk`.
+Verification: fixture tests for the new job (mapping, cap, idempotency, pruning keeps the rows); count of
+added titles and DB size on a production copy; sample of 20 titles with torrents via `/api/media/:imdb/torrents`.
 
 ---
 
