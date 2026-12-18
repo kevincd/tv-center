@@ -185,7 +185,7 @@ Run against a copy or after a verified backup:
 
 ```sh
 set -a; . ../infra/.env; set +a
-DB_PATH=./tv-center.sqlite node --max-semi-space-size=2 --max-old-space-size=64 sync.mjs <job|all> --once [--limit N]
+DB_PATH=./tv-center.sqlite node --max-semi-space-size=1 --max-old-space-size=48 sync.mjs <job|all> --once [--limit N]
 ```
 
 Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, resumable;
@@ -193,5 +193,6 @@ Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, 
 the 2,500 oldest rows and featured ranks), `imdb-ratings`, `wikidata` (`--limit` titles),
 `prune` (TMDB rows older than 180 days, then least popular rows over 300 MB; never titles
 saved in a list). Each prints one JSON line and records `sync_state`; a failed job exits 1
-without stopping the others. The heap flags keep peak RSS near 144 MB (230 MB without them)
-while the TMDB export is ranked.
+without stopping the others. The TMDB export is ranked keeping only the top N (trimmed every 4×N
+entries) and IMDb ratings commit every 5,000 rows; with the heap flags peak RSS is ~107 MB (230 MB
+before batching, without flags; an idle process is ~57 MB).

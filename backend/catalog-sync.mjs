@@ -132,18 +132,26 @@ async function exportIds(ctx, type, date) {
   var config = providers['tmdb-export'], parts = date.split('-')
   var response = await ctx.request(config.url[type].replace('{date}', parts[1] + '_' + parts[2] + '_' + parts[0]), {}, 1, 300000)
   if (!response.ok) throw new Error('TMDB export HTTP ' + response.status)
-  var input = Readable.fromWeb(response.body), unzip = createGunzip(), ids = [], popularity = []
+  var input = Readable.fromWeb(response.body), unzip = createGunzip(), ids = [], popularity = [], seen = 0, limit = config.subset[type]
   input.on('error', function (error) { unzip.destroy(error) })
+  // Keeps only the top N: every 4×N entries the buffer is ranked and cut, so memory never holds the whole export.
+  function top() {
+    var order = ids.map(function (_, i) { return i }).sort(function (a, b) { return popularity[b] - popularity[a] || ids[a] - ids[b] }).slice(0, limit)
+    ids = order.map(function (i) { return ids[i] })
+    popularity = order.map(function (i) { return popularity[i] })
+  }
   for await (var line of createInterface({ input: input.pipe(unzip), crlfDelay: Infinity })) {
     var row
     try { row = mapped(config.map, JSON.parse(line)) } catch (_) { continue }
     if (row.adult || row.video || !Number.isSafeInteger(row.tmdb_id) || !(Number.isFinite(row.popularity) && row.popularity >= 0)) continue
     ids.push(row.tmdb_id)
     popularity.push(row.popularity)
+    seen++
+    if (ids.length >= 4 * limit) top()
   }
-  if (!ids.length) throw new Error('Empty TMDB export')
-  return ids.map(function (_, i) { return i }).sort(function (a, b) { return popularity[b] - popularity[a] || ids[a] - ids[b] })
-    .slice(0, config.subset[type]).map(function (i) { return ids[i] })
+  if (!seen) throw new Error('Empty TMDB export')
+  top()
+  return ids
 }
 
 // Loads the top N of the TMDB export, most popular first (movies and series interleaved by rank).
@@ -214,19 +222,23 @@ async function imdbRatings(ctx) {
   var config = providers.imdb, response = await ctx.request(config.url, {}, 1, 300000)
   if (!response.ok) throw new Error('IMDb ratings HTTP ' + response.status)
   var known = new Set(ctx.sqlite.prepare('SELECT id FROM media').all().map(function (row) { return row.id }))
-  var updates = [], valid = 0
+  var update = ctx.sqlite.prepare('UPDATE media SET rating = ?, votes = ? WHERE id = ? AND (rating IS NOT ? OR votes IS NOT ?)')
+  var updates = [], valid = 0, updated = 0
+  // Commits every 5,000 rows; ratings are idempotent, so an interrupted run is simply repeated.
+  function flush() {
+    transaction(ctx.sqlite, function () { for (var values of updates) updated += update.run(...values).changes })
+    updates = []
+  }
   await rows(Readable.fromWeb(response.body), function (line) {
     var row = mapped(config.map, line), rating = +row.rating, votes = +row.votes
     if (!/^tt\d{5,12}$/.test(row.id || '') || !(rating >= 0 && rating <= 10) || !Number.isSafeInteger(votes) || votes < 0) return
     valid++
     if (known.has(row.id)) updates.push([rating, votes, row.id, rating, votes])
+    if (updates.length >= 5000) flush()
   })
   if (!valid) throw new Error('No valid IMDb ratings; refusing the update')
-  transaction(ctx.sqlite, function () {
-    var update = ctx.sqlite.prepare('UPDATE media SET rating = ?, votes = ? WHERE id = ? AND (rating IS NOT ? OR votes IS NOT ?)')
-    for (var values of updates) update.run(...values)
-  })
-  return { updated: updates.length }
+  flush()
+  return { updated: updated }
 }
 
 // Wikidata extras in SPARQL batches; rows without a match are marked too, so they wait for the TTL.

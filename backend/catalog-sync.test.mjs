@@ -245,3 +245,28 @@ test('prune removes expired and least popular rows but never titles saved in lis
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM progress').get().n, 1)
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM list_items').get().n, 2)
 })
+
+test('the export keeps only the top N while streaming, and ratings commit in batches of 5,000', async function (t) {
+  var { providers } = await import('./catalog-sync.mjs')
+  var subset = providers['tmdb-export'].subset
+  providers['tmdb-export'].subset = { movie: 2, series: 1 }
+  t.after(function () { providers['tmdb-export'].subset = subset })
+  var popularity = [5, 9, 1, 7, 3, 8, 2, 6, 4, 10, 0.5] // 11 entries > 4×2: trims mid-stream
+  var db = setup(t, {
+    'movie_ids': function () { return exportFile(popularity.map(function (p, i) { return { id: i + 1, popularity: p, video: false, adult: false } })) },
+    'tv_series_ids': function () { return exportFile([{ id: 1, popularity: 1 }, { id: 2, popularity: 2 }]) },
+    '/3/movie/(\\d+)\\?': function (m) { return detail('movie', +m[1]) },
+    '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) },
+    'title\\.ratings': function () {
+      var lines = ['tconst\taverageRating\tnumVotes']
+      for (var i = 1; i <= 5002; i++) lines.push('tt' + String(i).padStart(7, '0') + '\t6\t' + i)
+      return gzipSync(lines.join('\n') + '\n')
+    }
+  })
+  assert.equal((await db.run('tmdb-initial')).ok, true)
+  assert.deepEqual(JSON.parse(db.sqlite.prepare("SELECT cursor FROM sync_state WHERE job = 'tmdb-initial-queue'").get().cursor).items, ['m10', 's2', 'm2'])
+  for (var i = 3; i <= 5002; i++) if (i !== 10) insert(db.sqlite, 'tt' + String(i).padStart(7, '0')) // 2 and 10 came from TMDB
+  var ratings = await db.run('imdb-ratings')
+  assert.deepEqual([ratings.ok, ratings.updated], [true, 5001])
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM media WHERE rating = 6').get().n, 5001)
+})

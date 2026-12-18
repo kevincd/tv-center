@@ -90,8 +90,11 @@ Result: `npm test` 33/33 (9 new in `catalog-sync.test.mjs`). Real run on a copy 
 `api-player-20261217-250.sqlite` (workstation, real keys): migration applied, integrity ok, profiles/lists/
 sources/progress byte-identical; `tmdb-initial --limit 200` 31 s (export ranking ~6 s), `imdb-ratings` 5 s
 (20,059 updated), `wikidata --limit 400` 3 s, `tmdb-changes` 39 s (96 changed, 103 rolled, 106 featured),
-`prune` 0 s. Peak RSS: 230 MB default → **144 MB with `--max-semi-space-size=2 --max-old-space-size=64`**
-(ranking the export needs < 64 MB of heap). API image builds and loads the jobs.
+`prune` 0 s. API image builds and loads the jobs.
+Memory (user request, same session): the export is ranked in bounded batches (top N kept, trimmed every 4×N
+entries) and IMDb ratings commit every 5,000 rows. Peak RSS on the workstation with
+**`--max-semi-space-size=1 --max-old-space-size=48`**: export 107 MB, ratings 103 MB, changes 89 MB,
+wikidata 73 MB, idle process 57 MB (was 230 MB default / 144 MB with a 64 MB heap before batching).
 
 Decisions taken while implementing (replace or refine the phase-1 entries above):
 - English title = TMDB default `title`/`name` (no `language` param → en-US); translations give only Spanish
@@ -111,7 +114,7 @@ Decisions taken while implementing (replace or refine the phase-1 entries above)
   D1 schemas; see `ADR.md`.
 
 ## Phase 3 — Daily schedule and catch-up after power-off (Pi)
-- Compose service `sync`, same image, `NODE_OPTIONS=--max-semi-space-size=2 --max-old-space-size=64`
+- Compose service `sync`, same image, `NODE_OPTIONS=--max-semi-space-size=1 --max-old-space-size=48`
   (measured in phase 2): `node sync.mjs` loop (to write: today only `--once` exists); at start and hourly runs every job due
   (> 24 h or never); `tmdb-initial` advances in slices until complete. Avoid the 04:20 backup. Separate
   process so the API is not blocked; coexists through WAL + the existing `timeout: 5000`.
