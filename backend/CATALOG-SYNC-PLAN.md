@@ -125,6 +125,19 @@ Verification on the Pi after a verified backup: initial load progress, time, pea
 DB size; kill mid-run → resumes; reboot with an old `last_success` → runs at start; `/api/profiles`
 responsive during sync; 04:20 backup still valid. Commit + deploy.
 
+Status: **implemented and verified locally (2026-12-18); Pi verification and deploy pending.**
+- `sync.mjs` with no args = daemon: `dueJobs` (never succeeded or > 24 h) at start and every hour; `tick` runs them
+  in job order, `tmdb-initial` in 1,000-title slices back to back until done; starts nothing at local hour 4
+  (`TZ`, default `Europe/Madrid`; host backup cron 04:20). Failed jobs retry the next hour.
+- Compose `sync`: `build: *api-build`, `init: true`, `depends_on: api (service_healthy)` so only `api` migrates
+  (two migrators could race on `ALTER TABLE`). `TMDB_API_KEY` → `sync`, `OMDB_API_KEY` → `api` (unused until phase 4).
+- Local evidence: `npm test` 35/35 (new daemon test: backup hour, slices, retry, catch-up). Container on a copy of
+  `api-player-20261217-250.sqlite` with real key: RSS 72-74 MB during `tmdb-initial`; first slice 145 s incl. export
+  (≈ 3 h for 75k at this rate); `docker kill` at cursor 1120 → restart resumed from 1120 (1300 after 30 s, export not
+  re-downloaded); `docker stop` exits at once (143); integrity ok, profiles/lists/progress unchanged.
+- Pending on the Pi (needs the user's go): verified backup, `.env` keys, pull (Pi is at `6f71286`, schema 0004 →
+  0005 on `api` start), `up -d --build api sync`, then the checks above.
+
 ## Phase 4 — API: paging, enriched data, featured, OMDb on demand
 - `GET /api/media` accepts `page` (≥ 1) → fixed page + `next`. Without `page`: identical to today. Items
   gain optional `titleEs`, `overview`, `genres`, `backdrop`; `poster` from DB, Cinemeta only as fallback.
@@ -162,7 +175,7 @@ requests; WGT on the TV. Commit + push + Pages check.
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Start phase 3 from this file. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+Phase 3 code is committed; finish its Pi verification and deploy (status above), then phase 4. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).

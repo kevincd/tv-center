@@ -146,3 +146,26 @@ a D1 emulation framework and routing video through Cloudflare.
 Verification and rollout evidence live in CAPACITY-STUDY.md. Production cutover
 requires a verified ARM64 image, real device compatibility, a data export/import
 rehearsal and restored backup. Worker/D1 deletion is a separate authorized step.
+
+# Catalog sync daemon on the Pi
+
+Status: accepted, phase 3 of `backend/CATALOG-SYNC-PLAN.md`.
+
+A Compose service `sync` runs the catalog jobs from the API image as its own long-lived
+process (`node sync.mjs`), sharing the SQLite file through WAL and the existing 5 s busy
+timeout, so the API is never blocked by a load. Scheduling is in the daemon, not host
+cron: at start and hourly it runs every job whose last success is missing or over 24 h
+old. This gives catch-up after any power-off without a second scheduler, and failed jobs
+retry hourly. The first TMDB load runs in 1,000-title slices back to back; its cursor is
+committed per batch, so a kill or power cut resumes, never restarts. The daemon starts no
+job during 04:00-04:59 in `TZ`, leaving the SD and RAM to the 04:20 host backup.
+
+`sync` depends on a healthy `api` because both would otherwise apply migrations at the
+same time. `init: true` makes SIGTERM stop Node immediately. Keys come from `infra/.env`.
+
+Discarded: host cron per job (no catch-up, one container start per job), running jobs
+inside the API process (blocks requests and shares its memory), a fixed daily time
+(missed when the Pi is off then).
+
+Rollback: `docker compose stop sync` (or remove the service); the API and lists are
+unaffected and the synced rows stay until phase 4 serves them.

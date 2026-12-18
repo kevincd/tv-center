@@ -171,6 +171,33 @@ stop the stack and back up the `tv-center_torrserver` Docker volume if you need
 to preserve its settings. Normal `down` preserves that volume and your media;
 `down -v` deletes TorrServer's state. Back up the media disk separately.
 
+## Catalog sync
+
+The `sync` service (same image as `api`) keeps the catalog in `data/tv-center.sqlite` up to date:
+at start and every hour it runs each job that never succeeded or last succeeded over 24 h ago,
+so a Pi that was off catches up when it boots. The first TMDB load (~75k titles) advances in
+slices of 1,000 and resumes where it stopped after a kill or power cut. Nothing runs
+04:00-04:59 local time (`TZ`, default `Europe/Madrid`) to leave the SD to the 04:20 backup.
+`sync` starts after `api` is healthy (`api` applies migrations).
+
+Put the keys in `.env` (never commit them), then build and start it:
+
+```sh
+# .env
+TMDB_API_KEY=...   # sync
+OMDB_API_KEY=...   # api (used from catalog phase 4)
+```
+
+```sh
+sudo docker compose up -d --build api sync
+sudo docker compose logs -f sync           # one JSON line per job (ok, counts, seconds or error)
+sudo docker stats --no-stream tv-center-sync-1
+sudo docker compose run --rm --no-deps sync node sync.mjs <tmdb-initial|tmdb-changes|imdb-ratings|wikidata|prune|all> --once [--limit N]
+```
+
+Job state (`last_success`, `last_error`, cursor) is in the `sync_state` table. Stopping `sync`
+never affects the API or lists. Details: `backend/README.md` → Catalog sync.
+
 ## Platform configuration and TV access
 
 `frontend/config/rpi.js` supplies the Pi web defaults; Nginx serves it without

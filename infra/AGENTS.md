@@ -16,9 +16,13 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   Environment: DB_PATH, PORT, READ_ONLY from API_READ_ONLY, exact ALLOWED_ORIGINS (override with API_ALLOWED_ORIGINS for wildcard binds).
   API-only DNS uses 1.1.1.1/1.0.0.1 to preserve access to the ISP-blocked fixed index.
   Healthcheck reads `/api/profiles`; ignored data/backups must never be committed.
+- `sync`: same build as `api` (YAML anchor), `node sync.mjs` daemon, `init: true` (SIGTERM stops it at once;
+  SQLite transactions and the per-batch cursor make kills safe). Same `./data` bind. Runs due jobs (> 24 h or never)
+  at start and hourly; pauses 04:00-04:59 in `TZ` (host backup cron at 04:20). Heap flags in `NODE_OPTIONS`
+  (peak RSS ~107 MB measured). Starts after `api` is healthy so only `api` migrates. Env: `TMDB_API_KEY`; `api` gets `OMDB_API_KEY`.
 - `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
   (`down -v` deletes it).
-- `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`; public access adds `COMPOSE_FILE`,
+- `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`, `TMDB_API_KEY`, `OMDB_API_KEY`, optional `TZ`; public access adds `COMPOSE_FILE`,
   `PUBLIC_HOST`, `DUCKDNS_TOKEN`.
 
 ## `compose.public.yaml` (optional public access)

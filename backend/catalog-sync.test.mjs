@@ -36,7 +36,7 @@ function setup(t, routes = {}) {
     return new Response('{}', { status: 404 })
   }
   return {
-    sqlite: database.sqlite, calls: calls,
+    sqlite: database.sqlite, calls: calls, fetch: fetcher,
     run(job, extra = {}) { return runJob(database.sqlite, job, { fetch: fetcher, env: { TMDB_API_KEY: 'k' }, now: function () { return now }, sleep: async function () {}, ...extra }) },
     media(id) { return database.sqlite.prepare('SELECT * FROM media WHERE id = ?').get(id) },
     count() { return database.sqlite.prepare('SELECT count(*) AS n FROM media').get().n }
@@ -269,4 +269,27 @@ test('the export keeps only the top N while streaming, and ratings commit in bat
   var ratings = await db.run('imdb-ratings')
   assert.deepEqual([ratings.ok, ratings.updated], [true, 5001])
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM media WHERE rating = 6').get().n, 5001)
+})
+
+test('the daemon runs due jobs, slices tmdb-initial until done, retries only failures and skips the backup hour', async function (t) {
+  var { tick, dueJobs } = await import('./sync.mjs')
+  var db = setup(t, {
+    'movie_ids': function () { return exportFile([1, 2, 3].map(function (id) { return { id: id, popularity: id, video: false, adult: false } })) },
+    'tv_series_ids': function () { return exportFile([{ id: 9, popularity: 1 }]) },
+    '/3/movie/(\\d+)\\?': function (m) { return detail('movie', +m[1]) },
+    '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) },
+    'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) },
+    'wikidata': function () { return { results: { bindings: [] } } }
+  })
+  function deps(at) { return { fetch: db.fetch, env: { TMDB_API_KEY: 'k' }, now: function () { return at }, sleep: async function () {}, slice: 2 } }
+  var all = ['tmdb-initial', 'tmdb-changes', 'imdb-ratings', 'wikidata', 'prune']
+  var backup = new Date(2026, 11, 18, 4, 30).getTime(), noon = new Date(2026, 11, 18, 12, 0).getTime()
+  assert.deepEqual(await tick(db.sqlite, deps(backup)), [])
+  assert.equal(db.calls.length, 0)
+  var first = await tick(db.sqlite, deps(noon))
+  assert.deepEqual(first.map(function (r) { return r.job }), ['tmdb-initial', 'tmdb-initial', ...all.slice(1)])
+  assert.deepEqual([first[0].done, first[1].done, db.count()], [false, true, 4])
+  assert.equal(first.find(function (r) { return r.job === 'tmdb-changes' }).ok, false) // trending/changes answer 404 here
+  assert.deepEqual(dueJobs(db.sqlite, noon + 3600000), ['tmdb-changes'])
+  assert.deepEqual(dueJobs(db.sqlite, noon + 25 * 3600000), all) // after a long power-off everything is due at start
 })

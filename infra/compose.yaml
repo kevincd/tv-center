@@ -24,7 +24,7 @@ services:
       driver: local
 
   api:
-    build:
+    build: &api-build
       context: ../backend
       dockerfile: Dockerfile
       additional_contexts:
@@ -36,6 +36,7 @@ services:
       DB_PATH: /data/tv-center.sqlite
       PORT: 8787
       READ_ONLY: ${API_READ_ONLY:-0}
+      OMDB_API_KEY: ${OMDB_API_KEY:-}
       ALLOWED_ORIGINS: "${API_ALLOWED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000,http://localhost:8080,http://127.0.0.1:8080,http://${PI_IP}:8080,http://tv-center.local:8080,https://${PUBLIC_HOST:-},null,file://}"
     volumes:
       - type: bind
@@ -49,6 +50,30 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+    logging:
+      driver: local
+
+  # Catalog sync daemon: due jobs at start and hourly (catch-up after power-off), paused 04:00-04:59 local for the backup.
+  sync:
+    build: *api-build
+    restart: unless-stopped
+    init: true
+    command: ["node", "sync.mjs"]
+    environment:
+      DB_PATH: /data/tv-center.sqlite
+      TZ: ${TZ:-Europe/Madrid}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      # Measured peak RSS ~107 MB with these limits (CATALOG-SYNC-PLAN.md, phase 2).
+      NODE_OPTIONS: --max-semi-space-size=1 --max-old-space-size=48
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    depends_on:
+      api:
+        condition: service_healthy # api applies migrations first; two migrators could race
     logging:
       driver: local
 

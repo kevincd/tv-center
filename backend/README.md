@@ -177,11 +177,12 @@ from validated hashes; missing/unverified IMDb associations are omitted. An unkn
 title returns 404, upstream failure returns a retryable Spanish 502. An empty list
 means no verified releases, not necessarily that no torrents exist anywhere.
 
-## Catalog sync (CLI; not scheduled or served yet)
+## Catalog sync (CLI and Pi daemon; not served yet)
 
 Plan and status: `CATALOG-SYNC-PLAN.md`. Providers and field mapping: `providers.json`.
 Keys come from the environment (`TMDB_API_KEY`; `OMDB_API_KEY` is used from phase 4).
-Run against a copy or after a verified backup:
+`node sync.mjs` with no arguments is the daemon the Pi `sync` service runs (`infra/README.md` → Catalog sync).
+Run single jobs against a copy or after a verified backup:
 
 ```sh
 set -a; . ../infra/.env; set +a
