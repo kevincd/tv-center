@@ -184,7 +184,7 @@ Decisions (user, 2026-12-18; evidence from `api-catalog-20261218T120315Z.sqlite`
 - `tmdb-initial-queue` is deleted once the queue is finished; the cursor keeps `total` for the 7-day reload rule.
 - Pi offline during the session (power): the "before" p95 is taken from the deployed version before updating.
 
-Status: **implemented and verified locally 2026-12-18; not committed/deployed** (Pi offline since ~16:30, power).
+Status: **deployed to the Pi 2026-12-18 (`17fc9f7`)**. The Pi was offline ~16:30-18:43 CET (power) and was rebooted by the user.
 - `npm test` 45/45: two new HTTP tests (paging by popularity, `next`, legacy list unchanged and without Cinemeta for
   stored posters, `title_es` search, Spanish genres, featured order/filter, validation; OMDb no key / fresh / 30-day and
   7-day TTL / cap / HTTP error stops the day / refusal stops the day / not found stored as `{}` / `extra.wikidata` kept).
@@ -194,9 +194,13 @@ Status: **implemented and verified locally 2026-12-18; not committed/deployed** 
   featured movies 58; `name=vengadores` 18 matches by Spanish title; OMDb for tt0133093 stored RT 83 % / Metacritic 73;
   `/api/media` 250 items, 0 Cinemeta requests (was up to 250), 206 KB. Workstation p95: `/api/media` 4 ms, `page=1` 7 ms,
   `page=500` 64 ms, `name=star&page=1` 7 ms, featured 2 ms, detail 1 ms. Compose `api` image builds and loads.
-- Pending: commit; on the Pi (after a verified backup) p95 of `/api/media` with the deployed version, then
-  `up -d --build api sync`, p95 again, one OMDb detail, `docker compose logs sync` shows no `wikidata`, and
-  `tmdb-initial-queue` row gone after the next `tmdb-initial` run. Phase 3's 04:20 backup check is still open.
+- Pi deploy: backup `api-pre-phase4-20261218T183320Z.sqlite` (copied to the workstation, sha256 matches, integrity ok,
+  profiles 2 / lists 5 / progress 8 / media 68,930); pulled `1a85d4a` → `17fc9f7` (also applies `0006_torrents.sql` from
+  `a7e0246`), `up -d --build api sync` 24 s; counts unchanged afterwards. p95 on the Pi (20 requests, via Nginx on the Pi):
+  `/api/media` **8.09 s → 0.057 s** (p50 1.52 s → 0.044 s), `name=star` 2.49 s → 0.52 s, detail 0.011 s → 0.008 s;
+  new: `page=1` 0.060 s, `page=500` 0.46 s, featured 0.027 s. Matrix detail served OMDb data (quota `omdb` used 1).
+- Still to check: `tmdb-initial-queue` row (720 KB) is deleted at the next `tmdb-initial` run (due ~2026-12-19 12:39 CET);
+  the stale `wikidata` `sync_state` row is harmless (no job reads it); phase 3's 04:20 backup check.
 
 ## Phase 5 — Frontend: paging, Destacados, Spanish data, attribution
 - `frontend/src/media.js` (`page`, featured), `app.jsx` (page state), Destacados row with `TitleCard`
@@ -240,8 +244,8 @@ added titles and DB size on a production copy; sample of 20 titles with torrents
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Phase 4 is implemented locally (status in its section): commit if not done, deploy to the Pi with the before/after p95
-when it is back online, close phase 3's 04:20 backup check, then phase 5 (frontend) or phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+Phase 4 is deployed (status in its section). Close its two checks and phase 3's 04:20 backup check, then phase 5
+(frontend) or phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).
