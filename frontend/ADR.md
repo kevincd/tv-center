@@ -80,6 +80,45 @@ No runtime dependencies, storage keys or player contracts change. Revert this
 frontend commit to return to the direct torrent default; the additive backend
 catalog can remain deployed. Backend phase/release evidence lives in MEDIA-PLAN.md.
 
+## Streaming-style UI redesign (phases 0-8, 2026-12-16)
+
+Decided (owner's phased spec `Prompt por fases — rediseño TV Center.md`, one `feat(ui): fase N` commit per phase,
+each reviewed before the next): replace the 9-control top bar with a streaming-style interface **without losing any
+function and without changing existing logic** (API calls, profiles, URL playback, filters, downloaded marks); only
+presentation changes unless a logic change was proposed first. Same stack, no UI libraries.
+- Single dark theme from CSS tokens (colors, Inter/Space Grotesk local fonts, 4 px spacing, radii, 40/44 px controls,
+  SVG icons, 4.5:1 contrast); no hand-written values outside the tokens (phase 1).
+- Sticky header: sections Inicio/Películas/Series/Mi lista/Descargados, title search, play URL/magnet dialog,
+  settings (source, custom sources, view) and profile menu; every old control has a new place (phase 2).
+- Filter bar: type segment, genre chips, Idioma/Calidad/Orden; "Seeds ≥" moves to Ajustes and applies to the title's
+  sources; filter state lives in the URL so Back and links work (phase 3).
+- One `TitleCard` with quality/language/rating badges and a Visto toggle that reuses the downloaded-mark logic;
+  the card's "Ver torrents" button is removed, sources live in the drawer (phase 4).
+- Continuar viendo: per-profile progress shared through the API (new progress DELETE route), up to 6 items,
+  resume from the saved position, saved every 15 s, > 90 % marks Visto and series move to the next episode (phase 5).
+- `TitleDrawer` (`?titulo=`) replaces the torrents screen: focus trap, Back/Esc closes, sources ranked by the
+  profile's language/quality then seeds, first one "Recomendada"; `parseReleaseName` is pure and tested (phase 6).
+- Tablet/phone layouts: icon header, "Filtros" bottom sheet, bottom navigation, 3-column grid, 44 px targets;
+  desktop and TV unchanged (phase 7).
+- Accessibility and stability: 10-minute in-memory caches, skeletons and retryable errors, announced result counts,
+  undoable toasts, reserved layout space (desktop CLS 0.865 → 0.001), visible copy says "fuente" not "torrent" (phase 8).
+TV remote follow-ups (explicit input editing, exit confirmation, selectors, direct playback) are in `UX-PLAN.md`.
+Rollback: revert the phase commits from the newest (`48c1b06`) back to `1ea1035`; storage keys and API contracts
+are unchanged except the additive progress DELETE route.
+
+## Paged catalog, Destacados and stored title data (catalog sync phase 5, 2026-12-18)
+
+Replaces part of "IMDb-first media browsing": the IMDb catalog now asks `GET /api/media?page=N` (60 per page, TMDB
+popularity order) and "Cargar más" appends pages, so the default "Orden" becomes **Populares** (server order) instead
+of the client-side "Mejor valoradas"; other orders and genres act only on the loaded pages (server-side filters are a
+future proposal). Destacados is one row of the first 20 `GET /api/media/featured` titles (TMDB weekly trending, user
+choice: popularity only), shown only in the catalog view without a search. Cards and the title drawer use the API's
+Spanish title/overview, genres, stored poster/backdrop and OMDb data; Cinemeta remains only for episodes, runtime,
+legacy rows and Continuar viendo artwork. TMDB/OMDb attribution is in the catalog footer (TMDB terms). Remote order:
+Continuar viendo → Destacados → grid → Cargar más; after loading, focus moves to the first new card.
+Pages stays static (no API calls there). Rollback: revert `0ae3fa8`; the API keeps serving the legacy list without
+`page`. Evidence: `backend/CATALOG-SYNC-PLAN.md` → Phase 5.
+
 ## Separate deployment configuration
 
 Accepted by the request for remote, Pi and TV configuration and the owner's

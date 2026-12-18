@@ -25,6 +25,9 @@ the files your change affects (table below); open source files only for the deta
 | Languages (labels, markers, empty-search terms) | `backend/languages.mjs`; `frontend/AGENTS.md` → Catalog search |
 | RarBg DNS fallback | `frontend/AGENTS.md` → Catalog search; `backend/AGENTS.md` → RarBg proxy |
 | Docker, Nginx, Pi, public access (DuckDNS/HTTPS) | `infra/AGENTS.md` |
+| IMDb catalog, Destacados, paging, OMDb details | `frontend/AGENTS.md` → IMDb media catalog; `backend/AGENTS.md` → Media |
+| Catalog sync jobs (TMDB, IMDb, Russian titles) | `backend/AGENTS.md` → Media; plan `backend/CATALOG-SYNC-PLAN.md`; `infra/AGENTS.md` → `sync` |
+| Verified torrent audio/subtitle languages | `backend/AGENTS.md` → Torrent probes; plan `backend/TORRENT-PROBE-PLAN.md` |
 | Samsung Tizen app packaging/install | `tizen/README.md`; `frontend/AGENTS.md` → Remote navigation and dialogs, Player |
 
 Human guides (setup steps) are each folder's `README.md`; decisions and rollbacks are in each `ADR.md`.
@@ -85,5 +88,7 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 
 ## Known limitations (global)
 - Profiles, lists and custom sources are shared without authentication: any visitor can change them.
-- No pagination: one page per source, capped at 250 cards. The same title can appear once per torrent.
+- Direct torrent sources have no pagination: one page per source, capped at 250 cards; the same title can appear
+  once per torrent. The IMDb catalog (Pi API) pages by 60; on GitHub Pages it is unavailable (no API).
+- IMDb catalog titles open with sources only when RarBg indexes a torrent with their IMDb id.
 - These are public torrent indexes; the content is the source's and the user's responsibility.
