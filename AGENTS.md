@@ -60,12 +60,14 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   `sourceInput` in the Worker, `searchCustom` in `catalog.js`.
 - **API base**: `apiBase` in `frontend/config/remote.js`, `rpi.js` (`location.origin`, proxied by the Pi's Nginx `/api/`),
   `tv.js`; localhost uses `http://localhost:8787`.
-  Pi API origins are configured by Compose `ALLOWED_ORIGINS`; packaged TV uses the Pi LAN API.
+  Pi API origins are configured by Compose `ALLOWED_ORIGINS`; packaged TV uses the Pi LAN API,
+  or the public host with Basic auth (LoginDialog) when built with `TV_CENTER_URL` (`tizen/README.md`).
   Pages has an empty API base. `backend/wrangler.jsonc` applies only to the retained Worker.
 - **TorrServer base**: configured per platform in `frontend/config/*.js`: Pi `/torrent`, remote empty,
   TV absolute Pi proxy. A valid URL stored per browser takes priority; HTTPS pages need HTTPS/CORS.
 - **Browser storage keys** (never rename): `tv-center-profile:<apiBase>`, `tv-center-torrserver`,
-  `tv-center-continue:<profile id>` (`'1'` when that profile last had Continuar viendo items; reserves its skeleton).
+  `tv-center-continue:<profile id>` (`'1'` when that profile last had Continuar viendo items; reserves its skeleton),
+  `tv-center-auth:<apiBase>` (`Basic …` header saved by LoginDialog; sent only to that origin).
 
 ## Verify
 - Frontend: `cd frontend && npm ci && npm test && npm run build` (Node.js 24+).

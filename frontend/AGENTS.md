@@ -159,7 +159,10 @@ Business rules:
 
 Implementation details:
 - `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
-  errors become `No se pudo conectar al servicio de usuarios…`.
+  errors become `No se pudo conectar al servicio de usuarios…`. A 401 (packaged app behind the public Basic-auth
+  entry) dispatches `tv-center-login`, which opens `LoginDialog` (`#ldlg`); it saves the header with `saveLogin`
+  (`src/media.js`), checks `/api/languages` and reloads. `authFor` adds it to API and TorrServer requests only for
+  the configured `apiBase` origin.
 - `selectProfile` bumps `profileReq` so late responses for another profile are ignored.
 - `toggleList(name)` compares hashes in lowercase; when adding it first builds the entry with
   `libraryItem(item, { source, lang, wiki })` (existing fields win, so re-saving a list item keeps its source;
@@ -281,7 +284,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   the last grid row reaches `#more`, Up from `#more` returns to the last card.
   Native selectors keep their platform keys. Text inputs keep Left/Right while editing.
   Body focus recovers to Search on an arrow/Enter; TV initial focus is Search. Key-code-only remotes work.
-- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
+- Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#ldlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
   Inside, TV arrows follow the same spatial rules within the topmost dialog. Tab (all platforms) and
   desktop arrows cycle `button:not(:disabled), input, select:not(:disabled), a[href], video` with wraparound;
   Left/Right stay native in editable inputs. Native selectors keep their platform

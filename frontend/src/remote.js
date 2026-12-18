@@ -21,7 +21,7 @@ export function remoteKey (e, closeDialog, requestExit) {
   if (e.defaultPrevented) return
   var $ = function (selector) { return document.querySelector(selector) }
   var key = { 13: 'Enter', 27: 'Escape', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 10009: 'Escape', 10252: 'MediaPlayPause' }[e.keyCode] || e.key
-  var dialog = $('#selectdlg') || $('#xdlg') || $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg') || $('#fsheet') || $('#hpanel')
+  var dialog = $('#selectdlg') || $('#ldlg') || $('#xdlg') || $('#vdlg') || $('#pdlg') || $('#sdlg') || $('#tdlg') || $('#mdlg') || $('#fsheet') || $('#hpanel')
   if (!dialog && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (key === 'k' || key === 'K')) {
     e.preventDefault()
     $('#q').focus()

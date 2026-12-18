@@ -165,7 +165,7 @@ export default {
     if (origin) headers['Access-Control-Allow-Origin'] = origin
     if (request.method === 'OPTIONS') {
       headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
-      headers['Access-Control-Allow-Headers'] = 'Content-Type'
+      headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
       headers['Access-Control-Max-Age'] = '86400'
       return new Response(null, { status: 204, headers: headers })
     }

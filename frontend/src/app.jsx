@@ -1,4 +1,5 @@
 import { ExitDialog } from './components/ExitDialog.jsx'
+import { LoginDialog } from './components/LoginDialog.jsx'
 import { Input } from './components/Input.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { FilterBar } from './components/FilterBar.jsx'
@@ -51,7 +52,7 @@ function App () {
   var [server, setServer] = useState(rememberedServer)
   var [download, setDownload] = useState(null), [removed, setRemoved] = useState(0)
   var [view, setView] = useState('catalog'), [torrent, setTorrent] = useState(null)
-  var [exitOpen, setExitOpen] = useState(false)
+  var [exitOpen, setExitOpen] = useState(false), [loginOpen, setLoginOpen] = useState(false)
   var [sheet, setSheet] = useState(false) // phone filter sheet
   var [toast, setToast] = useState(null), latest = useRef({}) // latest: current toggleList/saveProgress for Deshacer
   var [panel, setPanel] = useState(''), [resume, setResume] = useState(null) // resume: Continuar viendo entry in the options panel
@@ -234,6 +235,11 @@ function App () {
     })
   }
   useEffect(function () {
+    function openLogin () { setLoginOpen(true) }
+    window.addEventListener('tv-center-login', openLogin)
+    return function () { window.removeEventListener('tv-center-login', openLogin) }
+  }, [])
+  useEffect(function () {
     if (apiBase) api('/api/sources').then(function (data) { setSources(data.sources) }).catch(function () {})
     if (apiBase) api('/api/languages').then(function (data) {
       if (!data.languages || typeof data.languages !== 'object') return
@@ -338,6 +344,7 @@ function App () {
     function onKey (event) {
       remoteKey(event, function (id) {
         if (id === 'selectdlg') document.querySelector('#selectcancel').click()
+        else if (id === 'ldlg') setLoginOpen(false)
         else if (id === 'xdlg') setExitOpen(false)
         else if (id === 'vdlg') setPlayer(null)
         else if (id === 'pdlg') setProfileOpen(false)
@@ -491,6 +498,7 @@ function App () {
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
     </div>}</main>}
     {unverified.length > 0 && <details className="container"><summary>Revisar fuentes sin verificar ({unverified.length})</summary>{unverified.map(function (item) { return <Button key={item.id} onClick={function () { setTorrent(item) }}>{item.title}</Button> })}</details>}
+    {loginOpen && <LoginDialog onClose={function () { setLoginOpen(false) }} />}
     {exitOpen && <ExitDialog onClose={function () { setExitOpen(false) }} />}
     <Toast toast={toast} onClose={function () { setToast(null) }} />
     <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}

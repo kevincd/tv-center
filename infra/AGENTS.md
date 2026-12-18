@@ -29,7 +29,8 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 ## `compose.public.yaml` (optional public access)
 - Adds host port 443 (IPv4 and IPv6) to `web`, renders `public.conf.template` with `PUBLIC_HOST` (nginx image
   envsubst at container start, so recreate `web` after changing it), mounts `./htpasswd` and `./lego/certificates`.
-- `public.conf.template`: TLS + basic auth on everything, then proxies to `127.0.0.1:80`, so every LAN route
+- `public.conf.template`: TLS + basic auth on everything except CORS `OPTIONS` preflights (no credentials by spec;
+  the packaged TV sends `Authorization`, allowed by the API and `torrent-cors.conf`), then proxies to `127.0.0.1:80`, so every LAN route
   and method limit applies unchanged. Add new routes to `nginx.conf` only.
 - `lego` (profile `tools`, run on demand): Let's Encrypt via DuckDNS DNS-01; no port 80 is opened.
 - `htpasswd` and `lego/` are git-ignored secrets.

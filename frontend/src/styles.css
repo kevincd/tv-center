@@ -47,16 +47,16 @@
   button:disabled, select:disabled { opacity: .5; cursor: default }
   #account-status { color: var(--muted); font-size: 16px; min-height: 1.4em } /* reserved: status text appearing must not shift the grid */
   .brand-title { margin: 0; font: inherit }
-  #tstatus, #pstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
+  #tstatus, #pstatus, #lstatus { color: var(--muted); font-size: 16px; min-height: 1.3em }
   #tdlg button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover) }
-  #pdlg, #sdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
-  #pdlg.open, #sdlg.open { display: flex }
-  #pdlg form, #sform { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
-  #pdlg input, #sform input { width: 100%; max-width: none }
+  #pdlg, #ldlg, #sdlg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 6; align-items: center; justify-content: center; padding: 40px }
+  #pdlg.open, #ldlg.open, #sdlg.open { display: flex }
+  #pdlg form, #lform, #sform { background: var(--surface); border-radius: var(--radius-md); padding: 24px; max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 16px }
+  #pdlg input, #lform input, #sform input { width: 100%; max-width: none }
   #sform { max-height: 90vh; overflow-y: auto; gap: 10px }
   #sform label { flex-direction: column; align-items: stretch }
   .source-name { flex: 1; overflow-wrap: anywhere }
-  #pdlg .row, #sform .row { display: flex; flex-wrap: wrap; gap: 12px }
+  #pdlg .row, #lform .row, #sform .row { display: flex; flex-wrap: wrap; gap: 12px }
   #vdlg { position: fixed; inset: 0; background: var(--player-overlay); display: none; z-index: 7; align-items: center; justify-content: center; padding: 24px }
   #vdlg.open { display: flex }
   #vform { background: var(--surface); border-radius: var(--radius-md); padding: 20px; width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 12px }
@@ -93,8 +93,8 @@
     label select { flex: 1; width: 100% }
     #downloads-config { padding-left: 12px; padding-right: 12px }
     #grid:not(.container) { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 12px }
-    #tdlg, #pdlg, #sdlg, #vdlg { padding: 8px }
-    #tdlg .box, #pdlg form, #sform, #vform { padding: 16px }
+    #tdlg, #pdlg, #ldlg, #sdlg, #vdlg { padding: 8px }
+    #tdlg .box, #pdlg form, #lform, #sform, #vform { padding: 16px }
     #tdlg .row > * { flex: 1 1 40%; text-align: center }
   }
 

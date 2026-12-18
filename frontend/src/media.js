@@ -24,3 +24,20 @@ export function mediaPath (type, query, page) {
 export function featuredPath (type) {
   return '/api/media/featured' + (type !== 'all' ? '?type=' + type : '')
 }
+
+// Packaged app behind the public Basic-auth entry (LoginDialog): only the configured API origin receives the login.
+function loginKey () {
+  var config = typeof window === 'object' && window.tvCenterConfig
+  return config && config.apiBase ? 'tv-center-auth:' + config.apiBase : ''
+}
+export function authFor (url) {
+  var key = loginKey(), auth = ''
+  try { auth = key && url.indexOf(key.slice(15) + '/') === 0 && localStorage.getItem(key) } catch (_) {}
+  return auth ? { Authorization: auth } : {}
+}
+export function saveLogin (user, password) {
+  try {
+    if (user) localStorage.setItem(loginKey(), 'Basic ' + btoa(unescape(encodeURIComponent(user + ':' + password))))
+    else localStorage.removeItem(loginKey())
+  } catch (_) {}
+}

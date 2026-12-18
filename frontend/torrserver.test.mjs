@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inspectMetadata, pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
+import { saveLogin } from './src/media.js'
 
 const hash = '0123456789abcdef0123456789abcdef01234567'
 const base = 'http://pi.test:8080/torrent'
@@ -279,4 +280,22 @@ test('episode playback distinguishes release tags from ranges and rejects ambigu
 test('metadata inspection requires an explicitly configured server before network traffic', async () => {
   globalThis.fetch = () => assert.fail('unconfigured inspection reached network')
   await assert.rejects(inspectMetadata('', { id: hash, magnet }), /Configura la dirección/)
+})
+
+test('a saved login goes only to the configured API origin and can be cleared', async () => {
+  const headers = [], stored = {}
+  globalThis.window = { tvCenterConfig: { apiBase: 'https://tv.example', torrServerBase: 'https://tv.example/torrent' } }
+  globalThis.localStorage = { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value }, removeItem: key => { delete stored[key] } }
+  globalThis.fetch = async (url, options) => { headers.push(options.headers); return { ok: true, json: async () => [] } }
+  try {
+    saveLogin('tv', 'contraseña')
+    assert.deepEqual(Object.keys(stored), ['tv-center-auth:https://tv.example'])
+    await torrRequest('https://tv.example/torrent', 'list')
+    await torrRequest('https://tv.example.evil/torrent', 'list')
+    await torrRequest(base, 'list')
+    saveLogin('', '')
+    await torrRequest('https://tv.example/torrent', 'list')
+  } finally { delete globalThis.window; delete globalThis.localStorage }
+  const json = { 'Content-Type': 'application/json' }
+  assert.deepEqual(headers, [{ ...json, Authorization: 'Basic ' + Buffer.from('tv:contraseña').toString('base64') }, json, json, json])
 })

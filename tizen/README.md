@@ -115,6 +115,21 @@ permit other local files and opaque-origin pages; they do not identify TV Center
 Port 8080 stays trusted-LAN only. Family web access from outside uses the Pi HTTPS
 entry with Basic auth. Verify actual Origin and requests with the TV Web Inspector.
 
+### Public build (any network)
+
+To use the public HTTPS entry instead, build with its origin (it goes only into the
+uncommitted `tizen/dist` and WGT, never into git):
+
+```sh
+TV_CENTER_URL=https://<name>.duckdns.org npm run build:tizen --prefix frontend
+```
+
+On first start the API answers 401 and **Iniciar sesión** asks for the Basic-auth user and
+password (Back or Cancelar closes it; the catalog's public sources keep working). They are
+saved on the TV and sent only to that origin; a later 401 (changed password) asks again.
+**Video and subtitles do not play this way**: the TV player cannot send the Basic-auth
+header (`infra/ADR.md`).
+
 ## Verification and rollback
 
 Unit tests cover spatial rows and columns, edges, incomplete rows, hidden/disabled

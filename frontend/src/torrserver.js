@@ -1,4 +1,4 @@
-import { mediaUrl } from './media.js'
+import { authFor, mediaUrl } from './media.js'
 
 export function torrServerUrl (value, pageUrl) {
   var url = new URL(mediaUrl(value, pageUrl))
@@ -50,7 +50,7 @@ export async function torrRequest (base, action, item) {
   try {
     var response = await Promise.race([fetch(base + path, {
       method: get ? 'GET' : 'POST',
-      headers: get ? {} : { 'Content-Type': 'application/json' },
+      headers: Object.assign(get ? {} : { 'Content-Type': 'application/json' }, authFor(base + path)),
       body: get ? undefined : JSON.stringify(body),
       cache: 'no-store', signal: controller ? controller.signal : undefined
     }), timeout])

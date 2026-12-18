@@ -1,4 +1,10 @@
 # Public HTTPS entry (compose.public.yaml). Rendered by the nginx image's envsubst at container start.
+# CORS preflights carry no credentials by spec; the packaged TV app sends Basic auth on the real request.
+map $request_method $public_auth {
+    OPTIONS off;
+    default "TV Center";
+}
+
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
@@ -9,7 +15,7 @@ server {
     ssl_certificate_key /etc/nginx/certs/${PUBLIC_HOST}.key;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    auth_basic "TV Center";
+    auth_basic $public_auth;
     auth_basic_user_file /etc/nginx/htpasswd;
 
     # Reuse every LAN route and its method limits after authentication.

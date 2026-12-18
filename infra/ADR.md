@@ -172,3 +172,20 @@ unaffected and the synced rows stay until phase 4 serves them.
 
 Phase 6 (2026-12-18): `sync` gets the same 1.1.1.1/1.0.0.1 DNS as `api`, because the `russian-titles` job queries
 the torrent index the ISP DNS hides (`backend/ADR.md` → Russian titles only with torrents). Rollback: remove the line.
+
+## Packaged TV app through the public entry (2026-12-18)
+
+Decided (user): the Tizen WGT can target the public HTTPS host (`TV_CENTER_URL` at build time, never committed). A 401
+from the API opens a login dialog; the Basic-auth header is saved on the device (`tv-center-auth:<apiBase>`), never in
+the WGT. `fetch` sends `Authorization` only to that origin, so
+`OPTIONS` preflights skip auth in `public.conf.template` (they return no data) and the API/TorrServer CORS allow the header.
+
+Known limit accepted by the user: `<video>`/subtitle URLs cannot carry the header, so playback through the public
+host fails; catalog, profiles, lists and TorrServer requests work. Changing `htpasswd` revokes every device;
+each one then asks to log in again.
+
+Discarded: password embedded in the WGT (first version; replaced by the login), secret path prefix (plays video;
+user preferred the password), hosted web app (reverses the
+no-hosted-scripts decision; Tizen auth prompt and remote keys unverified), credentials in URLs (blocked by Chromium).
+
+Rollback: rebuild the WGT without `TV_CENTER_URL`; revert the `map` in `public.conf.template` and recreate `web`.
