@@ -125,7 +125,7 @@ Verification on the Pi after a verified backup: initial load progress, time, pea
 DB size; kill mid-run → resumes; reboot with an old `last_success` → runs at start; `/api/profiles`
 responsive during sync; 04:20 backup still valid. Commit + deploy.
 
-Status: **implemented and verified locally (2026-12-18); Pi verification and deploy pending.**
+Status: **deployed to the Pi 2026-12-18 (`2cf9d8e`); initial load running.**
 - `sync.mjs` with no args = daemon: `dueJobs` (never succeeded or > 24 h) at start and every hour; `tick` runs them
   in job order, `tmdb-initial` in 1,000-title slices back to back until done; starts nothing at local hour 4
   (`TZ`, default `Europe/Madrid`; host backup cron 04:20). Failed jobs retry the next hour.
@@ -135,8 +135,15 @@ Status: **implemented and verified locally (2026-12-18); Pi verification and dep
   `api-player-20261217-250.sqlite` with real key: RSS 72-74 MB during `tmdb-initial`; first slice 145 s incl. export
   (≈ 3 h for 75k at this rate); `docker kill` at cursor 1120 → restart resumed from 1120 (1300 after 30 s, export not
   re-downloaded); `docker stop` exits at once (143); integrity ok, profiles/lists/progress unchanged.
-- Pending on the Pi (needs the user's go): verified backup, `.env` keys, pull (Pi is at `6f71286`, schema 0004 →
-  0005 on `api` start), `up -d --build api sync`, then the checks above.
+- Pi (backup `api-pre-sync-20261218T083911Z.sqlite`, copied to the workstation, integrity ok): keys added to
+  `infra/.env`, pulled `6f71286` → `2cf9d8e`, `up -d --build api sync` (22 s). `api` applied `0005`; profiles 2,
+  lists 5, progress 8 unchanged. `tmdb-initial` ≈ 7.5 titles/s (1,000-title slice 194 s incl. export → ≈ 2.8 h for
+  75k); `sync` RSS 113 MB, peak 122 MB (Pi has no cgroup memory stats: read `/proc/<pid>/status`); `/api/profiles`
+  ~10 ms during the load. `docker compose kill sync` at cursor 1360 → restart resumed (1660 after 45 s). Manual
+  `backup.mjs` while sync writes: verified. The Pi had rebooted ~3 min before the deploy (throttled=0x50000: past
+  undervoltage), not caused by it.
+- Still to check: initial load completion time and DB size, first run of the other jobs, the next 04:20 cron
+  backup (`backups/backup.log`) and that nothing started 04:00-04:59 (`docker compose logs sync`).
 
 ## Phase 4 — API: paging, enriched data, featured, OMDb on demand
 - `GET /api/media` accepts `page` (≥ 1) → fixed page + `next`. Without `page`: identical to today. Items
@@ -175,7 +182,7 @@ requests; WGT on the TV. Commit + push + Pages check.
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Phase 3 code is committed; finish its Pi verification and deploy (status above), then phase 4. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+Phase 3 is deployed; close its remaining checks (status above), then start phase 4. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).
