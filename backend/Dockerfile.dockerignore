@@ -1,9 +1,11 @@
 **
 !*.mjs
 *.test.mjs
+!providers.json
 !migrations/
 migrations/**
 !migrations/*.sql
 !scripts/
 scripts/**
 !scripts/migrate-pi.mjs
+!scripts/import-imdb.mjs

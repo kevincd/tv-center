@@ -1,0 +1,247 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { openDatabase } from './sqlite.mjs'
+import { runJob, tmdbRow } from './catalog-sync.mjs'
+
+function fixture(name) { return readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8') }
+var movie = JSON.parse(fixture('tmdb-movie-detail.json')), series = JSON.parse(fixture('tmdb-tv-detail.json'))
+var now = Date.parse('2026-12-18T10:00:00Z')
+
+// Synthetic detail for TMDB id n: IMDb tt00000n, except ids listed in `noImdb`.
+function detail(type, id, noImdb = []) {
+  var base = { id: id, popularity: 1000 - id, genres: [{ id: 18, name: 'Drama' }], external_ids: { imdb_id: noImdb.includes(id) ? null : 'tt' + String(id).padStart(7, '0') } }
+  return type === 'movie' ? { ...base, title: 'Movie ' + id, original_title: 'Movie ' + id, release_date: '2001-02-03' } : { ...base, name: 'Show ' + id, original_name: 'Show ' + id, first_air_date: '2002-03-04' }
+}
+
+function setup(t, routes = {}) {
+  var directory = mkdtempSync(join(tmpdir(), 'catalog-sync-'))
+  var database = openDatabase(join(directory, 'db.sqlite'))
+  t.after(function () { database.close(); rmSync(directory, { recursive: true }) })
+  var calls = []
+  async function fetcher(url, options) {
+    url = String(url)
+    calls.push(url)
+    for (var pattern in routes) {
+      var match = url.match(new RegExp(pattern))
+      if (match) {
+        var body = await routes[pattern](match, options)
+        if (body instanceof Response) return body
+        return new Response(Buffer.isBuffer(body) ? body : JSON.stringify(body))
+      }
+    }
+    return new Response('{}', { status: 404 })
+  }
+  return {
+    sqlite: database.sqlite, calls: calls,
+    run(job, extra = {}) { return runJob(database.sqlite, job, { fetch: fetcher, env: { TMDB_API_KEY: 'k' }, now: function () { return now }, sleep: async function () {}, ...extra }) },
+    media(id) { return database.sqlite.prepare('SELECT * FROM media WHERE id = ?').get(id) },
+    count() { return database.sqlite.prepare('SELECT count(*) AS n FROM media').get().n }
+  }
+}
+
+function insert(sqlite, id, extra = {}) {
+  var row = { id: id, title: id, original_title: id, type: 'movie', year: 2000, rating: 5, votes: 10, ...extra }
+  sqlite.prepare('INSERT INTO media (' + Object.keys(row).join(', ') + ') VALUES (' + Object.keys(row).map(function () { return '?' }).join(', ') + ')').run(...Object.values(row))
+}
+
+function exportFile(lines) { return gzipSync(lines.map(function (l) { return JSON.stringify(l) }).join('\n') + '\n') }
+
+test('TMDB details map to media rows with Spanish texts, English title and image paths only', function () {
+  var row = tmdbRow('movie', movie)
+  assert.deepEqual(row, {
+    id: 'tt21357150', tmdb_id: 1003596, type: 'movie', title: 'Avengers: Doomsday', original_title: 'Avengers: Doomsday', year: 2026,
+    title_es: 'Vengadores: Doomsday', overview: movie.translations.translations[1].data.overview,
+    poster: '/jzPwsojjFStf5lR5Nm07w2hH56G.jpg', backdrop: '/tXNt66khUBZcusc22INKCeGRr4l.jpg', genres: '[878,28,12]',
+    popularity: 1326.3147, release_date: '2026-12-16'
+  })
+  var show = tmdbRow('series', series)
+  assert.equal(show.id, 'tt47723123')
+  assert.equal(show.title, 'Eshref Tek')
+  assert.equal(show.original_title, 'Eşref Tek')
+  assert.equal(show.title_es, null)
+  assert.equal(show.overview, series.overview) // no Spanish overview → English
+  assert.equal(show.year, 2026)
+})
+
+test('TMDB invalid entries are rejected or cleaned', function () {
+  assert.equal(tmdbRow('movie', { ...movie, adult: true }), null)
+  assert.equal(tmdbRow('movie', { ...movie, softcore: true }), null)
+  assert.equal(tmdbRow('movie', { ...movie, external_ids: { imdb_id: 'nm123' } }), null)
+  assert.equal(tmdbRow('movie', { ...movie, title: 'Bad\u0007title' }), null)
+  var row = tmdbRow('movie', { ...movie, poster_path: 'https://evil.example/x.jpg', backdrop_path: '/../x.jpg', release_date: 'soon', popularity: -1,
+    genres: [{ id: 'x' }, null, { id: 5 }], translations: { translations: [{ iso_639_1: 'es', data: { title: 'Línea\nuno', overview: 'x'.repeat(5000) } }] } })
+  assert.equal(row.poster, null)
+  assert.equal(row.backdrop, null)
+  assert.equal(row.release_date, null)
+  assert.equal(row.year, null)
+  assert.equal(row.popularity, null)
+  assert.equal(row.genres, '[5]')
+  assert.equal(row.title_es, 'Línea uno')
+  assert.equal(row.overview, movie.overview)
+})
+
+test('tmdb-initial loads the export by popularity, skips video/adult, and resumes after an interruption', async function (t) {
+  var movies = [{ id: 31975, popularity: 99, video: true, adult: false }, { id: 77, popularity: 50, adult: true }]
+  for (var id = 1; id <= 30; id++) movies.push({ id: id, popularity: 100 - id, video: false, adult: false })
+  var fail = true, details = 0
+  var db = setup(t, {
+    'movie_ids_12_17_2026': function () { return exportFile(movies) },
+    'tv_series_ids_12_17_2026': function () { return exportFile([{ id: 500, popularity: 3 }]) },
+    '/3/movie/(\\d+)\\?': function (m) {
+      if (++details === 25 && fail) return new Response('{}', { status: 500 })
+      return detail('movie', +m[1], [3])
+    },
+    '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) }
+  })
+  var first = await db.run('tmdb-initial')
+  assert.equal(first.ok, false)
+  assert.match(first.error, /TMDB HTTP 500/)
+  assert.equal(db.count(), 19) // first batch of 20 committed; id 3 has no IMDb id
+  assert.equal(JSON.parse(db.sqlite.prepare("SELECT cursor FROM sync_state WHERE job = 'tmdb-initial'").get().cursor).index, 20)
+  fail = false
+  db.calls.length = 0
+  var second = await db.run('tmdb-initial')
+  assert.equal(second.ok, true)
+  assert.equal(second.done, true)
+  assert.equal(db.calls.filter(function (url) { return /files\.tmdb/.test(url) }).length, 0) // stored queue reused
+  assert.equal(db.calls.filter(function (url) { return /\/3\/(movie|tv)\//.test(url) }).length, 11) // movies 20-30: series came first by rank
+  assert.equal(db.count(), 30) // 30 movies without id 3, plus 1 series
+  assert.equal(db.media('tt0000077'), undefined)
+  assert.equal(db.media('tt0031975'), undefined)
+  assert.equal(db.media('tt0000001').rating, 0)
+  assert.ok(db.sqlite.prepare("SELECT last_success FROM sync_state WHERE job = 'tmdb-initial'").get().last_success)
+  db.calls.length = 0
+  assert.equal((await db.run('tmdb-initial')).ok, true) // idempotent: finished queue within reloadDays → no requests
+  assert.equal(db.calls.length, 0)
+})
+
+test('tmdb-initial --limit advances in slices and records success only when finished', async function (t) {
+  var db = setup(t, {
+    'movie_ids': function () { return exportFile([1, 2, 3].map(function (id) { return { id: id, popularity: id, video: false, adult: false } })) },
+    'tv_series_ids': function () { return exportFile([{ id: 9, popularity: 1 }]) },
+    '/3/movie/(\\d+)\\?': function (m) { return detail('movie', +m[1]) },
+    '/3/tv/(\\d+)\\?': function (m) { return detail('series', +m[1]) }
+  })
+  var result = await db.run('tmdb-initial', { limit: 2 })
+  assert.deepEqual([result.done, result.remaining], [false, 2])
+  assert.equal(db.sqlite.prepare("SELECT last_success FROM sync_state WHERE job = 'tmdb-initial'").get().last_success, null)
+  assert.equal((await db.run('tmdb-initial', { limit: 2 })).done, true)
+  assert.equal(db.count(), 4)
+  var empty = setup(t, { 'movie_ids': function () { return exportFile([]) } })
+  assert.equal((await empty.run('tmdb-initial')).error, 'Empty TMDB export')
+})
+
+test('tmdb-changes refreshes only stored titles, rolls the oldest rows, ranks featured and keeps ranks when trending fails', async function (t) {
+  var trendingMovie = JSON.parse(fixture('tmdb-trending-movie.json')), trendingTv = JSON.parse(fixture('tmdb-trending-tv.json'))
+  var trendingFails = false
+  var db = setup(t, {
+    '/3/movie/changes': function () { return { results: [{ id: 1, adult: false }, { id: 2, adult: false }, { id: 999 }], page: 1, total_pages: 1 } },
+    '/3/tv/changes': function () { return { results: [], total_pages: 1 } },
+    '/3/trending/movie/week': function () { return trendingFails ? new Response('{}', { status: 500 }) : trendingMovie },
+    '/3/trending/tv/week': function () { return trendingTv },
+    '/3/movie/1003596\\?': function () { return movie },
+    '/3/tv/337372\\?': function () { return series },
+    '/3/tv/259909\\?': function () { return detail('series', 259909) },
+    '/3/movie/(\\d+)\\?': function (m) { return +m[1] === 3 ? new Response('{}', { status: 404 }) : detail('movie', +m[1]) }
+  })
+  insert(db.sqlite, 'tt0000001', { tmdb_id: 1, updated_at: '2026-12-17T00:00:00.000Z' })
+  insert(db.sqlite, 'tt0000002', { tmdb_id: 2, updated_at: '2026-12-17T00:00:00.000Z' })
+  insert(db.sqlite, 'tt0000003', { tmdb_id: 3, updated_at: '2026-06-01T00:00:00.000Z' }) // oldest, gone from TMDB
+  insert(db.sqlite, 'tt0000004', { tmdb_id: 4, updated_at: '2026-07-01T00:00:00.000Z' })
+  insert(db.sqlite, 'tt9999999') // legacy IMDb row: never refreshed by TMDB
+  var result = await db.run('tmdb-changes')
+  assert.equal(result.ok, true, result.error)
+  assert.equal(result.changed, 2)
+  assert.ok(!db.calls.some(function (url) { return /\/movie\/999\?/.test(url) }))
+  assert.equal(db.media('tt0000001').title, 'Movie 1')
+  assert.equal(db.media('tt0000001').rating, 5) // IMDb rating kept
+  assert.equal(db.media('tt0000003'), undefined)
+  assert.equal(db.media('tt0000004').updated_at, new Date(now).toISOString())
+  assert.equal(db.media('tt9999999').title, 'tt9999999')
+  assert.match(db.calls.find(function (url) { return /movie\/changes/.test(url) }), /start_date=2026-12-17&end_date=2026-12-18/)
+  assert.equal(db.media('tt21357150').featured_rank, 1) // missing trending title loaded on the spot
+  assert.equal(db.media('tt47723123').featured_rank, 1)
+  assert.equal(db.media('tt0259909').featured_rank, 2)
+  trendingFails = true
+  var failed = await db.run('tmdb-changes')
+  assert.equal(failed.ok, false)
+  assert.equal(db.media('tt21357150').featured_rank, 1)
+  assert.match(db.sqlite.prepare("SELECT last_error FROM sync_state WHERE job = 'tmdb-changes'").get().last_error, /TMDB HTTP 500/)
+})
+
+test('imdb-ratings streams the gzip file and updates only stored titles in one pass', async function (t) {
+  var db = setup(t, { 'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv') + 'bad\tx\t1\n') } })
+  insert(db.sqlite, 'tt0000001', { rating: 0, votes: 0 })
+  insert(db.sqlite, 'tt0000099', { rating: 7, votes: 9 })
+  var result = await db.run('imdb-ratings')
+  assert.deepEqual([result.ok, result.updated], [true, 1])
+  assert.deepEqual({ ...db.sqlite.prepare('SELECT rating, votes FROM media WHERE id = ?').get('tt0000001') }, { rating: 5.7, votes: 2247 })
+  assert.equal(db.media('tt0000099').rating, 7)
+  assert.equal(db.count(), 2)
+  var empty = setup(t, { 'title\\.ratings': function () { return gzipSync('tconst\taverageRating\tnumVotes\n') } })
+  assert.match((await empty.run('imdb-ratings')).error, /refusing/)
+})
+
+test('wikidata queries batches of 200 with the bot User-Agent and stores extras', async function (t) {
+  var bodies = []
+  var db = setup(t, { 'query\\.wikidata': function (_, options) { bodies.push(options); return JSON.parse(fixture('wikidata-batch.json')) } })
+  for (var i = 0; i < 201; i++) insert(db.sqlite, 'tt' + String(i + 1).padStart(7, '0'), { popularity: 1000 - i })
+  insert(db.sqlite, 'tt0006333', { popularity: 2000, extra: '{"omdb":{"rated":"R"}}' })
+  var result = await db.run('wikidata')
+  assert.deepEqual([result.ok, result.checked], [true, 202])
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[0].headers['User-Agent'], 'tv-center-sync-bot/1.0 (https://github.com/kevincd/tv-center)')
+  assert.match(bodies[0].body.get('query'), /"tt0006333"/)
+  assert.deepEqual(JSON.parse(db.media('tt0006333').extra), { omdb: { rated: 'R' }, wikidata: { id: 'Q111655', tmdbMovie: 30266, country: ['US'], labelEs: '20,000 Leagues Under the Sea' } })
+  assert.deepEqual(JSON.parse(db.media('tt0000075').extra).wikidata, { id: 'Q153591', tmdbMovie: 104466, country: ['FR'], labelEs: 'Desaparición de una dama en el teatro Robert-Houdin' })
+  assert.equal(db.media('tt0000002').extra, null)
+  assert.ok(db.media('tt0000002').wikidata_at)
+  assert.equal((await db.run('wikidata')).checked, 0) // within TTL
+})
+
+test('one failing job does not stop the others and is recorded', async function (t) {
+  var db = setup(t, { 'title\\.ratings': function () { return gzipSync(fixture('imdb-ratings.tsv')) } })
+  insert(db.sqlite, 'tt0000001')
+  var failed = await runJob(db.sqlite, 'tmdb-changes', { fetch: async function () { throw new Error('offline') }, env: {}, sleep: async function () {} })
+  assert.deepEqual([failed.ok, failed.error], [false, 'TMDB_API_KEY missing'])
+  assert.equal((await db.run('imdb-ratings')).ok, true)
+  var states = Object.fromEntries(db.sqlite.prepare('SELECT job, last_success, last_error FROM sync_state').all().map(function (row) { return [row.job, row] }))
+  assert.match(states['tmdb-changes'].last_error, /TMDB_API_KEY missing/)
+  assert.equal(states['tmdb-changes'].last_success, null)
+  assert.ok(states['imdb-ratings'].last_success)
+  assert.equal(states['imdb-ratings'].last_error, null)
+})
+
+test('prune removes expired and least popular rows but never titles saved in lists, nor progress', async function (t) {
+  var db = setup(t)
+  var profile = crypto.randomUUID(), hash = 'b'.repeat(40)
+  db.sqlite.prepare('INSERT INTO profiles (id, household_key, name) VALUES (?, ?, ?)').run(profile, 'shared', 'Ana')
+  db.sqlite.prepare('INSERT INTO list_items (profile_id, list, item_id, item_json) VALUES (?, ?, ?, ?)').run(profile, 'favorites', hash, JSON.stringify({ id: hash, imdb: 'tt0000001' }))
+  db.sqlite.prepare('INSERT INTO list_items (profile_id, list, item_id, item_json) VALUES (?, ?, ?, ?)').run(profile, 'wishlist', 'c'.repeat(40), JSON.stringify({ id: 'c'.repeat(40) }))
+  db.sqlite.prepare('INSERT INTO progress (profile_id, item_id, file_id, path, position, duration, finished) VALUES (?, ?, 1, ?, 1, 2, 0)').run(profile, hash, 'a.mkv')
+  insert(db.sqlite, 'tt0000001', { tmdb_id: 1, updated_at: '2026-01-01T00:00:00.000Z' }) // expired but saved
+  insert(db.sqlite, 'tt0000002', { tmdb_id: 2, updated_at: '2026-01-01T00:00:00.000Z' }) // expired
+  insert(db.sqlite, 'tt0000003', { tmdb_id: 3, updated_at: '2026-12-01T00:00:00.000Z' })
+  insert(db.sqlite, 'tt0000004') // legacy IMDb row
+  var result = await db.run('prune')
+  assert.deepEqual([result.ok, result.expired, result.trimmed], [true, 1, 0])
+  assert.ok(db.media('tt0000001'))
+  assert.equal(db.media('tt0000002'), undefined)
+  for (var i = 10; i < 400; i++) insert(db.sqlite, 'tt' + String(i).padStart(7, '0'), { popularity: i, overview: 'x'.repeat(1000) })
+  var trimmed = await db.run('prune', {}) // default cap: nothing to trim
+  assert.equal(trimmed.trimmed, 0)
+  var { providers } = await import('./catalog-sync.mjs')
+  var cap = providers.catalog.maxBytes
+  providers.catalog.maxBytes = 100000
+  t.after(function () { providers.catalog.maxBytes = cap })
+  var capped = await db.run('prune')
+  assert.ok(capped.trimmed > 0)
+  assert.ok(db.media('tt0000001'))
+  assert.equal(db.media('tt0000010'), undefined) // least popular first
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM progress').get().n, 1)
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM list_items').get().n, 2)
+})

@@ -63,7 +63,7 @@ commit only working states; push/deploy only when nothing breaks and after a ver
 ## Phase 1 — Study — **DONE** (`eaf6f09`)
 `DATA-STUDY.md` + `fixtures/`. No open questions.
 
-## Phase 2 — Schema, provider mapping and jobs (CLI, not wired in) — **NEXT**
+## Phase 2 — Schema, provider mapping and jobs (CLI, not wired in) — **DONE** (2026-12-18)
 Objective: `node sync.mjs <job> --once` runs each job against a local DB; the API does not change.
 Budget (tier 4, needs `ADR.md` entry):
 - `migrations/0005_catalog_sync.sql` (additive): `media` + `tmdb_id`, `title_es`, `overview`, `poster`,
@@ -86,8 +86,33 @@ streamed ratings, Wikidata batches, isolated failure, idempotency, pruning never
 migration applied to a restored copy of the production backup (`infra/backups/api-*.sqlite` on the
 workstation); full backend suite green. Commit.
 
+Result: `npm test` 33/33 (9 new in `catalog-sync.test.mjs`). Real run on a copy of
+`api-player-20261217-250.sqlite` (workstation, real keys): migration applied, integrity ok, profiles/lists/
+sources/progress byte-identical; `tmdb-initial --limit 200` 31 s (export ranking ~6 s), `imdb-ratings` 5 s
+(20,059 updated), `wikidata --limit 400` 3 s, `tmdb-changes` 39 s (96 changed, 103 rolled, 106 featured),
+`prune` 0 s. Peak RSS: 230 MB default → **144 MB with `--max-semi-space-size=2 --max-old-space-size=64`**
+(ranking the export needs < 64 MB of heap). API image builds and loads the jobs.
+
+Decisions taken while implementing (replace or refine the phase-1 entries above):
+- English title = TMDB default `title`/`name` (no `language` param → en-US); translations give only Spanish
+  title/overview. Genres stored as TMDB genre **ids** (language-neutral); phase 4/5 maps them to Spanish names.
+- The export queue (~720 KB) is stored once per export in `sync_state` row `tmdb-initial-queue`; the cursor
+  row stays small (SD writes). Uses yesterday's export (always published). A finished queue is rebuilt only
+  after `reloadDays` = 7: titles not yet stored (new entrants, ~8k without IMDb id) are requested again then,
+  not daily. An empty export is refused.
+- Rolling refresh covers every TMDB row, so titles leaving the top N are refreshed, not expired; growth is
+  bounded by the 300 MB cap (least popular unsaved rows first, legacy NULL-popularity rows before them).
+  The 180-day expiry only removes rows whose refresh keeps failing. Replaces "remain until the 6-month limit".
+- A TMDB 404, adult/softcore flag or lost IMDb id deletes that TMDB row unless saved; a changed IMDb id moves
+  the data to the new id and drops the old row unless saved. Legacy IMDb-only rows are never refreshed or
+  expired (no TMDB data in them).
+- `prune` is a fifth job (runs last). `--limit` = titles for `tmdb-initial` and `wikidata`.
+- `scripts/migrate-pi.mjs` (outside the declared budget, forced by the schema change) imports older additive
+  D1 schemas; see `ADR.md`.
+
 ## Phase 3 — Daily schedule and catch-up after power-off (Pi)
-- Compose service `sync`, same image: `node sync.mjs` loop; at start and hourly runs every job due
+- Compose service `sync`, same image, `NODE_OPTIONS=--max-semi-space-size=2 --max-old-space-size=64`
+  (measured in phase 2): `node sync.mjs` loop (to write: today only `--once` exists); at start and hourly runs every job due
   (> 24 h or never); `tmdb-initial` advances in slices until complete. Avoid the 04:20 backup. Separate
   process so the API is not blocked; coexists through WAL + the existing `timeout: 5000`.
 - Keys in Pi `infra/.env` and `.env.example` (empty values), passed to `sync`/`api`.
@@ -134,6 +159,7 @@ requests; WGT on the TV. Commit + push + Pages check.
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Start phase 2 from this file and `DATA-STUDY.md` (fixtures in `fixtures/`). Repo state: `main` clean apart
-from the untracked `.claude/`; phase 1 commit is local and not pushed. Read `backend/AGENTS.md` (stack
-rules, Data and schema, Media) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).
+Start phase 3 from this file. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+`migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are committed
+locally, not pushed or deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
+(backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).

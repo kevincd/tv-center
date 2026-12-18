@@ -17,9 +17,9 @@ function columns(db, table) {
   return info.map(function (column) { return column.name })
 }
 
-function rows(db, table) {
+function rows(db, table, names) {
   var keys = db.prepare('PRAGMA table_info(' + table + ')').all().filter(function (column) { return column.pk }).sort(function (a, b) { return a.pk - b.pk })
-  return db.prepare('SELECT * FROM ' + table + ' ORDER BY ' + keys.map(function (column) { return column.name }).join(',')).all()
+  return db.prepare('SELECT ' + (names ? names.join(',') : '*') + ' FROM ' + table + ' ORDER BY ' + keys.map(function (column) { return column.name }).join(',')).all()
 }
 
 export async function importDatabase(input, output) {
@@ -34,11 +34,12 @@ export async function importDatabase(input, output) {
     target = openDatabase(candidate)
     target.sqlite.exec('BEGIN IMMEDIATE')
     for (var table of tables) {
-      var names = columns(target.sqlite, table)
-      if (JSON.stringify(columns(source, table)) !== JSON.stringify(names)) throw new Error('Schema mismatch: ' + table)
+      // An older additive schema (e.g. D1 before 0005) has a prefix of the current columns; new ones stay NULL.
+      var names = columns(source, table)
+      if (JSON.stringify(names) !== JSON.stringify(columns(target.sqlite, table).slice(0, names.length))) throw new Error('Schema mismatch: ' + table)
       var insert = target.sqlite.prepare('INSERT INTO ' + table + ' (' + names.join(',') + ') VALUES (' + names.map(function () { return '?' }).join(',') + ')')
       for (var row of rows(source, table)) insert.run(...names.map(function (name) { return row[name] }))
-      if (JSON.stringify(rows(source, table)) !== JSON.stringify(rows(target.sqlite, table))) throw new Error('Content mismatch: ' + table)
+      if (JSON.stringify(rows(source, table)) !== JSON.stringify(rows(target.sqlite, table, names))) throw new Error('Content mismatch: ' + table)
     }
     check(target.sqlite)
     target.sqlite.exec('COMMIT')

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
@@ -271,8 +271,8 @@ test('progress is saved per profile, torrent and file, updated in place and mark
 test('media filters combine at the HTTP boundary and reject invalid input', async function (t) {
   t.mock.method(globalThis, 'fetch', async function () { return Response.json({ meta: null }) })
   var f = fixture(t)
-  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
-  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
+  await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
   assert.deepEqual((await f.request('/media')).data.items.map(function (it) { return it.id }), ['tt0903747', 'tt0133093'])
   assert.equal((await f.request('/media?name=matrix&type=movie&year=1999&rating=8.5')).data.items[0].id, 'tt0133093')
   for (var query of ['type=series&year=1999', 'rating=10', 'name=%27%20OR%201%3D1', 'name=%25']) {
@@ -292,8 +292,8 @@ test('media filters combine at the HTTP boundary and reject invalid input', asyn
 
 test('media artwork and torrents use trusted identity, fixed hosts, no language and valid magnets', async function (t) {
   var f = fixture(t), calls = []
-  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
-  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
+  await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
   var badPoster = false, failTorrents = false, failMetadata = false
   t.mock.method(globalThis, 'fetch', async function (url, options) {
     url = new URL(url)
@@ -345,7 +345,7 @@ test('IMDb catalog returns the 250 most-voted matches and keeps filters', async 
   t.mock.method(globalThis, 'fetch', async function () { return Response.json({ meta: null }) })
   var f = fixture(t)
   for (var i = 0; i < 260; i++) {
-    await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt' + (1000000 + i), 'Movie ' + i, 'Movie ' + i, 'movie', 2000, 8, i).run()
+    await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt' + (1000000 + i), 'Movie ' + i, 'Movie ' + i, 'movie', 2000, 8, i).run()
   }
   var response = await f.request('/media?type=movie&year=2000')
   assert.equal(response.status, 200)
@@ -358,7 +358,7 @@ test('IMDb catalog returns the 250 most-voted matches and keeps filters', async 
 
 test('media releases request and retain up to 250 validated sources in seed order', async function (t) {
   var f = fixture(t)
-  await f.env.DB.prepare('INSERT INTO media VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
+  await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
   t.mock.method(globalThis, 'fetch', async function (value) {
     var url = new URL(value)
     if (url.hostname !== 'therarbg.to') return Response.json({ meta: null })

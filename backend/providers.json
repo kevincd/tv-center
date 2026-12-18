@@ -1,0 +1,48 @@
+{
+  "tmdb-export": {
+    "kind": "tmdb-export",
+    "url": { "movie": "https://files.tmdb.org/p/exports/movie_ids_{date}.json.gz", "series": "https://files.tmdb.org/p/exports/tv_series_ids_{date}.json.gz" },
+    "subset": { "movie": 50000, "series": 25000 },
+    "reloadDays": 7,
+    "map": { "tmdb_id": "id", "popularity": "popularity", "adult": "adult", "video": "video" }
+  },
+  "tmdb": {
+    "kind": "json-api",
+    "key": "TMDB_API_KEY",
+    "url": "https://api.themoviedb.org/3",
+    "detail": "/{type}/{id}?append_to_response=external_ids,translations",
+    "changes": "/{type}/changes",
+    "trending": "/trending/{type}/week",
+    "trendingPages": 3,
+    "rollingRefresh": 2500,
+    "perSecond": 10,
+    "map": {
+      "movie": { "id": "external_ids.imdb_id", "tmdb_id": "id", "title": "title", "original_title": "original_title", "release_date": "release_date", "overview": "overview", "poster": "poster_path", "backdrop": "backdrop_path", "popularity": "popularity", "genres": "genres", "adult": "adult", "softcore": "softcore" },
+      "series": { "id": "external_ids.imdb_id", "tmdb_id": "id", "title": "name", "original_title": "original_name", "release_date": "first_air_date", "overview": "overview", "poster": "poster_path", "backdrop": "backdrop_path", "popularity": "popularity", "genres": "genres", "adult": "adult", "softcore": "softcore" }
+    }
+  },
+  "imdb": {
+    "kind": "tsv-gz",
+    "url": "https://datasets.imdbws.com/title.ratings.tsv.gz",
+    "map": { "id": "tconst", "rating": "averageRating", "votes": "numVotes" }
+  },
+  "wikidata": {
+    "kind": "sparql",
+    "url": "https://query.wikidata.org/sparql",
+    "userAgent": "tv-center-sync-bot/1.0 (https://github.com/kevincd/tv-center)",
+    "batch": 200,
+    "perSecond": 1,
+    "ttlDays": 30,
+    "map": { "id": "imdb.value", "qid": "item.value", "labelEs": "labelEs.value", "country": "country.value", "tmdbMovie": "tmdbMovie.value", "tmdbTv": "tmdbTv.value" }
+  },
+  "omdb": {
+    "kind": "json-api",
+    "key": "OMDB_API_KEY",
+    "url": "https://www.omdbapi.com/",
+    "dailyQuota": 900,
+    "ttlDays": 30,
+    "recentTtlDays": 7,
+    "map": { "rated": "Rated", "awards": "Awards", "director": "Director", "actors": "Actors" }
+  },
+  "catalog": { "maxBytes": 314572800, "maxAgeDays": 180 }
+}

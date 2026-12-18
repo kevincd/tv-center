@@ -36,7 +36,7 @@ test('HTTP persists profile/progress across restart and preserves validation, CO
   await start()
   assert.equal((await (await send('/profiles')).json()).profiles[0].id, id)
   assert.equal((await (await send('/profiles/' + id + '/progress')).json()).progress[0].position, 100)
-  assert.equal(app.database.sqlite.prepare('SELECT COUNT(*) AS n FROM local_migrations').get().n, 4)
+  assert.equal(app.database.sqlite.prepare('SELECT COUNT(*) AS n FROM local_migrations').get().n, 5)
   assert.deepEqual(app.database.sqlite.prepare('PRAGMA foreign_key_check').all(), [])
 })
 
@@ -77,6 +77,6 @@ test('SQLite refuses untracked existing schema and applies migrations only once'
   raw.close()
   var db = openDatabase(':memory:')
   migrate(db.sqlite)
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM local_migrations').get().n, 4)
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM local_migrations').get().n, 5)
   db.close()
 })

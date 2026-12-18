@@ -115,3 +115,19 @@ IMDb attribution in the UI. See MEDIA-PLAN.md for phases and release evidence.
 
 Rollback: revert the relevant code commit; leave the additive media table unused.
 Deploy migrations and import before the Worker, then deploy frontend separately.
+
+## Daily-synced catalog: schema and sync jobs (catalog sync phase 2)
+
+Plan and decision log: `CATALOG-SYNC-PLAN.md`; evidence: `DATA-STUDY.md`. `0005_catalog_sync.sql` only adds
+columns and tables: older API versions keep reading `media` through explicit column lists, and legacy IMDb rows
+stay valid with the new columns NULL. Sync runs as a separate CLI process (`sync.mjs`, same image) writing only
+`media` and `sync_state` through `catalog-sync.mjs`, which owns that SQL (the API's media SQL stays in
+`media-repository.mjs`). Providers, URLs, limits and the field map live in `providers.json` so a mapping change is
+data, not code; translation choice and validation stay in code. The public id stays the IMDb id: TMDB titles
+without one are not stored. Saved titles (any `list_items` entry whose JSON `imdb` matches) are never deleted.
+
+`scripts/migrate-pi.mjs import` now accepts a source schema whose columns are a prefix of the current ones, so a
+D1 export taken before `0005` still imports. The reverse export includes the new columns: a D1 rollback needs
+`migrate:remote` first and a trimmed `media` table to stay inside Free write quotas.
+
+Rollback: revert the code; the added columns and tables are unused by older code and can stay.

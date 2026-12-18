@@ -3,8 +3,8 @@ import { createGunzip } from 'node:zlib'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
-async function rows(file, visit) {
-  var input = createReadStream(file), unzip = createGunzip()
+export async function rows(file, visit) {
+  var input = typeof file === 'string' ? createReadStream(file) : file, unzip = createGunzip()
   input.on('error', function (error) { unzip.destroy(error) })
   var lines = createInterface({ input: input.pipe(unzip), crlfDelay: Infinity })
   var header

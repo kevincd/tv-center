@@ -100,12 +100,16 @@ decisions and rollback: `ADR.md`.
 - `0003_progress.sql`: `progress(profile_id FK CASCADE, item_id, file_id, path, position REAL, duration REAL,
   finished 0/1, updated_at)`, PK `(profile_id, item_id, file_id)`.
 - Items and source configs are stored as JSON text; the Worker validates before storing.
+- `0005_catalog_sync.sql` (additive): `media` gains TMDB/sync columns (`tmdb_id`, `title_es`, `overview`,
+  `poster`/`backdrop` TMDB paths, `genres` JSON TMDB ids, `popularity`, `release_date`, `featured_rank`,
+  `extra` JSON `{ wikidata?, omdb? }`, `omdb_at`, `wikidata_at`, `updated_at`); `sync_state(job, cursor,
+  last_success, last_error)`; `quota(provider, day, used)`. Legacy IMDb rows keep these NULL.
 - Schema changes: add a new numbered migration (never edit an applied one), add it to the `migration`
   array in `worker.test.mjs`, then `npm run migrate:local` / `migrate:remote`. Prefer additive changes:
   older frontends and Worker versions share the same database.
 
 ## Tests
-- `npm test` (`node --test`): `worker.test.mjs` runs the real Worker against a D1 fake built on
+- `npm test` (`node --test`): `catalog-sync.test.mjs` covers the sync jobs; `worker.test.mjs` runs the real Worker against a D1 fake built on
   `node:sqlite` with the migrations applied. Covers CORS, validation, shared profiles, lists, sources,
   legacy data and the RarBg proxy (stubbed `fetch`). Add one test per changed behavior there.
 
@@ -129,7 +133,13 @@ decisions and rollback: `ADR.md`.
 - IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.
 - Plan/recovery: `MEDIA-PLAN.md`. Import commands, subset and quota caveats: `README.md`.
 - In progress: daily-synced catalog (TMDB + IMDb + OMDb + Wikidata). Plan, decisions and next phase:
-  `CATALOG-SYNC-PLAN.md`; measurements and provider terms: `DATA-STUDY.md`. Not wired in yet.
+  `CATALOG-SYNC-PLAN.md`; measurements and provider terms: `DATA-STUDY.md`. Not wired into the API yet.
+- Sync (`catalog-sync.mjs` logic + SQL, `sync.mjs` CLI, `providers.json` URLs/limits/`map` dot paths):
+  jobs `tmdb-initial`, `tmdb-changes`, `imdb-ratings`, `wikidata`, `prune`. It writes `media`, `sync_state`
+  and nothing else; it reads `list_items` only to never delete saved titles. Merge priority: IMDb →
+  `rating/votes`; TMDB → identity, texts, images, popularity; Wikidata/OMDb → `extra` only. Validate every
+  provider value (`tt\d{5,12}`, control-free bounded text, finite numbers, image paths only).
+  Tests: `catalog-sync.test.mjs` with `fixtures/` and an injected `fetch`.
 - Media service enriches list entries with nullable Cinemeta posters (typed IMDb endpoint).
   GET `/api/media/:imdb` → `{ item }` (title fields + poster, 404 if not imported) serves shared `?titulo=` links.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,

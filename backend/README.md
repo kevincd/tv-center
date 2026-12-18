@@ -43,7 +43,8 @@ node scripts/migrate-pi.mjs import /tmp/tv-center-d1.sql /tmp/tv-center-new.sqli
 
 Only use a trusted Wrangler export: the tool executes its SQL in a scratch
 database. It validates all application table columns, imports into the current
-local schema, compares every row and checks foreign keys/integrity before
+local schema (an older additive D1 schema, e.g. before `0005`, leaves the new
+columns NULL), compares every row and checks foreign keys/integrity before
 publishing a new file. Existing destinations are never overwritten. Cloudflare
 internal tables are not imported. A live rehearsal export is not the final
 cutover snapshot: freeze every old writer and export again for that step.
@@ -55,7 +56,8 @@ node scripts/migrate-pi.mjs export /tmp/tv-center-new.sqlite /tmp/tv-center-roll
 ```
 
 The output replaces the five application tables in an already migrated D1
-database. Freeze both writers, retain backups, inspect the SQL and check Free
+database (after `0005` this needs `npm run migrate:remote` first; a synced catalog
+of ~67k titles exceeds D1 Free's 100k daily writes, so trim `media` before a rollback import). Freeze both writers, retain backups, inspect the SQL and check Free
 write quota before an authorized remote import. Counts alone do not prove parity.
 Do not switch to stale D1 after local writes. No tool automatically deploys,
 deletes data or enables a paid plan.
@@ -174,3 +176,22 @@ artwork returns null without hiding the title. No language is sent.
 from validated hashes; missing/unverified IMDb associations are omitted. An unknown
 title returns 404, upstream failure returns a retryable Spanish 502. An empty list
 means no verified releases, not necessarily that no torrents exist anywhere.
+
+## Catalog sync (CLI; not scheduled or served yet)
+
+Plan and status: `CATALOG-SYNC-PLAN.md`. Providers and field mapping: `providers.json`.
+Keys come from the environment (`TMDB_API_KEY`; `OMDB_API_KEY` is used from phase 4).
+Run against a copy or after a verified backup:
+
+```sh
+set -a; . ../infra/.env; set +a
+DB_PATH=./tv-center.sqlite node --max-semi-space-size=2 --max-old-space-size=64 sync.mjs <job|all> --once [--limit N]
+```
+
+Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, resumable;
+`--limit` loads a slice), `tmdb-changes` (changes since the last success, max 14 days, plus
+the 2,500 oldest rows and featured ranks), `imdb-ratings`, `wikidata` (`--limit` titles),
+`prune` (TMDB rows older than 180 days, then least popular rows over 300 MB; never titles
+saved in a list). Each prints one JSON line and records `sync_state`; a failed job exits 1
+without stopping the others. The heap flags keep peak RSS near 144 MB (230 MB without them)
+while the TMDB export is ranked.
