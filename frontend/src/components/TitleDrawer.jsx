@@ -44,12 +44,18 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var [items, setItems] = useState([]), [status, setStatus] = useState(''), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0)
   var [meta, setMeta] = useState(null), [episode, setEpisode] = useState(item.episode || null), [showHidden, setShowHidden] = useState(false)
   var [season, setSeason] = useState(item.episode ? item.episode.season : 0), [message, setMessage] = useState('')
+  var [detail, setDetail] = useState(item) // the API's stored data plus OMDb; list cards carry everything but `omdb`
   useDialogFocus('#mclose', '.card, #q')
   useEffect(function () {
     var root = document.documentElement, previous = root.style.overflow
     root.style.overflow = 'hidden' // page scroll stays put behind the drawer
     return function () { root.style.overflow = previous }
   }, [])
+  useEffect(function () {
+    var active = true
+    api('/api/media/' + encodeURIComponent(item.id)).then(function (data) { if (active) setDetail(Object.assign({}, item, data.item)) }).catch(function () {})
+    return function () { active = false }
+  }, [item.id])
   useEffect(function () {
     var active = true
     catalogMatch(item, true).then(function (value) {
@@ -89,7 +95,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var seasons = videos.map(function (v) { return v.season }).filter(function (s, i, all) { return all.indexOf(s) === i }).sort(function (a, b) { return a - b })
   var runtime = duration(meta && meta.runtime)
   var label = item.type === 'series' ? 'Serie' : 'Película'
-  var genres = (meta && meta.genres || []).slice(0, 3).map(genreLabel).join(', ')
+  var genres = (detail.genres || (meta && meta.genres || []).map(genreLabel)).slice(0, 3).join(', ')
+  var name = detail.titleEs || item.title, omdb = detail.omdb || {}
   function play (source) {
     setMessage('Preparando vídeo…')
     onPlay(source, episode).then(function () { setMessage('') }, function (error) { setMessage(error.message) })
@@ -98,14 +105,15 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     setMessage('Guardando…')
     onToggle(name, entry).then(function () { setMessage('') }).catch(function (error) { setMessage(error.message) }) // the toast confirms it
   }
-  return <section id="mdlg" className="open drawer-backdrop" role="dialog" aria-modal="true" aria-label={item.title}
+  return <section id="mdlg" className="open drawer-backdrop" role="dialog" aria-modal="true" aria-label={name}
     onClick={function (e) { if (e.target === e.currentTarget) onClose() }}>
     <div className="drawer">
-      <div className="drawer-hero" style={{ backgroundImage: 'url("' + ((meta && meta.background) || item.poster || '') + '")' }}>
+      <div className="drawer-hero" style={{ backgroundImage: 'url("' + (detail.backdrop || (meta && meta.background) || item.poster || '') + '")' }}>
         <Button id="mclose" variant="icon" aria-label="Cerrar ficha" onClick={onClose}>×</Button>
         <div>
           <small>{[label, item.year, runtime].filter(Boolean).join(' · ')}</small>
-          <h2>{item.title}</h2>
+          <h2>{name}</h2>
+          {name !== item.title && <small lang="en">{item.title}</small>}
         </div>
       </div>
       <div className="drawer-body">
@@ -121,11 +129,17 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
           </Button>
         </div>
         <p role="status" className="drawer-status">{message || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente candidata.' : '')}</p>
-        {meta && meta.description && <p className="drawer-synopsis">{meta.description}</p>}
+        {(detail.overview || (meta && meta.description)) && <p className="drawer-synopsis">{detail.overview || meta.description}</p>}
         <dl className="drawer-facts">
           {item.rating > 0 && <div><dt>Valoración</dt><dd>★ {item.rating.toFixed(1)}</dd></div>}
           {genres && <div><dt>Género</dt><dd>{genres}</dd></div>}
           {runtime && <div><dt>Duración</dt><dd>{runtime}</dd></div>}
+          {omdb.rated && <div><dt>Clasificación</dt><dd>{omdb.rated}</dd></div>}
+          {omdb.rottenTomatoes && <div><dt>Rotten Tomatoes</dt><dd>{omdb.rottenTomatoes}</dd></div>}
+          {omdb.metacritic && <div><dt>Metacritic</dt><dd>{omdb.metacritic}</dd></div>}
+          {omdb.director && <div><dt>Dirección</dt><dd>{omdb.director}</dd></div>}
+          {omdb.actors && <div><dt>Reparto</dt><dd>{omdb.actors}</dd></div>}
+          {omdb.awards && <div><dt>Premios</dt><dd lang="en">{omdb.awards}</dd></div>}
         </dl>
         {seasons.length > 0 && <div className="drawer-episodes">
           <label>Temporada <Select id="mseason" aria-label="Temporada" value={season} onChange={function (e) { setSeason(+e.target.value) }}>
@@ -147,10 +161,10 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
           : status ? <div className="sources-state"><p role="alert">{status}</p><Button onClick={function () { setAttempt(attempt + 1) }}>Reintentar</Button></div>
           : !rows.length && !ranked.hidden.length ? <p className="sources-state">{episode ? 'No hay fuentes para ' + episodeLabel(episode) + '. Prueba con otro episodio o quita la selección.' : 'No hay candidatas para este título con estos filtros.'}</p>
           : <ul className="sources">{rows.map(function (row, i) {
-            return <SourceRow key={row.item.id} row={row} recommended={i === 0 && row === best} title={item.title + (episode ? ' ' + episodeLabel(episode) : '')}
+            return <SourceRow key={row.item.id} row={row} recommended={i === 0 && row === best} title={name + (episode ? ' ' + episodeLabel(episode) : '')}
               onPlay={play} onSelect={function (item) { onSelect(item, episode) }} />
           })}</ul>}
-        {!loading && !status && ranked.unknown.length > 0 && <details><summary>Revisar fuentes sin verificar ({ranked.unknown.length})</summary><ul className="sources">{ranked.unknown.map(function (row) { return <SourceRow key={row.item.id} row={row} title={item.title} onPlay={play} onSelect={function (item) { onSelect(item, episode) }} /> })}</ul></details>}
+        {!loading && !status && ranked.unknown.length > 0 && <details><summary>Revisar fuentes sin verificar ({ranked.unknown.length})</summary><ul className="sources">{ranked.unknown.map(function (row) { return <SourceRow key={row.item.id} row={row} title={name} onPlay={play} onSelect={function (item) { onSelect(item, episode) }} /> })}</ul></details>}
         {!loading && !status && !showHidden && ranked.hidden.length > 0 && <Button variant="ghost" onClick={function () { setShowHidden(true) }}>
           Mostrar {ranked.hidden.length} {ranked.hidden.length === 1 ? 'fuente' : 'fuentes'} con pocas seeds
         </Button>}

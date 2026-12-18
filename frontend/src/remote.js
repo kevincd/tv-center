@@ -61,7 +61,7 @@ export function remoteKey (e, closeDialog, requestExit) {
   if (tv && /^Arrow/.test(key) && a.tagName !== 'BODY' && a.tagName !== 'HTML') {
     if (a.tagName === 'INPUT' && !a.readOnly && (key === 'ArrowLeft' || key === 'ArrowRight')) return
     if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
-    var controls = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input:not(:disabled), #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #continue .card, main .card, main button:not(:disabled):not(.card-options), #downloads-config input:not(:disabled), #downloads-config button:not(:disabled), main ~ details summary, main ~ details[open] button:not(:disabled)'))
+    var controls = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input:not(:disabled), #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #continue .card, #featured .card, main .card, main button:not(:disabled):not(.card-options), #downloads-config input:not(:disabled), #downloads-config button:not(:disabled), main ~ details summary, main ~ details[open] button:not(:disabled)'))
     e.preventDefault()
     moveFocus(key, a, controls)
     return
@@ -72,6 +72,7 @@ export function remoteKey (e, closeDialog, requestExit) {
       return
     }
     if (key === 'ArrowDown' && a.id === 'q') { var f = $('.card'); if (f) { f.focus(); e.preventDefault(); return } }
+    if (key === 'ArrowUp' && a.id === 'more') { var last = $('#grid .title-card:last-of-type .card'); if (last) { e.preventDefault(); last.focus(); return } }
     if (a.tagName === 'INPUT' && (key === 'ArrowLeft' || key === 'ArrowRight') && !a.readOnly) return
     if (a.tagName === 'SELECT' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
     var header = Array.prototype.slice.call(document.querySelectorAll('header a, header button:not(:disabled), header input, #filters button:not(:disabled), #filters select:not(:disabled), .clear-filters, #downloads-config input, #downloads-config button:not(:disabled), main ~ details summary, main ~ details[open] button')).filter(function (el) { return el.offsetWidth !== 0 }) // CSS-hidden controls (e.g. .filters-button on TV) would swallow focus
@@ -79,16 +80,18 @@ export function remoteKey (e, closeDialog, requestExit) {
     if (position !== -1 && move) { e.preventDefault(); header[(position + move + header.length) % header.length].focus() }
     return
   }
-  var section = a.closest('#continue') || $('#grid') // Continuar viendo has its own columns above the grid
+  // Card sections top to bottom: Continuar viendo and Destacados (one row) have their own columns above the grid.
+  var sections = [$('#continue'), $('#featured'), $('#grid')].filter(Boolean)
+  var section = a.closest('#continue, #featured') || $('#grid'), at = sections.indexOf(section)
   var cards = Array.prototype.slice.call(section.querySelectorAll('.card')), i = cards.indexOf(a)
-  var cols = getComputedStyle(section).gridTemplateColumns.split(' ').length
+  var cols = section.id === 'featured' ? cards.length : getComputedStyle(section).gridTemplateColumns.split(' ').length
   var n = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols }[key]
   if (n === undefined) return
   e.preventDefault()
-  var other = section.id === 'continue' ? $('#grid .card') : $('#continue .card')
-  if (n < 0) return (section.id === 'grid' && key === 'ArrowUp' && other || $('#q')).focus()
+  var above = sections[at - 1] && sections[at - 1].querySelector('.card'), below = sections[at + 1] && sections[at + 1].querySelector('.card')
+  if (n < 0) return (key === 'ArrowUp' && above || $('#q')).focus()
   if (cards[n]) cards[n].focus()
-  else if (section.id === 'continue' && key === 'ArrowDown' && other) other.focus()
+  else if (key === 'ArrowDown' && (below || $('#more'))) (below || $('#more')).focus()
 }
 
 // Read-only TV navigation must not bypass required-field validation on submit.

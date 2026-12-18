@@ -32,7 +32,7 @@ export function TitleCard ({ item, imdb, wiki, progress, onOpen, seen, onSeen, b
   }, [imdb, item.id, item.title, item.imdb, item.poster, wiki])
   var clean = imdb ? item.title : titleOf(item.title)
   var year = item.year || (!imdb && (clean.match(/ (19\d\d|20\d\d)$/) || [])[1]) || (meta && parseInt(meta.releaseInfo, 10))
-  var title = imdb ? item.title : item.name || clean.replace(/ (19\d\d|20\d\d)$/, '') || item.title
+  var title = imdb ? item.titleEs || item.title : item.name || clean.replace(/ (19\d\d|20\d\d)$/, '') || item.title
   var type = imdb ? item.type : meta && meta.type
   var label = { movie: 'Película', series: 'Serie' }[type] || (meta === undefined ? 'Identificando…' : 'Sin identificar')
   var rating = imdb ? item.rating : meta && +meta.imdbRating

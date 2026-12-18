@@ -6,7 +6,7 @@ import { Select } from './Select.jsx'
 
 // Phone filters: edits a draft and applies it at once (Aplicar) or resets every filter but the type (Limpiar).
 export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange, onClose }) {
-  var [draft, setDraft] = useState({ genre: filters.genre, lang: lang, quality: filters.quality, order: filters.order || (imdb ? 'rating' : '') })
+  var [draft, setDraft] = useState({ genre: filters.genre, lang: lang, quality: filters.quality, order: filters.order || '' })
   useDialogFocus('#fapply', '.filters-button')
   function set (patch) { setDraft(Object.assign({}, draft, patch)) }
   return <section id="fsheet" className="open" role="dialog" aria-modal="true" aria-labelledby="fsheet-title"
@@ -29,13 +29,13 @@ export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange,
         <option value="">Todas</option><option value="4k">4K</option><option>1080p</option><option>720p</option>
       </Select></label>
       <label>Orden <Select aria-label="Orden" value={draft.order} onChange={function (e) { set({ order: e.target.value }) }}>
-        {!imdb && <option value="">De la fuente</option>}
+        <option value="">{imdb ? 'Populares' : 'De la fuente'}</option>
         <option value="rating">Mejor valoradas</option><option value="year">Más recientes</option><option value="title">A–Z</option>
       </Select></label>
       <div className="sheet-actions">
         <Button onClick={function () { onChange({ genre: '', lang: '', quality: '', order: '' }); onClose() }}>Limpiar</Button>
         <Button id="fapply" variant="primary" onClick={function () {
-          onChange(Object.assign({}, draft, { lang: draft.lang === Object.keys(languages)[0] ? '' : draft.lang, order: draft.order === (imdb ? 'rating' : '') ? '' : draft.order })) // defaults stay out of the URL and the count
+          onChange(Object.assign({}, draft, { lang: draft.lang === Object.keys(languages)[0] ? '' : draft.lang, order: draft.order })) // defaults stay out of the URL and the count
           onClose()
         }}>Aplicar</Button>
       </div>

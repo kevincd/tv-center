@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { mediaPath, mediaUrl } from './src/media.js'
+import { featuredPath, mediaPath, mediaUrl } from './src/media.js'
 import { remoteKey, validateInputs } from './src/remote.js'
 
 function setup() {
@@ -105,7 +105,9 @@ test('Continuar viendo cards navigate with their own columns and connect to sear
   const resume = [element('resume0', 'BUTTON', true), element('resume1', 'BUTTON', true)]
   cards.splice(cards.indexOf(resume[0]), 2)
   section.querySelectorAll = () => resume
-  for (const card of resume) card.closest = selector => selector === '#continue' ? section : null
+  section.querySelector = () => resume[0]
+  elements['#grid'].querySelector = () => cards[0]
+  for (const card of resume) card.closest = selector => selector === '#continue, #featured' ? section : null
   globalThis.getComputedStyle = el => ({ gridTemplateColumns: el === section ? '300px 300px 300px' : '200px 200px' })
   const query = document.querySelector
   document.querySelector = selector => selector === '#continue .card' ? resume[0] : query(selector)
@@ -119,6 +121,37 @@ test('Continuar viendo cards navigate with their own columns and connect to sear
   assert.equal(document.activeElement, resume[0])
   remoteKey(event('ArrowUp'))
   assert.equal(document.activeElement, elements['#q'])
+})
+
+test('Destacados is one row between Continuar viendo and the grid; Cargar más follows the last row', () => {
+  const { elements, cards, element, document } = setup()
+  const row = element('featured', 'DIV')
+  const top = [element('top0', 'BUTTON', true), element('top1', 'BUTTON', true), element('top2', 'BUTTON', true)]
+  cards.splice(cards.indexOf(top[0]), 3)
+  row.querySelectorAll = () => top
+  row.querySelector = () => top[0]
+  elements['#grid'].querySelector = () => cards[0]
+  for (const card of top) card.closest = selector => selector === '#continue, #featured' ? row : null
+  const more = element('more', 'BUTTON')
+  elements['#grid .title-card:last-of-type .card'] = cards[3]
+  const event = key => ({ key, preventDefault() {} })
+  top[0].focus()
+  remoteKey(event('ArrowRight'))
+  remoteKey(event('ArrowRight'))
+  assert.equal(document.activeElement, top[2]) // the whole row, not grid columns
+  remoteKey(event('ArrowRight'))
+  assert.equal(document.activeElement, top[2]) // edge: no wrap
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, cards[0])
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, top[0])
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, elements['#q'])
+  cards[3].focus()
+  remoteKey(event('ArrowDown'))
+  assert.equal(document.activeElement, more)
+  remoteKey(event('ArrowUp'))
+  assert.equal(document.activeElement, cards[3])
 })
 
 test('native header select keys are not intercepted', () => {
@@ -254,6 +287,9 @@ test('IMDb searches combine title and type without sending empty filters', () =>
   assert.equal(mediaPath('movie', ''), '/api/media?type=movie')
   assert.equal(mediaPath('all', 'Matrix'), '/api/media?name=Matrix')
   assert.equal(mediaPath('series', 'A & B'), '/api/media?type=series&name=A+%26+B')
+  assert.equal(mediaPath('movie', 'Matrix', 2), '/api/media?type=movie&name=Matrix&page=2')
+  assert.equal(featuredPath('all'), '/api/media/featured')
+  assert.equal(featuredPath('series'), '/api/media/featured?type=series')
 })
 
 test('handled editing events never close a dialog or move remote focus', () => {

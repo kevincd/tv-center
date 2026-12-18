@@ -14,7 +14,7 @@ import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
-import { mediaPath } from './media.js'
+import { featuredPath, mediaPath } from './media.js'
 import { remember } from './cache.js'
 import { remoteKey, validateInputs } from './remote.js'
 import { rememberedServer } from './config.js'
@@ -25,6 +25,8 @@ import { ProfileDialog } from './components/ProfileDialog.jsx'
 import { SourcesDialog } from './components/SourcesDialog.jsx'
 import { TitleCard } from './components/TitleCard.jsx'
 import { ContinueWatching } from './components/ContinueWatching.jsx'
+import { Credits } from './components/Credits.jsx'
+import { Featured } from './components/Featured.jsx'
 import { TitleDrawer } from './components/TitleDrawer.jsx'
 import { TorrentDialog } from './components/TorrentDialog.jsx'
 import defaultLanguages from '../../backend/languages.mjs'
@@ -39,6 +41,9 @@ function App () {
   var [draft, setDraft] = useState(filters.query), searchTimer = useRef(null)
   var [metadata, setMetadata] = useState(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…'), [retry, setRetry] = useState(0)
+  var [next, setNext] = useState(null), [more, setMore] = useState('') // IMDb catalog: next page number; Cargar más status
+  var [featured, setFeatured] = useState([]), focusAt = useRef(-1), searchKey = useRef('') // first new card to focus; query a Cargar más answer belongs to
+  searchKey.current = [source, searchType, searchLang, searchSeeds, query].join('|')
   var imdb = source === 'imdb', type = filters.type, query = filters.query
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
   var [sources, setSources] = useState([]), [sourcesOpen, setSourcesOpen] = useState(false)
@@ -138,14 +143,17 @@ function App () {
     var active = true
     setMetadata(null)
     setItems([])
+    setNext(null)
+    setMore('')
     setSearchStatus('Cargando…')
     var custom = sources.filter(function (s) { return s.id === source })[0]
     var search = remember([source, searchType, searchLang, searchSeeds, query].join('|'), function () {
-      return source === 'imdb' ? api(mediaPath(searchType, query)).then(function (data) { return data.items }) :
+      return source === 'imdb' ? api(mediaPath(searchType, query, 1)) :
         searchTorrents({ source: source, custom: custom, proxy: apiBase && apiBase + '/api/rarbg', type: searchType, lang: searchLang, languages: languages, minSeeds: searchSeeds, query: query, includeUnknown: true })
     })
     search.then(function (results) {
       if (!active) return
+      if (source === 'imdb') { setNext(results.next); results = results.items }
       setItems(results)
       setSearchStatus('')
       if (results.length) catalogMetadata(results, imdb).then(function (data) { if (active) setMetadata(data) })
@@ -156,6 +164,34 @@ function App () {
     })
     return function () { active = false }
   }, [source, searchType, searchLang, searchSeeds, query, view, retry]) // sources/languages only matter when source/lang change
+  useEffect(function () {
+    var active = true
+    setFeatured([])
+    if (imdb && view === 'catalog' && !query) remember('featured|' + searchType, function () { return api(featuredPath(searchType)) }).then(function (data) {
+      if (active) setFeatured(data.items.slice(0, 20))
+    }).catch(function () {}) // optional row: the catalog works without it
+    return function () { active = false }
+  }, [imdb, searchType, query, view])
+  useEffect(function () { // after the new cards render, keep the remote on them instead of the moved button
+    var card = focusAt.current >= 0 && document.querySelectorAll('#grid .card')[focusAt.current]
+    if (card) { focusAt.current = -1; card.focus() } // cards render from `metadata`, one update after `items`
+  }, [items, metadata])
+  function loadMore () {
+    var key = searchKey.current, page = next, count = items.length
+    if (more === 'Cargando…') return // the button stays enabled so it keeps the focus while loading
+    setMore('Cargando…')
+    remember(key + '|' + page, function () { return api(mediaPath(searchType, query, page)) }).then(function (data) {
+      if (key !== searchKey.current) return
+      var known = {}
+      items.forEach(function (it) { known[it.id] = true })
+      var added = data.items.filter(function (it) { return !known[it.id] })
+      if (document.activeElement && document.activeElement.id === 'more') focusAt.current = count // set before the render it waits for
+      setItems(function (current) { return current.concat(added) })
+      setNext(data.next)
+      setMore('')
+      if (metadata) catalogMetadata(added, true).then(function (rows) { setMetadata(function (current) { return current && current.concat(rows) }) })
+    }).catch(function (error) { if (key === searchKey.current) setMore(error.message) })
+  }
 
   function selectProfile (id) {
     var version = ++profileReq.current
@@ -411,6 +447,13 @@ function App () {
     </HeaderPanel>}
     {(continuing.length > 0 || (view === 'catalog' && !query && profileId && !progressReady && hadContinue)) &&
       <ContinueWatching entries={progressReady ? continuing : null} wiki={wikiOf(lang)} onPlay={resumeProgress} onOptions={setResume} />}
+    {featured.length > 0 && imdb && view === 'catalog' && !query && <Featured items={featured} lists={lists} onOpen={function (it) { openMedia(it) }}
+      onSeen={lists && function (item, saved) {
+        if (listLock.current) return
+        if (!saved) { openMedia({ ...item, markingSeen: true }); return }
+        setAccountStatus('')
+        toggleWithToast('downloaded', saved).catch(function (error) { setAccountStatus(error.message) })
+      }} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
       genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} onSheet={function () { setSheet(true) }} />}
     {sheet && view === 'catalog' && <FilterSheet filters={filters} genres={page.genres} lang={lang} languages={languages} imdb={imdb}
@@ -439,7 +482,10 @@ function App () {
           setAccountStatus('')
           toggleWithToast('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
-    }) : gridStatus || <div className="empty-catalog">
+    }).concat(view === 'catalog' && imdb && next ? [<div key="more" className="load-more">
+      <Button id="more" aria-busy={more === 'Cargando…'} onClick={loadMore}>{more === 'Cargando…' ? 'Cargando…' : 'Cargar más'}</Button>
+      {more && more !== 'Cargando…' && <p role="alert">{more}</p>}
+    </div>] : []) : gridStatus || <div className="empty-catalog">
       <h2>{lang !== 'all' && !imdb ? 'No hay fuentes que acrediten el idioma seleccionado' : 'Sin resultados'}</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
@@ -449,7 +495,7 @@ function App () {
     <Toast toast={toast} onClose={function () { setToast(null) }} />
     <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       onPlay={function () { setPlayer({ url: '' }) }} />
-    {view === 'catalog' && source === 'imdb' && <p className="media-credit">Datos de <a href="https://www.imdb.com/">IMDb</a>, para uso personal y no comercial · Carátulas de Cinemeta · 20.000 títulos más votados en la carga inicial.</p>}
+    {view === 'catalog' && source === 'imdb' && <Credits />}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
       onPlay={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })); return Promise.resolve() }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}

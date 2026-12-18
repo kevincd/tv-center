@@ -332,10 +332,24 @@ test('IMDb genres use the known type and ID, keeping missing metadata visible un
   assert.deepEqual(calls.map(function (url) { return url.pathname }), ['/meta/movie/tt0123456.json', '/meta/series/tt0123457.json'])
   var page = catalogPage(items, data, {}, true)
   assert.deepEqual(page.genres, { drama: 'Drama', 'sci-fi': 'Ciencia ficción' })
-  assert.deepEqual(page.items, [b, a])
+  assert.deepEqual(page.items, [a, b]) // default keeps the API order (popularity)
+  assert.deepEqual(catalogPage(items, data, { order: 'rating' }, true).items, [b, a])
   assert.deepEqual(catalogPage(items, data, { genre: 'drama' }, true).items, [a])
   assert.deepEqual(catalogPage(items, data, { order: 'year' }, true).items, [a, b])
   assert.deepEqual(catalogPage(items, data, { order: 'title' }, true).items, [b, a])
+})
+
+test('catalog API genres map to filter keys without Cinemeta and Spanish titles sort A-Z', async function () {
+  var calls = mockJSON({ meta: null })
+  var a = { id: 'tt0000001', type: 'series', title: 'Zeta', titleEs: 'Alfa', rating: 7, genres: ['Acción y aventura', 'Western', 'Película de TV'] }
+  var b = { id: 'tt0000002', type: 'movie', title: 'Beta', rating: 8, genres: ['Ciencia ficción'] }
+  var data = await catalogMetadata([a, b], true)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(data.map(function (row) { return row.genres }), [['action', 'adventure', 'western'], ['sci-fi']])
+  var page = catalogPage([a, b], data, { genre: 'adventure' }, true)
+  assert.deepEqual(page.items, [a])
+  assert.deepEqual(Object.keys(page.genres).sort(), ['action', 'adventure', 'sci-fi', 'western'])
+  assert.deepEqual(catalogPage([b, a], data, { order: 'title' }, true).items, [a, b])
 })
 
 test('VOSE stays local and quality applies to both releases and direct searches', async function () {

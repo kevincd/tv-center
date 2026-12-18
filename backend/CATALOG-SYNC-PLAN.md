@@ -210,6 +210,31 @@ Verification: `npm ci && npm test && npm run build`; HTTP browser at 390/1366/19
 Enter, Escape/10009, focus after "Cargar más", Destacados → title → sources → play; Pages makes no `/api`
 requests; WGT on the TV. Commit + push + Pages check.
 
+Decisions (2026-12-18, while implementing; defaults that follow the phase-4 user choices):
+- The new frontend always asks `page` (popularity order); the default "Orden" for IMDb becomes "Populares" (server
+  order) instead of client "Mejor valoradas", so "Cargar más" appends in a stable order. Other orders and the genre
+  filter still act on the loaded pages only (server-side filters stay a future proposal).
+- Genres for IMDb cards come from the API's Spanish names, mapped to the existing `genero=` keys; Cinemeta per card
+  only for legacy rows without `genres`.
+- Destacados: `#featured` row of the first 20 featured titles (current type), catalog view, IMDb source, no search.
+  Remote: its own row between Continuar viendo and the grid.
+- "Cargar más" (`#more`) at the end of `#grid`; after loading, focus moves to the first new card.
+- TitleDrawer: `GET /api/media/:imdb` for Spanish texts, genres, backdrop and OMDb; Cinemeta stays for runtime,
+  episodes and as fallback when the API has no overview.
+- Attribution: TMDB logo (official SVG inlined) + required notice, IMDb and OMDb credit, in the catalog footer.
+
+Status: **implemented and verified locally 2026-12-18; not committed/pushed, WGT not installed.**
+- `npm test` 105/105 (new: API genres without Cinemeta + Spanish A–Z; default order keeps API order; `page`/featured paths;
+  remote: Destacados row between Continuar viendo and the grid, `#more` after the last row). `npm run build` ok.
+  `ux-check.cjs` (Playwright, mocked API) passes at 390/768/1366/1920 TV.
+- Browser on a copy of the Pi DB (`api-pre-phase4-…`) with the real OMDb key: page 1 = 60 cards + 20 Destacados in
+  Spanish; Cargar más → 120 and focus on card 61 (keyboard Enter); Dune drawer shows Spanish title/overview, genres,
+  Dirección/Reparto/Premios from OMDb; Escape closes and focus returns to the card. TV UA 1920: featured ↓ filters,
+  ↑ featured, Enter → drawer (`#mclose` focused), 10009 closes, last card ↓ `#more`, Enter → focus on the first new card.
+  0 page errors at 390/1366/1920. Static entry on a non-dev host: only direct RarBg requests, no `/api`, no Destacados.
+- Cinemeta still serves Continuar viendo artwork (list entries) and legacy rows without TMDB data (by design).
+- Drawer sources failed locally only because the workstation's DNS resolves therarbg.to to ::1 (known ISP block).
+- Pending: commit + push (Pages/Pi), Pi check, WGT build/install on the TV and a real remote check.
 ## Phase 6 — Russian catalog from Kinopoisk (after phase 4)
 Objective: Russian/Soviet films and series outside the TMDB top N appear in the catalog with the same
 data as other titles (Spanish texts when TMDB has them), served by IMDb id like every other title.
@@ -244,8 +269,8 @@ added titles and DB size on a production copy; sample of 20 titles with torrents
 - OMDb quota-exhausted response not observed; own counter stops first.
 
 ## Handoff for the next session
-Phase 4 is deployed (status in its section). Close its two checks and phase 3's 04:20 backup check, then phase 5
-(frontend) or phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
+Phase 4 is deployed; phase 5 is implemented locally (status in its section): commit/push, TV WGT and real remote check.
+Then close phase 4's two checks and phase 3's 04:20 backup check, then phase 6. Phase 2 code: `backend/catalog-sync.mjs`, `sync.mjs`, `providers.json`,
 `migrations/0005_catalog_sync.sql`; CLI usage in `backend/README.md` → Catalog sync. Phases 1-2 are pushed to `main`
 (2026-12-18) but not deployed (the Pi still runs schema 0004). Read `infra/AGENTS.md` and `infra/README.md`
 (backup, Compose) before editing. Keys: `set -a; . infra/.env; set +a` (never print them).

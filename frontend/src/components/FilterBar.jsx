@@ -35,9 +35,9 @@ export function FilterBar ({ filters, type, typeSupported, genres, lang, languag
       <label>Calidad <Select aria-label="Calidad" id="quality" value={filters.quality} onChange={function (e) { onChange({ quality: e.target.value }) }}>
         <option value="">Todas</option><option value="4k">4K</option><option>1080p</option><option>720p</option>
       </Select></label>
-      <label>Orden <Select aria-label="Orden" id="order" value={filters.order || (imdb ? 'rating' : '')}
+      <label>Orden <Select aria-label="Orden" id="order" value={filters.order || ''}
         onChange={function (e) { onChange({ order: e.target.value }) }}>
-        {!imdb && <option value="">De la fuente</option>}
+        <option value="">{imdb ? 'Populares' : 'De la fuente'}</option>
         <option value="rating">Mejor valoradas</option><option value="year">Más recientes</option><option value="title">A–Z</option>
       </Select></label>
     </div>

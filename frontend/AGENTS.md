@@ -24,7 +24,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
 - The only stateful component, `App`. Adds `html.tv` when the UA matches `Tizen|SMART-TV|Web0S`.
 - State by module:
   - Search: `source`, `type`, `lang`, `languages` (table), `minSeeds`, `draft` → `query` (250 ms debounce; Enter in `#q` applies now),
-    `items`, `searchStatus`.
+    `items`, `searchStatus`; IMDb catalog paging `next`, `more` (Cargar más status), refs `searchKey`, `focusAt`; `featured`.
   - Custom sources: `sources`, `sourcesOpen`.
   - Profiles/lists: `profiles` (null = loading), `profileId`, `lists` (null = none loaded), `accountStatus`,
     `profileError`, `profileOpen`, `listBusy`; refs `profileReq` (version counter that drops stale
@@ -41,7 +41,7 @@ Global rules and cross-stack contracts are in the root `AGENTS.md`. Read **Stack
   always mounted live region) confirms list changes and Quitar with Deshacer for 5 s (`toggleWithToast`, `latest` ref).
   Layout stability: the filter bar is two fixed rows (genres scroll horizontally), `#account-status` and
   `.catalog-count` reserve their height, the first 6 posters load eagerly with high priority, and `index.html`
-  preconnects to the poster and Cinemeta hosts. Headings: the logo is the page's only `<h1>`.
+  preconnects to the TMDB image, poster and Cinemeta hosts. Headings: the logo is the page's only `<h1>`.
 - The global `keydown` listener calls `remoteKey` and maps the open dialog id to its close action.
 
 ## Catalog search
@@ -271,12 +271,14 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
 Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key handler in `app.jsx`. Tests: `player.test.mjs`.
 - TV (`html.tv`): `remoteKey` uses rendered control rectangles. Left/Right stays in the same row;
   Up/Down enters the nearest row and chooses the control closest to the current horizontal center.
-  Edges stop without wrapping. This connects the header, Continuar viendo, filters, catalog and
+  Edges stop without wrapping. This connects the header, Continuar viendo, Destacados, filters, catalog, Cargar más and
   download configuration in their visual order, including incomplete card rows and retry/empty actions.
   Hidden, disabled and non-focusable loading placeholders are skipped.
 - Card options: ArrowRight enters the card's enabled `.card-options`; ArrowLeft returns to the card;
   other arrows navigate from the card. Enter opens the focused card.
-- Desktop retains the existing grid column navigation, Search Down shortcut and cycling header controls.
+- Desktop retains the existing grid column navigation, Search Down shortcut and cycling header controls. Card sections
+  top to bottom are `#continue`, `#featured` (one row) and `#grid`; Up/Down past a section enters the next one, Down past
+  the last grid row reaches `#more`, Up from `#more` returns to the last card.
   Native selectors keep their platform keys. Text inputs keep Left/Right while editing.
   Body focus recovers to Search on an arrow/Enter; TV initial focus is Search. Key-code-only remotes work.
 - Dialogs: Escape or Back (`keyCode 10009`) closes the topmost one, checked in order `#selectdlg`, `#xdlg`, `#vdlg`, `#pdlg`, `#sdlg`, `#tdlg`, `#mdlg`, `#fsheet`, `#hpanel`.
@@ -319,12 +321,24 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Check 390, 768, 1366 and 1920 px (with a TV UA) after UI changes.
 
 ## IMDb media catalog
-- Default source `imdb`: GET `/api/media` with optional `type=movie|series` and `name` (title, up to 200 characters);
-  cards represent titles (IMDb IDs), not torrents. Backend returns title/type/year/rating/votes/poster.
+- Default source `imdb`: GET `/api/media?page=N` (`mediaPath(type, query, page)` in `src/media.js`) with optional
+  `type=movie|series` and `name` (English, original or Spanish title, up to 200 characters); 60 titles per page by TMDB
+  popularity, `next` drives "Cargar más" (`#more`, last item of `#grid`; stays enabled while loading so it keeps the focus;
+  appends deduplicated titles and then focuses the first new card). Cards represent titles (IMDb IDs), not torrents.
+  Item fields: root `AGENTS.md` → Media item. Cards show `titleEs || title`.
+- Destacados (`components/Featured.jsx`, `#featured`): first 20 of `GET /api/media/featured` (`featuredPath(type)`) for
+  the current type; only in the catalog view, IMDb source and no search; errors hide the row.
+- Default "Orden" is Populares (API order); Mejor valoradas / Más recientes / A–Z and genres act on the loaded pages.
+  Genre chips come from the API's Spanish names (`apiGenres` in `filters.js` maps them to `genero=` keys); Cinemeta is
+  only asked for legacy titles without `genres`.
 - `TitleCard` renders trusted type and backend artwork without client metadata queries.
-  `TitleDrawer` (`#mdlg`, redesign phase 6) is a 560 px right drawer (full width on phones): Cinemeta typed metadata
-  (background, runtime, genres, English synopsis, series episodes), `/api/media/:imdb/torrents` with skeleton, error +
-  Reintentar and empty states. Lists/downloads still receive infohash items.
+  `TitleDrawer` (`#mdlg`, redesign phase 6) is a 560 px right drawer (full width on phones): `GET /api/media/:imdb`
+  (Spanish title with the English one below, Spanish overview, genres, backdrop, OMDb Clasificación / Rotten Tomatoes /
+  Metacritic / Dirección / Reparto / Premios); Cinemeta typed metadata for runtime, series episodes and as fallback
+  (background, synopsis, genres); `/api/media/:imdb/torrents` with skeleton, error + Reintentar and empty states.
+  Lists/downloads still receive infohash items.
+- Attribution (`components/Credits.jsx`, catalog footer with the IMDb source): official TMDB logo (inline SVG) plus the
+  required TMDB notice, IMDb and OMDb credit. Keep it when touching the footer (TMDB/OMDb terms).
 - Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
   link loads the title from the loaded page or `GET /api/media/:imdb`. Focus: `#mclose` on open, the card on close.
   The page scroll is locked while open. `openDownload` closes the drawer and replaces the URL.
@@ -354,8 +368,8 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   IMDb uses a typed Cinemeta lookup per title. Direct sources share the card metadata cache.
   Missing metadata never blocks unfiltered results.
 - If media list loading fails, switch to RarBg so static torrent browsing remains available.
-- Limit: backend imports an initial 20k-title IMDb subset; no pagination or automatic refresh. Planned paging/featured/sync:
-  `backend/CATALOG-SYNC-PLAN.md`.
+- Catalog data (~69k titles, refreshed daily on the Pi): `backend/CATALOG-SYNC-PLAN.md`. Limit: order/genre filters
+  are client-side over the loaded pages.
 
 ## UX controls
 

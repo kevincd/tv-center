@@ -11,6 +11,13 @@ var genreNames = {
   'game-show': 'Concurso', 'talk-show': 'Entrevistas', news: 'Noticias', 'film-noir': 'Cine negro'
 }
 
+// Spanish TMDB genre names from /api/media → the `genero=` keys above (several TMDB TV genres combine two).
+var apiGenres = {
+  'Acción y aventura': ['action', 'adventure'], 'Ciencia ficción y fantasía': ['sci-fi', 'fantasy'], 'Bélica': ['war'],
+  'Bélica y política': ['war'], Familia: ['family'], Infantil: ['family'], Western: ['western'], Reality: ['reality-tv']
+}
+Object.keys(genreNames).forEach(function (key) { apiGenres[genreNames[key]] = [key] })
+
 export function readFilters (href) {
   var params = new URL(href).searchParams
   var genre = params.get('genero'), lang = params.get('idioma')
@@ -37,6 +44,10 @@ export function filterUrl (href, filters) {
 
 export function catalogMetadata (items, imdb) {
   return Promise.all(items.map(function (item) {
+    if (Array.isArray(item.genres)) { // stored by the catalog API: no Cinemeta lookup
+      var keys = [].concat.apply([], item.genres.map(function (name) { return apiGenres[name] || [] }))
+      return { item: item, genres: keys, rating: item.rating || 0, year: item.year || 0 }
+    }
     return catalogMatch(item, imdb).then(function (meta) {
       var genres = (meta && Array.isArray(meta.genres) ? meta.genres : []).map(function (name) { return String(name).toLowerCase() })
       return { item: item, genres: genres, rating: item.rating || +(meta && meta.imdbRating) || 0,
@@ -53,11 +64,11 @@ export function catalogPage (items, metadata, filters, imdb) {
     })
   })
   if (filters.genre) genres[filters.genre] = genreNames[filters.genre]
-  var order = filters.order || (imdb ? 'rating' : '')
+  var order = filters.order // default: source order (popularity for the IMDb catalog)
   var visible = rows.filter(function (row) {
     return (!filters.genre || row.genres.includes(filters.genre)) && (imdb || matchesQuality(row.item, filters.quality))
   })
-  if (order === 'title') visible.sort(function (a, b) { return a.item.title.localeCompare(b.item.title, 'es') })
+  if (order === 'title') visible.sort(function (a, b) { return (a.item.titleEs || a.item.title).localeCompare(b.item.titleEs || b.item.title, 'es') })
   else if (order) visible.sort(function (a, b) { return (b[order] || 0) - (a[order] || 0) })
   return { genres: genres, items: visible.map(function (row) { return row.item }) }
 }
