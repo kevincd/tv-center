@@ -46,7 +46,7 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
 
 - Purpose clarified by the user (2026-12-18): collect every language a title has, not only Spanish. Queue =
   per title (IMDb; torrents without one stand alone) and video quality (2160/1080/720/other, from the name), the
-  largest torrent with ≥ `--min-seeds` (5) seeds, then by seeds (`--per-quality N`). A finished probe fills its slot;
+  largest torrent, then by seeds (`--per-quality N`); torrents under `--min-seeds` (5) are never probed (2026-12-19). A finished probe fills its slot;
   a failed one yields it to the next. Groups are served by their best seeds (popular titles first).
   Why size: in the first 166 ok probes, 1080p 2–5 GB averaged 1.05 audio languages (15 % with ≥ 2), 5–15 GB 1.60 (53 %),
   > 15 GB 2.44 (66 %); 2160p > 15 GB 4.62 (75 %). Small samples, same direction in every quality.
@@ -71,6 +71,12 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   `backups/api-20261218-232313-before-probe-merge.sqlite` (verified); `merge` → 0 torrents, 319 probes; Pi now 4,560 probes
   (3,583 ok, 574 no_peers, 402 error), 1,650 titles with a verified track; quick_check ok, `/api/profiles` 7–9 ms before and after.
   Of the ok probes: 1,283 have ≥ 2 audio languages, 986 have an untagged track; both `fre` and `fra` codes appear.
+- Stopped 2026-12-19 09:30 CET by the user ("we want a functional catalog"): the last 4 rounds gave 37 ok of 767,
+  699 no_peers (90 s each) — a failed group fell through to dead siblings. Final 2026 DB: 4,091 ok, 2,705 no_peers,
+  639 error, 1 no_video; 1,803 titles with a verified track, 196 with Spanish audio; 1,231 ok (30 %) have no tagged
+  audio track at all (7 % in the featured test). Of 2,732 no_peers, 2,051 had < 5 seeds vs 317 of 4,091 ok.
+  Decided: `--min-seeds` is now a hard filter (torrents under it are never probed, not just ranked last); no_peers
+  are left for this iteration (normal backoff, no forced retry). Not yet merged after 00:23 (Pi has 4,560 probes).
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.

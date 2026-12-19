@@ -85,7 +85,7 @@ test('pickVideo takes the largest video of a movie and the first episode of a pa
 test('probe runs in parallel, stores tracks, retries failures later and removes only new torrents', async function (t) {
   var sqlite = setup(t).open(), removed = [], inFlight = 0, peak = 0, busy = 0
   var insert = sqlite.prepare("INSERT INTO torrents VALUES (?, NULL, ?, 1, 'movie', ?, '2026-01-01', '2026-01-01')")
-  ;[1, 2, 3, 4].forEach(function (n) { insert.run(hash(n), 'T' + n, n) })
+  ;[1, 2, 3, 4].forEach(function (n) { insert.run(hash(n), 'T' + n, n + 5) })
   var handler = async function (url, options) {
     if (url === 'http://ts/torrents') {
       var body = JSON.parse(options.body)
@@ -123,15 +123,16 @@ test('probe runs in parallel, stores tracks, retries failures later and removes 
   assert.deepEqual({ ...sqlite.prepare('SELECT attempts, next_try FROM torrent_probe WHERE hash = ?').get(hash(3)) }, { attempts: 2, next_try: '2026-12-22T10:00:00.000Z' })
 })
 
-test('probe samples the largest well-seeded torrent per title and quality; a failure hands the slot to the next one', async function (t) {
+test('probe samples the largest seeded torrent per title and quality; a failure hands the slot to the next one', async function (t) {
   var sqlite = setup(t).open(), probed = []
   var insert = sqlite.prepare("INSERT INTO torrents VALUES (?, ?, ?, ?, 'movie', ?, '2026-01-01', '2026-01-01')")
   insert.run(hash(1), 'tt0000001', 'Film 1080p REMUX', 30, 10)
   insert.run(hash(2), 'tt0000001', 'Film 1080p x265', 5, 50)
-  insert.run(hash(6), 'tt0000001', 'Film 1080p dead', 90, 4) // largest, but under the seed minimum
-  insert.run(hash(3), 'tt0000001', 'Film 720p', 1, 1)
-  insert.run(hash(4), 'tt0000001', 'Film 4K HDR', 1, 3)
-  insert.run(hash(5), 'tt0000002', 'Other 1080p', 1, 2)
+  insert.run(hash(6), 'tt0000001', 'Film 1080p dead', 90, 4) // largest, but under the seed minimum: never probed
+  insert.run(hash(3), 'tt0000001', 'Film 720p', 1, 7)
+  insert.run(hash(7), 'tt0000001', 'Film 720p dead', 9, 2)
+  insert.run(hash(4), 'tt0000001', 'Film 4K HDR', 1, 9)
+  insert.run(hash(5), 'tt0000002', 'Other 1080p', 1, 8)
   var handler = function (url, options) {
     if (url === 'http://ts/torrents') return JSON.parse(options.body).action === 'list' ? json([]) : new Response('')
     var stat = decodeURIComponent(url).match(/btih:(\w{40}).*&stat$/)
@@ -149,7 +150,7 @@ test('probe samples the largest well-seeded torrent per title and quality; a fai
   assert.deepEqual(probed, [hash(2)]) // 1080p slot: the failed one waits, the next seeded takes its place
   probed = []
   await run(sqlite, 'probe', { concurrency: 1, perQuality: 2 }, deps(handler))
-  assert.deepEqual(probed, [hash(6)]) // second 1080p slot: the failed one is not due yet
+  assert.deepEqual(probed, []) // second slots: the failed one is not due yet, the dead ones are skipped
 })
 
 test('probe removes the torrents a stopped run left in TorrServer, and only those', async function (t) {

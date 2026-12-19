@@ -173,8 +173,9 @@ async function probeOne(ctx, row, keep) {
 // Video quality bucket from the release name; a title's torrents are sampled per bucket.
 var quality = "CASE WHEN t.name LIKE '%2160%' OR t.name LIKE '%4k%' OR t.name LIKE '%uhd%' THEN '2160' WHEN t.name LIKE '%1080%' THEN '1080' " +
   "WHEN t.name LIKE '%720%' THEN '720' ELSE 'other' END"
-// Per title (IMDb id; torrents without one stand alone) and quality, `perQuality` torrents are probed: the largest with
-// at least `minSeeds` seeds first (bigger releases carry more audio languages, see TORRENT-PROBE-PLAN.md), then by seeds.
+// Per title (IMDb id; torrents without one stand alone) and quality, `perQuality` torrents are probed: the largest first
+// (bigger releases carry more audio languages, see TORRENT-PROBE-PLAN.md), then by seeds. Torrents under `minSeeds` seeds
+// are never probed: most end as no_peers after the 90 s metadata wait (2026 run: 2,051 of 2,732 no_peers had < 5 seeds).
 // A finished probe fills its slot; a failed one moves behind unprobed siblings and is retried when due.
 // `concurrency` probes run in parallel; groups are served by their best seeds, so popular titles go first.
 async function probe(ctx, options) {
@@ -188,7 +189,7 @@ async function probe(ctx, options) {
   var group = 'PARTITION BY coalesce(t.imdb, t.hash), ' + quality
   var queue = ctx.sqlite.prepare('SELECT hash, name, attempts FROM (SELECT t.hash, t.name, p.status, p.next_try, coalesce(p.attempts, 0) AS attempts, ' +
     'max(t.seeds) OVER (' + group + ') AS best, row_number() OVER (' + group + " ORDER BY CASE WHEN p.status = 'ok' THEN 0 WHEN p.hash IS NULL THEN 1 " +
-    "WHEN p.status = 'no_video' THEN 3 ELSE 2 END, t.seeds >= ? DESC, t.size DESC, t.seeds DESC, t.hash) AS slot FROM torrents t LEFT JOIN torrent_probe p USING (hash)) " +
+    "WHEN p.status = 'no_video' THEN 3 ELSE 2 END, t.size DESC, t.seeds DESC, t.hash) AS slot FROM torrents t LEFT JOIN torrent_probe p USING (hash) WHERE t.seeds >= ?) " +
     "WHERE slot <= ? AND (status IS NULL OR (status IN ('no_peers', 'error') AND next_try <= ?)) ORDER BY best DESC, hash LIMIT ?")
     .all(options.minSeeds || 5, options.perQuality || 1, iso(ctx.now()), options.limit || 100)
   var save = ctx.sqlite.prepare('INSERT INTO torrent_probe (hash, status, file, files, audio, subs, probed_at, attempts, next_try) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
