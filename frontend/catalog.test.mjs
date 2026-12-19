@@ -1,4 +1,4 @@
-import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters } from './src/filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters, audioOptions, bestSource } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -447,7 +447,7 @@ test('remember caches a load for 10 minutes and forgets failures', async () => {
 test('language selection preserves declarations without certifying names or MULTI', () => {
   const state = (title, lang = 'Spanish') => evaluateSource({ title }, { lang })
   for (const [title, expected] of [
-    ['Film Castellano', 'candidate'], ['Film Spanish', 'unknown'], ['Film spa', 'unknown'],
+    ['Film Castellano', 'candidate'], ['Film Spanish', 'candidate'], ['Film spa', 'candidate'],
     ['Film VOSE', 'unknown'], ['Film Latino', 'incompatible'], ['Film Spanish Latino', 'incompatible'], ['Film Latino MULTI', 'incompatible'], ['Film MULTI', 'unknown'],
     ['Film DUAL', 'unknown'], ['Film Castellano Latino DUAL', 'candidate'], ['Film', 'unknown']
   ]) assert.equal(state(title).state, expected, title)
@@ -610,4 +610,46 @@ test('direct catalogs request and retain up to 250 results for both language eva
     assert.equal(items[249].id, results[249].infoHash)
   }
   assert.ok(calls.every(url => url.searchParams.get('limit') === '250'))
+})
+
+test('grouped audio options prefer verified first tracks, then names, and use secondary tracks only as a last resort', () => {
+  // Real Project Hail Mary releases and probes (2026-12-19).
+  const t = (id, title, seeds, probe) => ({ id, title, seeds, ...(probe ? { probe: { audio: probe.map(lang => ({ lang, title: null })), subs: [] } } : {}) })
+  const items = [
+    t('webrip', 'Project Hail Mary (2026) [1080p] [WEBRip] [5.1]', 3474),
+    t('dual', 'Project.Hail.Mary.(2026)[DUAL ESP-ENG][HDR10 HEVC][Bluray 1080p]-Mang0z4', 606),
+    t('yts', 'Project Hail Mary 2026 720p web YTS', 381, [null]),
+    t('remux', 'Project.Hail.Mary.2026.1080p.BluRay.Remux.MULTi.TrueHD.Atmos.H264-BTM', 220, ['eng', 'eng', 'spa', 'fre', 'ger', 'ita']),
+    t('dub', 'Project.Hail.Mary.2026.DUB.IMAX.BDRip.x264.seleZen', 158, ['rus'])
+  ]
+  const rows = rankSources(items, { lang: 'all', quality: '', minSeeds: 5 }).rows
+  const options = audioOptions(rows)
+  assert.deepEqual(options.map(o => [o.key, o.verified]), [['Spanish', true], ['English', true], ['French', true], ['German', true], ['Italian', true], ['Russian', true]])
+  assert.equal(bestSource(rows, 'Spanish', '', 5).item.id, 'dual') // declared beats a secondary verified track
+  assert.equal(bestSource(rows, 'English', '', 5).item.id, 'remux') // verified first track beats names
+  assert.equal(bestSource(rows, 'Russian', '', 5).item.id, 'dub')
+  assert.equal(bestSource(rows, 'Spanish', '720p', 5), null) // an untagged track proves nothing
+  const remuxOnly = rankSources(items.filter(i => i.id !== 'dual'), { lang: 'all', quality: '', minSeeds: 5 }).rows
+  const last = bestSource(remuxOnly, 'Spanish', '', 5)
+  assert.equal(last.item.id, 'remux')
+  assert.equal(evaluateSource(last.item, { lang: 'Spanish' }).reasons[0], 'El idioma elegido es una pista de audio secundaria.')
+  assert.equal(evaluateSource(items[4], { lang: 'Spanish' }).state, 'incompatible') // every probed track is tagged and none is Spanish
+  assert.equal(evaluateSource(items[2], { lang: 'Spanish' }).state, 'unknown')
+})
+
+test('Spanish groups Spain and unknown variant; Latino and VOSE stay separate options', () => {
+  const items = [
+    { id: 'es', title: 'Movie 2024 1080p Castellano', seeds: 10 },
+    { id: 'generic', title: 'Movie 2024 1080p Spanish', seeds: 900 },
+    { id: 'lat', title: 'Movie 2024 1080p', seeds: 50, probe: { audio: [{ lang: 'spa', title: 'Latin American' }], subs: [] } },
+    { id: 'vose', title: 'Movie 2024 1080p', seeds: 5, probe: { audio: [{ lang: 'eng', title: null }], subs: [{ lang: 'spa', title: 'Forced', forced: false }, { lang: 'spa', title: null, forced: false }] } },
+    { id: 'track', title: 'Movie 2024 720p Castellano', seeds: 3, probe: { audio: [{ lang: 'spa', title: null }], subs: [] } }
+  ]
+  const rows = rankSources(items, { lang: 'all', quality: '', minSeeds: 5 }).rows
+  assert.deepEqual(audioOptions(rows).map(o => o.key), ['Spanish', 'Latino', 'vose', 'English'])
+  assert.equal(bestSource(rows, 'Spanish', '1080p', 5).item.id, 'es') // explicit Spain before more seeds
+  assert.equal(bestSource(rows, 'Spanish', '', 0).item.id, 'track') // a verified first track wins; its name gives the variant
+  assert.equal(bestSource(rows, 'Latino', '', 5).item.id, 'lat')
+  assert.equal(bestSource(rows, 'vose', '', 5).item.id, 'vose')
+  assert.equal(evaluateSource(items[2], { lang: 'Spanish' }).state, 'incompatible')
 })

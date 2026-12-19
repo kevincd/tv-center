@@ -275,13 +275,16 @@
   .drawer-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) }
   .drawer-play { min-height: 46px; font-weight: 600 }
   .drawer-actions [aria-pressed=true] { border-color: var(--seen) }
-  .drawer-status, .drawer-subtitle { margin: 0; color: var(--muted); font-size: var(--size-label); min-height: 1.2em }
+  .drawer-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4) }
+  .drawer-choice p { flex-basis: 100%; margin: 0; font-size: var(--size-body); font-weight: 600 }
+  .drawer-choice label { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--size-label) }
+  .drawer-body details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font: 700 var(--size-section) var(--font-heading) }
+  .drawer-status { margin: 0; color: var(--muted); font-size: var(--size-label); min-height: 1.2em }
   .drawer-synopsis { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-2) }
   .drawer-facts { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0 }
   .drawer-facts dt { color: var(--muted); font-size: var(--size-meta) }
   .drawer-facts dd { margin: var(--space-1) 0 0; font-size: var(--size-body); font-weight: 600 }
   .drawer-body h3 { margin: var(--space-2) 0 0; font: 700 var(--size-section) var(--font-heading) }
-  .drawer-subtitle { margin-top: calc(-1 * var(--space-3)) }
   .drawer-episodes ol { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1) }
   .drawer-episodes li .button-ghost { width: 100%; display: flex; align-items: center; gap: var(--space-2); text-align: left; min-height: 40px; padding: var(--space-2) var(--space-3) }
   .drawer-episodes li span { color: var(--muted); min-width: 2.5em }
@@ -291,9 +294,7 @@
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2) }
   .source-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md) }
   .source-row .badge { flex: none; min-width: 3.5em; text-align: center; background: var(--segment-active) }
-  .source-row .badge.recommended { min-width: 0; margin-left: var(--space-2); background: var(--accent); vertical-align: middle }
   .source-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
-  .source-info .source-evidence { white-space: normal; overflow-wrap: break-word }
   .source-info strong { font-size: var(--size-body); font-weight: 600 }
   .source-info small { color: var(--muted); font-size: var(--size-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .health.ok span { color: var(--ok) }

@@ -107,6 +107,14 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
         seen.add(torrent.id)
         return true
       }).sort(function (a, b) { return b.seeds - a.seeds }).slice(0, 250)
+      var probes = []
+      try { probes = await repository.probes(torrents.map(function (t) { return t.id })) } catch (_) {} // the retained D1 has no 0006 tables
+      var byHash = new Map(probes.map(function (row) { return [row.hash, row] }))
+      torrents.forEach(function (torrent) {
+        var row = byHash.get(torrent.id)
+        if (row) torrent.probe = { audio: JSON.parse(row.audio || '[]').map(function (a) { return { lang: a.lang, title: a.title } }),
+          subs: JSON.parse(row.subs || '[]').map(function (s) { return { lang: s.lang, title: s.title, forced: s.forced } }) }
+      })
       return { items: torrents }
     }
   }

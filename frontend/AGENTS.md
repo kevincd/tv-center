@@ -57,8 +57,9 @@ Business rules:
   `label` (option text), `query` (empty-search term), `wiki` (poster Wikipedia), and regex sources
   `prefer`, `include`, `exclude` (case-insensitive). The key is sent as The RarBg `language`.
 - Language selection is a condition evaluated by `src/releases.js` for both direct releases and drawer sources.
-  Audio or associated non-forced subtitles may satisfy it. Names and file paths are declarations, not track proof.
-  Spain Spanish needs explicit Castellano/Spain; generic Spanish and VOSE leave the variant unknown.
+  Audio or associated non-forced subtitles may satisfy it. Names and file paths are declarations; probed tracks
+  (`item.probe`, IMDb titles only) are proof. `Spanish` (label Español) groups Spain and unknown-variant audio;
+  Latin-only declarations are excluded and Spanish subtitles still need explicit Castellano/Spain (VOSE has its own key).
   MULTI/DUAL and Cyrillic/title words do not prove a language. Unknowns stay in a closed review section;
   declared incompatible variants are excluded. `all` removes the language condition.
 - `keep` retains the legacy source-marker rules for older callers. App searches use `includeUnknown: true`,
@@ -296,7 +297,7 @@ Files: `src/remote.js` (`remoteKey`), `src/dialog.js` (`useDialogFocus`), key ha
   | Dialog | Id | Initial focus | Focus returns to |
   |---|---|---|---|
   | HeaderPanel | `#hpanel` | `#view` or first profile button | previous, else `#settings` or `#profile` |
-  | TorrentDialog | `#tdlg` | `#tplay` (or `#tinspect` if incompatible) | previous element, else `.card, #q` |
+  | TorrentDialog | `#tdlg` | `#tplay` (or `#tinspect` while preparing) | previous element, else `.card, #q` |
   | DownloadDialog | `#tdlg` | `#dclose` | previous, else `.card, #settings` |
   | PlayerDialog | `#vdlg` | `#vpause` on TV / `#player` elsewhere with a URL, else `#vurl` | previous, else `#vopen` |
   | TitleDrawer | `#mdlg` | `#mclose` | previous, else `.card, #q` |
@@ -345,17 +346,23 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
   link loads the title from the loaded page or `GET /api/media/:imdb`. Focus: `#mclose` on open, the card on close.
   The page scroll is locked while open. `openDownload` closes the drawer and replaces the URL.
-- Sources: `src/releases.js` owns `parseReleaseName`, language declarations and
-  `evaluateSource` (re-exported by filters.js). Names and metadata paths retain
-  distinct evidence origins; neither verifies container tracks. Spain Spanish
-  requires explicit Castellano/Spain; generic Spanish/VOSE have unknown variant.
-  `rankSources` exposes `shown`, `hidden` (low seeds), `unknown`, `incompatible`.
-  Quality/seeds are mandatory for the main candidate. Unknown sources require
-  explicit disclosure; incompatible sources require Any language. Series without
-  an episode remain unknown. Aggregate title badges never combine releases.
-- Play/download: the existing TorrentDialog shows a declaration warning and
-  requires Continuar con esta fuente before add. This also covers next episode
-  and saved entries; resuming an existing file retains file/position.
+- Sources: `src/releases.js` owns `parseReleaseName`, language evidence, `evaluateSource` (re-exported by filters.js) and
+  `languageTier(evaluation, key)`: 3 = the first probed audio track is the language (plays by default), 2 = declared by the
+  name or a file path, 1 = only a secondary probed track has it (the player cannot switch tracks yet), 0 = none. Untagged
+  tracks prove nothing; a fully tagged probe without the language makes the source incompatible. Track titles give the
+  Spanish variant ("Castellano", "ES" / "Latin American", "LA"); one untitled Spanish track takes the name's variant.
+  Keys: language names, `Latino`, `vose`, `all`.
+- Drawer (streaming-platform model): `rankSources(…, { lang: 'all', quality: '' }).rows` (episode rules applied) →
+  `audioOptions(rows)` (each audio language once: Español, Español (Latinoamérica), VOSE, Inglés, …; ✓ when a probe proves it)
+  → `bestSource(rows, key, quality, minSeeds)`: tier, then seeds ≥ minimum, explicit Spain, quality (Automática = 1080p, 4K,
+  720p, SD), seeds. The main **Reproducir** plays it directly; a summary line says the language, quality and a short note
+  (audio comprobado / según el nombre del archivo / pista secundaria / pocas seeds). Audio (`#maudio`) and Calidad (`#mquality`)
+  use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. "Audio disponible" lists the options; all
+  sources stay in a closed "Ver todas las fuentes" list sorted by the selected audio's tier. Series without an episode have
+  no options. Aggregate title badges never combine releases.
+- Play/download: Reproducir, a row's play button and TorrentDialog start without a confirmation step; TorrentDialog shows
+  "Audio: … · Subtítulos: …" (✓ for probed tracks) and, with a language filter, one plain reason line. Resuming an existing
+  file retains file/position.
   `pickVideo` only selects a unique movie or unique exact episode, never largest.
 - Explicit metadata inspection uses `inspectMetadata(base,item,signal)` with stat
   magnet only, validated matching hash and files, ten-minute successful memory

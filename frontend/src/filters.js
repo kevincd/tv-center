@@ -1,5 +1,5 @@
 import { keep, catalogMatch } from './catalog.js'
-import { parseReleaseName, evaluateSource } from './releases.js'
+import { parseReleaseName, evaluateSource, languageTier, languageLabels, verifiedLanguage } from './releases.js'
 export { parseReleaseName, evaluateSource } from './releases.js'
 
 var genreNames = {
@@ -112,13 +112,52 @@ export function rankSources (items, options) {
   }).filter(function (row) {
     return matchesQuality(row.item, options.quality) && (!options.season ||
       ((!row.release.season || row.release.season === options.season) && (!row.release.episode || row.release.episode === options.episode)))
-  }).sort(function (a, b) { return b.exact - a.exact || b.evidence - a.evidence || b.item.seeds - a.item.seeds || a.index - b.index })
+  }).sort(function (a, b) { return b.exact - a.exact || b.evaluation.tier - a.evaluation.tier || b.evidence - a.evidence || b.item.seeds - a.item.seeds || a.index - b.index })
   return {
+    rows: rows,
     shown: rows.filter(function (row) { return row.evaluation.state === 'candidate' && row.item.seeds >= options.minSeeds }),
     hidden: rows.filter(function (row) { return row.evaluation.state === 'candidate' && row.item.seeds < options.minSeeds }),
     unknown: rows.filter(function (row) { return row.evaluation.state === 'unknown' }),
     incompatible: rows.filter(function (row) { return row.evaluation.state === 'incompatible' })
   }
+}
+
+var qualityOrder = ['1080p', '4K', '720p', 'SD', ''] // Auto: 1080p streams best from the Pi
+
+function spain (row, key) { return key === 'Spanish' && row.evaluation.audio.some(function (e) { return e.language === 'Spanish' && e.variant === 'Spain' }) ? 1 : 0 }
+
+// The source a grouped audio option plays: language evidence first, then enough seeds, explicit Spain, quality, seeds.
+// `rows`: rankSources(…, { lang: 'all', quality: '' }).rows, so episode rules are already applied.
+export function bestSource (rows, key, quality, minSeeds) {
+  return rows.filter(function (row) {
+    return row.evaluation.state === 'candidate' && languageTier(row.evaluation, key) > 0 && (!quality || row.release.quality === quality)
+  }).sort(function (a, b) {
+    return languageTier(b.evaluation, key) - languageTier(a.evaluation, key) || (b.item.seeds >= minSeeds) - (a.item.seeds >= minSeeds) ||
+      spain(b, key) - spain(a, key) || qualityOrder.indexOf(a.release.quality) - qualityOrder.indexOf(b.release.quality) ||
+      b.item.seeds - a.item.seeds || a.index - b.index
+  })[0] || null
+}
+
+// Audio options of a title, grouped like a streaming platform: each language once, with its qualities and whether a
+// probed track proves it. Spanish groups Spain and unknown variant; Latino and VOSE are separate options.
+export function audioOptions (rows) {
+  var keys = []
+  function add (key) { if (keys.indexOf(key) < 0) keys.push(key) }
+  rows.forEach(function (row) {
+    if (row.evaluation.state !== 'candidate') return
+    row.evaluation.audio.forEach(function (e) { if (!e.forced) add(e.language === 'Spanish' && e.variant === 'Latin America' ? 'Latino' : e.language) })
+    if (languageTier(row.evaluation, 'vose')) add('vose')
+  })
+  var first = ['Spanish', 'Latino', 'vose', 'English']
+  return keys.map(function (key) {
+    var matching = rows.filter(function (row) { return row.evaluation.state === 'candidate' && languageTier(row.evaluation, key) > 0 })
+    return { key: key, label: languageLabels[key] || key, count: matching.length,
+      verified: matching.some(function (row) { return verifiedLanguage(row.evaluation, key) }),
+      qualities: qualityOrder.filter(function (q) { return matching.some(function (row) { return row.release.quality === q }) }) }
+  }).filter(function (option) { return option.count > 0 }).sort(function (a, b) {
+    var ia = first.indexOf(a.key), ib = first.indexOf(b.key)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.count - a.count
+  })
 }
 
 export function genreLabel (name) { return genreNames[String(name).toLowerCase()] || String(name) }

@@ -75,6 +75,63 @@ function associatedSubtitle (path, videos, episode) {
   })
 }
 
+// ISO 639-2 codes of probed tracks (TorrServer /ffp) → the language names used by name evidence.
+var codes = { spa: 'Spanish', eng: 'English', rus: 'Russian', fre: 'French', fra: 'French', ger: 'German', deu: 'German',
+  ita: 'Italian', por: 'Portuguese', jpn: 'Japanese', kor: 'Korean', chi: 'Chinese', zho: 'Chinese', hin: 'Hindi',
+  cat: 'Catalan', pol: 'Polish', ukr: 'Ukrainian', tur: 'Turkish', ara: 'Arabic', dut: 'Dutch', nld: 'Dutch' }
+export var languageLabels = { Spanish: 'Español', Latino: 'Español (Latinoamérica)', vose: 'VOSE (subtítulos en español)',
+  English: 'Inglés', Russian: 'Ruso', French: 'Francés', German: 'Alemán', Italian: 'Italiano', Portuguese: 'Portugués',
+  Japanese: 'Japonés', Korean: 'Coreano', Chinese: 'Chino', Hindi: 'Hindi', Catalan: 'Catalán', Polish: 'Polaco',
+  Ukrainian: 'Ucraniano', Turkish: 'Turco', Arabic: 'Árabe', Dutch: 'Neerlandés' }
+
+// "Español ✓, Inglés": each language once, ✓ when a probed track proves it; forced subtitles are left out.
+export function languageList (entries) {
+  var index = {}, out = []
+  entries.forEach(function (e) {
+    if (e.forced) return
+    var key = e.language === 'Spanish' && e.variant === 'Latin America' ? 'Latino' : e.language
+    if (!(key in index)) { index[key] = out.length; out.push({ label: languageLabels[key] || key, verified: false }) }
+    if (e.origin === 'track') out[index[key]].verified = true
+  })
+  return out.map(function (o) { return o.label + (o.verified ? ' ✓' : '') }).join(', ')
+}
+
+// A probed track; Spanish variants only from the track title ("Castellano", "ES" / "Latin American", "LA").
+function trackEntry (track, primary) {
+  var language = track && track.lang ? codes[track.lang] || track.lang : null, title = String(track && track.title || '')
+  var variant = language !== 'Spanish' ? '' : /latin|latam|\bla\b|\blat\b/i.test(title) ? 'Latin America' :
+    /castellano|castilian|spain|españa|espana|european|\bes\b/i.test(title) ? 'Spain' : ''
+  return { language: language, variant: variant, origin: 'track', name: title, primary: primary, forced: !!(track && track.forced) || /forced|forzad/i.test(title) }
+}
+
+// 3 = the first audio track (plays by default) is the language; 2 = declared by the name or a file path;
+// 1 = only a secondary audio track has it (the player cannot switch tracks yet); 0 = no evidence.
+// `key`: a language name, 'Latino' (Latin American Spanish) or 'vose' (Spanish subtitles). 'Spanish' groups Spain and unknown variant.
+export function languageTier (evaluation, key) {
+  if (key === 'all') return 2
+  if (key === 'vose') {
+    var spanishSubs = function (e) { return e.language === 'Spanish' && !e.forced }
+    return evaluation.subtitles.some(function (e) { return e.origin === 'track' && spanishSubs(e) }) ? 3 :
+      evaluation.vose && evaluation.subtitles.some(spanishSubs) ? 2 : 0
+  }
+  var fits = matcher(key)
+  var declared = evaluation.audio.some(function (e) { return e.origin !== 'track' && fits(e) }), tracks = evaluation.tracks
+  if (!tracks.length) return declared ? 2 : 0
+  if (fits(tracks[0])) return 3
+  if (!tracks[0].language) return declared ? 2 : tracks.some(fits) ? 1 : 0 // an untagged first track may be the declared one
+  return tracks.some(fits) || (declared && tracks.some(function (t) { return !t.language })) ? 1 : 0
+}
+
+function matcher (key) {
+  var latin = key === 'Latino', language = latin ? 'Spanish' : key
+  return function (e) { return e.language === language && !e.forced && (language !== 'Spanish' || (latin ? e.variant === 'Latin America' : e.variant !== 'Latin America')) }
+}
+
+// A probed audio track proves the language (as first or secondary track).
+export function verifiedLanguage (evaluation, key) {
+  return key === 'vose' ? languageTier(evaluation, key) === 3 : evaluation.tracks.some(matcher(key))
+}
+
 export function evaluateSource (item, options) {
   options = options || {}
   var evidence = languageEvidence(item.title, 'name', false)
@@ -90,16 +147,23 @@ export function evaluateSource (item, options) {
     evidence.audio = evidence.audio.concat(found.audio)
     evidence.subtitles = evidence.subtitles.concat(found.subtitles)
   })
-  var lang = options.lang || 'all', all = evidence.audio.concat(evidence.subtitles)
-  var matching = all.filter(function (entry) { return !entry.forced && entry.language === lang && (lang !== 'Spanish' || entry.variant === 'Spain') })
-  var state = 'unknown', reason = 'No hay evidencia suficiente del idioma seleccionado.'
-  if (lang === 'all') { state = 'candidate'; reason = 'Cualquier idioma; las pistas internas no están comprobadas.' }
-  else if (lang === 'vose' && evidence.vose && evidence.subtitles.some(function (entry) { return entry.language === 'Spanish' && !entry.forced })) { state = 'candidate'; reason = 'VOSE declarado en el nombre; variante española sin confirmar.' }
-  else if (matching.length) { state = 'candidate'; reason = 'Idioma declarado en ' + (matching.some(function (entry) { return entry.origin === 'metadata' }) ? 'archivos encontrados' : 'el nombre') + '; pistas internas sin comprobar.' }
-  else if (lang === 'Spanish' && all.some(function (entry) { return entry.language === 'Spanish' && !entry.variant })) reason = 'Variante española sin confirmar.'
-  else if (lang === 'Spanish' && all.some(function (entry) { return entry.language === 'Spanish' && entry.variant === 'Latin America' })) { state = 'incompatible'; reason = 'Solo se declara la variante latinoamericana.' }
-  else if (evidence.subtitles.some(function (entry) { return entry.language === lang && entry.forced })) reason = 'Los subtítulos forzados no acreditan una traducción completa.'
-  else if (all.length) reason = 'Se declaran otros idiomas; no se puede descartar que existan pistas adicionales.'
+  var probe = item.probe || {}
+  var tracks = (probe.audio || []).map(function (track, i) { return trackEntry(track, i === 0) })
+  var spanish = tracks.filter(function (t) { return t.language === 'Spanish' })
+  var named = evidence.audio.filter(function (e) { return e.language === 'Spanish' && e.variant }).map(function (e) { return e.variant })
+  // shortcut: one untitled Spanish track takes the name's only variant; packs with mixed variants keep it unknown.
+  if (spanish.length === 1 && !spanish[0].variant && named.length && named.every(function (v) { return v === named[0] })) spanish[0].variant = named[0]
+  var evaluation = { audio: evidence.audio.concat(tracks.filter(function (t) { return t.language })), tracks: tracks, vose: evidence.vose,
+    subtitles: evidence.subtitles.concat((probe.subs || []).map(function (track) { return trackEntry(track, false) }).filter(function (t) { return t.language })) }
+  var lang = options.lang || 'all', tier = languageTier(evaluation, lang)
+  // Subtitles in the selected language also satisfy it; Spanish subtitles need explicit Spain (VOSE has its own key).
+  var subtitles = lang !== 'vose' && evaluation.subtitles.some(function (e) { return !e.forced && e.language === lang && (lang !== 'Spanish' || e.variant === 'Spain') })
+  var state = tier || subtitles ? 'candidate' : 'unknown'
+  var reason = lang === 'all' ? 'Cualquier idioma.' : tier === 3 ? 'Idioma comprobado en el audio.' : tier === 2 ? 'Idioma según el nombre del archivo.' :
+    tier === 1 ? 'El idioma elegido es una pista de audio secundaria.' : subtitles ? 'Idioma disponible en subtítulos.' : 'No consta el idioma elegido.'
+  if (state === 'unknown' && lang === 'Spanish' && evaluation.audio.some(function (e) { return e.language === 'Spanish' && e.variant === 'Latin America' })) { state = 'incompatible'; reason = 'Solo se declara la variante latinoamericana.' }
+  else if (state === 'unknown' && lang !== 'vose' && tracks.length && tracks.every(function (t) { return t.language })) { state = 'incompatible'; reason = 'Las pistas de audio comprobadas no incluyen el idioma elegido.' }
+  else if (state === 'unknown' && evaluation.subtitles.some(function (e) { return e.language === lang && e.forced })) reason = 'Los subtítulos forzados no acreditan una traducción completa.'
   var declaredEpisode = parseReleaseName(item.title)
   if (state === 'candidate' && options.episode && !(declaredEpisode.season === options.episode.season && declaredEpisode.episode === options.episode.episode) &&
     !videos.some(function (file) { var parsed = parseReleaseName(file.path); return parsed.season === options.episode.season && parsed.episode === options.episode.episode })) {
@@ -110,5 +174,8 @@ export function evaluateSource (item, options) {
     state = 'unknown'
     reason = 'Selecciona un episodio para evaluar esta fuente.'
   }
-  return { state: state, reasons: [reason], audio: evidence.audio, subtitles: evidence.subtitles }
+  evaluation.state = state
+  evaluation.tier = state === 'candidate' ? tier : 0
+  evaluation.reasons = [reason]
+  return evaluation
 }

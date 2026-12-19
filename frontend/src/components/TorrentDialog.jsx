@@ -3,28 +3,23 @@ import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
 import { listNames } from '../api.js'
 import { fmtSize } from '../catalog.js'
-import { evaluateSource } from '../releases.js'
+import { evaluateSource, languageList } from '../releases.js'
 import { useDialogFocus } from '../dialog.js'
 import { inspectMetadata } from '../torrserver.js'
 
 export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onPlay, onClose, lang, episode, server, files, onInspected }) {
-  var [pending, setPending] = useState('')
   var [inspection, setInspection] = useState(null)
   var inspectionRequest = useRef(null)
   useEffect(function () {
     var request = { active: true, controller: typeof AbortController === 'function' ? new AbortController() : null }
     inspectionRequest.current = request
     setInspection(null)
-    setPending('')
     return function () {
       request.active = false
       if (request.controller) request.controller.abort()
     }
   }, [item.id, server])
   var evaluation = evaluateSource(item, { lang: lang, episode: episode, files: inspection && inspection.data ? inspection.data.files : files })
-  useEffect(function () {
-    if (pending) document.getElementById('tconfirm').focus()
-  }, [pending])
   function inspect () {
     if (!inspectionRequest.current) return
     var request = inspectionRequest.current
@@ -39,7 +34,6 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onPlay
     })
   }
   function start (action) {
-    setPending('')
     setDownloading(true)
     setStatus('Preparando fuente…')
     var result = action === 'play' ? onPlay(item) : onDownload(item)
@@ -59,10 +53,8 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onPlay
     <div className="box">
       <strong id="tname">{item.title}</strong>
       <span id="tmeta" className="meta">{item.description}</span>
-      <p>Audio declarado: {evaluation.audio.map(function (e) { return ({ Spanish: 'Español', English: 'Inglés', Russian: 'Ruso' }[e.language] || e.language) + (e.variant === 'Spain' ? ' (España)' : e.variant === 'Latin America' ? ' (Latinoamérica)' : '') + (e.forced ? ' (forzados)' : '') + (e.origin === 'metadata' ? ' [archivo]' : ' [nombre]') }).join(', ') || 'sin confirmar'}. Subtítulos declarados: {evaluation.subtitles.map(function (e) { return ({ Spanish: 'Español', English: 'Inglés', Russian: 'Ruso' }[e.language] || e.language) + (e.variant === 'Spain' ? ' (España)' : e.variant === 'Latin America' ? ' (Latinoamérica)' : '') + (e.forced ? ' (forzados)' : '') + (e.origin === 'metadata' ? ' [archivo]' : ' [nombre]') }).join(', ') || 'sin confirmar'}.</p>
-      <p>{evaluation.reasons.join(' · ')}</p>
-      {pending && <div role="alert"><p>El nombre de la fuente no demuestra el contenido real ni que sus pistas sean utilizables. El idioma y los archivos pueden no corresponder a lo anunciado.</p><Button id="tconfirm" disabled={evaluation.state === 'incompatible'} onClick={function () { start(pending) }}>Continuar con esta fuente</Button><Button onClick={function () { document.getElementById(pending === 'play' ? 'tplay' : 'tdownload').focus(); setPending('') }}>Cancelar</Button></div>}
-      {evaluation.state === 'incompatible' && <p>Esta fuente no cumple el idioma seleccionado. Selecciona «Cualquier idioma» para revisarla.</p>}
+      <p>Audio: {languageList(evaluation.audio) || 'sin indicar'}{evaluation.subtitles.length > 0 && ' · Subtítulos: ' + languageList(evaluation.subtitles)}</p>
+      {lang !== 'all' && <p>{evaluation.reasons.join(' · ')}</p>}
       <div>
         <Button id="tinspect" disabled={downloading || !!(inspection && inspection.loading)} onClick={inspect}>Inspeccionar metadata</Button>
         <p role="status">{inspection && (inspection.loading ? 'Consultando metadata…' : inspection.error || '')}</p>
@@ -84,12 +76,8 @@ export function TorrentDialog ({ item, lists, busy, onToggle, onDownload, onPlay
       })}</div>
       <span id="tstatus" role="status" aria-live="polite">{status || (lists ? 'Visto es una marca manual.' : 'Selecciona un usuario para guardar tus listas.')}</span>
       <div className="row">
-        <Button id="tplay" variant="primary" disabled={downloading || evaluation.state === 'incompatible'} onClick={function () {
-          setPending('play')
-        }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>{downloading ? 'Preparando…' : 'Reproducir'}</Button>
-        <button id="tdownload" disabled={downloading || evaluation.state === 'incompatible'} onClick={function () {
-          setPending('download')
-        }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
+        <Button id="tplay" variant="primary" disabled={downloading} onClick={function () { start('play') }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>{downloading ? 'Preparando…' : 'Reproducir'}</Button>
+        <button id="tdownload" disabled={downloading} onClick={function () { start('download') }}>{downloading ? 'Enviando…' : 'Descargar'}</button>
         <button id="tcopy" onClick={copyMagnet}>{copied ? 'Copiado' : 'Copiar magnet'}</button>
         <Button id="tclose" variant="icon" className="dialog-close" aria-label="Cerrar fuente" onClick={onClose}>×</Button>
       </div>

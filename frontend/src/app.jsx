@@ -506,7 +506,10 @@ function App () {
     {view === 'catalog' && source === 'imdb' && <Credits />}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
-      onPlay={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })); return Promise.resolve() }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
+      onPlay={function (item, episode) {
+        var release = parseReleaseName(item.title) // plays directly: the drawer already chose the source by language evidence
+        return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true)
+      }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} server={server} lang={lang} episode={torrent.selectionEpisode} files={inspectedFiles[torrent.id]} lists={lists} busy={listBusy} onInspected={function (data) {
       setInspections(function (current) {
         if (current[data.hash] && current[data.hash].server === server && current[data.hash].files === data.files) return current

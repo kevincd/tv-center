@@ -258,3 +258,22 @@ client-controlled probing URL, no invented track languages on timeout, and no
 assumption that a found track can be selected in the current HTML video player.
 The owner has been asked to approve ffprobe because root AGENTS forbids new
 dependencies. No API/container/deployment changes until that decision.
+
+## Grouped audio options backed by probes (2026-12-19)
+
+Replaces two 2026-12-17 decisions above, at the user's request: "Spain Spanish requires explicit Castellano/Spain"
+(now Español groups Spain and unknown variant; Latino is a separate option) and the "Continuar con esta fuente"
+confirmation before add (removed: the drawer plays its choice directly). Trigger: Project Hail Mary showed "No hay
+candidatas" while a DUAL ESP-ENG release had 606 seeds, and the drawer ignored the probes already on the Pi.
+
+The drawer works like a streaming platform: one Reproducir, an Audio and a Calidad selector, and the app picks the
+torrent. Evidence tiers (`languageTier`): first probed audio track > name/file declaration > secondary probed track.
+The last tier exists because the player cannot switch audio tracks (`infra/ADR.md` audio phase 2): a REMUX with Spanish
+as its third track plays in English, so it is chosen only when nothing better exists (user decision). Stream order stands
+in for the default disposition, which probes do not store. Untagged tracks never verify a language; a fully tagged probe
+without it makes the source incompatible. Sizes are not ranked (a 43 GB REMUX can win if it is the only verified source).
+
+Verification: 108 frontend tests (including the real Hail Mary names/probes) and build; local API with a copy of the Pi
+catalog plus merged probes; Chrome at 1366, 1920 with `html.tv` (remote: Reproducir → Audio → modal → Inglés) and
+390 px (iframe, no overflow). Direct play reached TorrServer without TorrentDialog. Real TV acceptance pending.
+Rollback: revert the frontend change; the API's `probe` field is optional.

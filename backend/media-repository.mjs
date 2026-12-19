@@ -33,6 +33,11 @@ export function mediaRepository(db) {
     async stopQuota(provider, day, cap) {
       await db.prepare('INSERT INTO quota (provider, day, used) VALUES (?, ?, ?) ON CONFLICT(provider, day) DO UPDATE SET used = excluded.used').bind(provider, day, cap).run()
     },
+    // Finished track probes (torrent-probe.mjs) of the given infohashes; one bound JSON array keeps D1's parameter limit.
+    async probes(hashes) {
+      var result = await db.prepare("SELECT hash, audio, subs FROM torrent_probe WHERE status = 'ok' AND hash IN (SELECT value FROM json_each(?))").bind(JSON.stringify(hashes)).all()
+      return result.results
+    },
     async saveOmdb(id, omdb, at) {
       await db.prepare("UPDATE media SET omdb_at = ?, extra = json_set(coalesce(extra, '{}'), '$.omdb', json(?)) WHERE id = ?").bind(at, JSON.stringify(omdb), id).run()
     }

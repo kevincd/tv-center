@@ -226,7 +226,7 @@ test('languages are served without the database and are read-only', async functi
   var res = await f.request('/languages')
   assert.equal(res.status, 200)
   assert.deepEqual(Object.keys(res.data.languages), ['Spanish', 'English', 'Russian'])
-  assert.equal(res.data.languages.Spanish.label, 'Español (España)')
+  assert.equal(res.data.languages.Spanish.label, 'Español')
   assert.equal((await f.request('/languages', 'POST', {})).status, 405)
 })
 
@@ -326,6 +326,16 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   assert.equal(releases[0].id, hash)
   assert.equal(new URL(releases[0].magnet).searchParams.get('xt'), 'urn:btih:' + hash)
   assert.equal(releases[0].lang, 'all')
+  assert.equal(releases[0].probe, undefined) // not probed yet
+  var probe = f.env.DB.prepare("INSERT INTO torrents VALUES (?, 'tt0133093', 'x', 1, 'movie', 1, '2026-01-01', '2026-01-01')")
+  await probe.bind(hash).run()
+  await probe.bind('c'.repeat(40)).run()
+  await f.env.DB.prepare("INSERT INTO torrent_probe (hash, status, audio, subs, probed_at, attempts) VALUES (?, 'ok', ?, ?, '2026-01-01', 1)")
+    .bind(hash, JSON.stringify([{ lang: 'spa', title: 'Castellano', codec: 'ac3' }, { lang: null, title: null, codec: 'aac' }]), JSON.stringify([{ lang: 'eng', title: null, forced: true }])).run()
+  assert.deepEqual((await f.request('/media/tt0133093/torrents')).data.items[0].probe,
+    { audio: [{ lang: 'spa', title: 'Castellano' }, { lang: null, title: null }], subs: [{ lang: 'eng', title: null, forced: true }] })
+  await f.env.DB.prepare("UPDATE torrent_probe SET status = 'error'").run()
+  assert.equal((await f.request('/media/tt0133093/torrents')).data.items[0].probe, undefined) // only finished probes count
   var profile = (await f.request('/profiles', 'POST', { name: 'Media viewer' })).data.profile.id
   assert.equal((await f.request('/profiles/' + profile + '/lists/favorites/' + hash, 'PUT', releases[0])).status, 200)
   badPoster = true

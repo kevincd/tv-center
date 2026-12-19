@@ -109,9 +109,14 @@ episodes share tracks; multi-movie packs (1 of 225 so far, e.g. Matrix 1-4) are 
 - Next (proposed): add the language declared in the name to the sampling group (title × quality × declared language),
   because single-language releases ([Esp] 720p, Italian, Latino) are smaller and would never be picked.
 
+- Phases 3-4 done 2026-12-19 as the grouped language flow (decision log: `frontend/ADR.md` "Grouped audio options").
+  `/api/media/:imdb/torrents` adds `probe` (ok rows); the drawer ranks first probed track > name > secondary track.
+  Not done: the on-demand Pi queue (opened titles and played torrents probed one at a time) and catalog `?lang=` by
+  verified tracks.
+
 ## Open decisions
-- Untagged audio (`lang: null`) stays "unknown"; whether a single untagged track may count as the name's
-  declared language: settle in phase 4.
+- Settled 2026-12-19: untagged audio proves nothing; an untagged first track plus a name declaration counts as the name's
+  declared language (tier "probable").
 
 ## Usage (workstation, `infra/`)
 ```sh

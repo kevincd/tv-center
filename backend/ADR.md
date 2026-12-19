@@ -176,3 +176,13 @@ the user chose to scan the most-seeded RarBg torrents. Each probe joins the swar
 downloads a few MB. The tables are Pi-only: `scripts/migrate-pi.mjs` exports a fixed table list that excludes them.
 
 Rollback: revert the code; the added tables are unused by older code and can stay.
+
+## Probe results on title torrents (language flow phase 1, 2026-12-19)
+
+`GET /api/media/:imdb/torrents` attaches an optional `probe: { audio: [{ lang, title }], subs: [{ lang, title, forced }] }`
+to each live RarBg item that has an `ok` probe, so the drawer can prefer verified tracks over release names. The field is
+additive: the installed TV app ignores it, and list storage drops it (`itemInput`). The live RarBg list stays the source of
+truth; a database without `0006` (the retained D1) returns no probes. Hashes are bound as one JSON array, which stays under
+D1's bound-parameter limit.
+
+Rollback: revert the code; clients without probes fall back to names.

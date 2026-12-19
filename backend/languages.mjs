@@ -7,7 +7,7 @@
 // Served by GET /api/languages and bundled into the frontend as the offline default.
 export default {
   Spanish: {
-    label: 'Español (España)',
+    label: 'Español',
     query: 'castellano',
     wiki: 'es',
     prefer: String.raw`\b(castellano|spain|espa[nñ]a)\b`,
