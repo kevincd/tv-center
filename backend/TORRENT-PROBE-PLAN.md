@@ -77,6 +77,10 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   audio track at all (7 % in the featured test). Of 2,732 no_peers, 2,051 had < 5 seeds vs 317 of 4,091 ok.
   Decided: `--min-seeds` is now a hard filter (torrents under it are never probed, not just ranked last); no_peers
   are left for this iteration (normal backoff, no forced retry). Not yet merged after 00:23 (Pi has 4,560 probes).
+- Final merge of the 2026 run 2026-12-19 09:45 CET (Pi back from a power loss, clock not yet synced): `.backup` snapshot
+  `infra/data/torrent-probes-2026-final.sqlite` (integrity ok, sha256 checked on both sides) → Pi `infra/data/`, verified
+  backup `backups/api-20261219-094433-before-probe-merge.sqlite`, `merge` → 0 torrents, 2,903 probes; Pi now 34,215
+  torrents, 7,463 probes (4,091 ok, 2,732 no_peers, 639 error), quick_check ok, `/api/profiles` 200 in 27 ms after.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
