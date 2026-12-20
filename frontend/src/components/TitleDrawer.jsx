@@ -4,7 +4,7 @@ import { remember } from '../cache.js'
 import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources } from '../filters.js'
-import { languageLabels, languageList, languageTier } from '../releases.js'
+import { audioPlayable, languageLabels, languageList, languageTier } from '../releases.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
@@ -16,6 +16,8 @@ function duration (runtime) {
   return minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '')
 }
 function health (seeds) { return seeds > 200 ? 'ok' : seeds >= 50 ? 'warn' : 'off' }
+var probeVideo = typeof document === 'object' ? document.createElement('video') : null
+function canPlay (type) { return probeVideo ? probeVideo.canPlayType(type) : 'maybe' }
 function episodeLabel (episode) { return 'T' + episode.season + ' · E' + episode.episode }
 
 function SourceRow ({ row, title, onPlay, onSelect }) {
@@ -88,7 +90,9 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   }, [item.id, attempt])
 
   // Grouped like a streaming platform: one audio option per language, the app picks the torrent.
-  var rows = rankSources(items, { lang: 'all', languages: languages, quality: '', minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode }).rows
+  // Sources whose default audio this device cannot decode are left out (they would fail to start).
+  var playable = items.filter(function (it) { return audioPlayable(it, canPlay) }), unplayable = items.length - playable.length
+  var rows = rankSources(playable, { lang: 'all', languages: languages, quality: '', minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode }).rows
   var options = audioOptions(rows), key = audio || lang
   var option = options.filter(function (o) { return o.key === key })[0]
   var qualities = option ? option.qualities : rows.map(function (row) { return row.release.quality }).filter(function (q, i, all) { return q && all.indexOf(q) === i })
@@ -183,11 +187,12 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
         {!loading && !status && !best && item.type === 'series' && !episode && <p>Selecciona un episodio para buscar una fuente adecuada.</p>}
         {loading ? <ul className="sources" aria-busy="true">{[0, 1, 2].map(function (n) { return <li key={n} className="source-row skeleton" /> })}</ul>
           : status ? <div className="sources-state"><p role="alert">{status}</p><Button onClick={function () { setAttempt(attempt + 1) }}>Reintentar</Button></div>
-          : !rows.length ? <p className="sources-state">{episode ? 'No hay fuentes para ' + episodeLabel(episode) + '. Prueba con otro episodio o quita la selección.' : 'No hay fuentes para este título.'}</p>
+          : !rows.length ? <p className="sources-state">{episode ? 'No hay fuentes para ' + episodeLabel(episode) + '. Prueba con otro episodio o quita la selección.' : unplayable ? 'No hay fuentes que este dispositivo pueda reproducir.' : 'No hay fuentes para este título.'}</p>
           : <details><summary>Ver todas las fuentes{episode ? ' · ' + episodeLabel(episode) : ''} ({rows.length})</summary><ul className="sources">{listed.map(function (row) {
             return <SourceRow key={row.item.id} row={row} title={name + (episode ? ' ' + episodeLabel(episode) : '')}
               onPlay={play} onSelect={function (item) { onSelect(item, episode) }} />
           })}</ul></details>}
+        {!loading && !status && unplayable > 0 && <p className="drawer-status">{unplayable === 1 ? '1 fuente oculta' : unplayable + ' fuentes ocultas'}: audio no compatible con este dispositivo.</p>}
       </div>
     </div>
   </section>

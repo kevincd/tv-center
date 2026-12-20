@@ -112,7 +112,7 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
       var byHash = new Map(probes.map(function (row) { return [row.hash, row] }))
       torrents.forEach(function (torrent) {
         var row = byHash.get(torrent.id)
-        if (row) torrent.probe = { audio: JSON.parse(row.audio || '[]').map(function (a) { return { lang: a.lang, title: a.title } }),
+        if (row) torrent.probe = { audio: JSON.parse(row.audio || '[]').map(function (a) { return { lang: a.lang, title: a.title, codec: a.codec || null } }),
           subs: JSON.parse(row.subs || '[]').map(function (s) { return { lang: s.lang, title: s.title, forced: s.forced } }) }
       })
       return { items: torrents }

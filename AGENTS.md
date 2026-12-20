@@ -45,7 +45,8 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 ## Cross-stack contracts (changing one is a contract change: update every side)
 - **Torrent item** `{ id: infohash, title, description: 'size · N seeds', magnet, seeds, size, imdb? }`:
   produced by `frontend/src/catalog.js`, sent to TorrServer as `magnet` + `title`. `/api/media/:imdb/torrents` adds an optional
-  `probe: { audio: [{ lang, title }], subs: [{ lang, title, forced }] }` (verified tracks in stream order; `lang` ISO 639-2 or null),
+  `probe: { audio: [{ lang, title, codec }], subs: [{ lang, title, forced }] }` (verified tracks in stream order; `lang` ISO 639-2 or null;
+  `codec` ffprobe name or null),
   never stored in lists. Saved in a list it becomes a
   **library entry**: plus optional `poster` (HTTPS), `name`, `year`, `source`, `lang` (`libraryItem` in
   `catalog.js`), validated by `itemInput` in `backend/worker.mjs`, stored as JSON in SQLite (D1 during rollback compatibility); the API adds `savedAt`.

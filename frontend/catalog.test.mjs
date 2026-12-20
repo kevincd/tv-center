@@ -653,3 +653,18 @@ test('Spanish groups Spain and unknown variant; Latino and VOSE stay separate op
   assert.equal(bestSource(rows, 'vose', '', 5).item.id, 'vose')
   assert.equal(evaluateSource(items[2], { lang: 'Spanish' }).state, 'incompatible')
 })
+
+test('sources whose default audio the device cannot decode are not playable', async () => {
+  const { audioPlayable, mainAudio } = await import('./src/releases.js')
+  const iphone = type => /dtsc|mlpa/.test(type) ? '' : 'probably'
+  const remux = { title: 'Movie.2026.REMUX.DTS-HD.MA.AC3', probe: { audio: [{ lang: 'eng', codec: 'dts' }, { lang: 'spa', codec: 'ac3' }] } }
+  assert.equal(audioPlayable(remux, iphone), false) // the first track plays by default
+  assert.equal(audioPlayable({ title: 'Movie DTS', probe: { audio: [{ lang: 'eng', codec: 'AC3' }] } }, iphone), true) // the probe beats the name
+  assert.equal(audioPlayable({ title: 'Movie.1080p.BluRay.DTS-HD.MA' }, iphone), false) // no probe: the name declares it
+  assert.equal(audioPlayable({ title: 'Movie.TrueHD.Atmos' }, iphone), false)
+  assert.equal(audioPlayable({ title: 'Movie.1080p.x264.AAC' }, iphone), true)
+  assert.equal(audioPlayable({ title: 'Movie', probe: { audio: [{ lang: null, codec: null }] } }, iphone), true) // unknown codec: not judged
+  assert.equal(audioPlayable({ title: 'Movie', probe: { audio: [{ codec: 'pcm_s16le' }] } }, iphone), true)
+  assert.equal(audioPlayable(remux, () => 'maybe'), true)
+  assert.equal(mainAudio({ title: 'Credits.Scene.1080p' }), '')
+})

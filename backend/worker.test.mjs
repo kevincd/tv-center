@@ -333,7 +333,7 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   await f.env.DB.prepare("INSERT INTO torrent_probe (hash, status, audio, subs, probed_at, attempts) VALUES (?, 'ok', ?, ?, '2026-01-01', 1)")
     .bind(hash, JSON.stringify([{ lang: 'spa', title: 'Castellano', codec: 'ac3' }, { lang: null, title: null, codec: 'aac' }]), JSON.stringify([{ lang: 'eng', title: null, forced: true }])).run()
   assert.deepEqual((await f.request('/media/tt0133093/torrents')).data.items[0].probe,
-    { audio: [{ lang: 'spa', title: 'Castellano' }, { lang: null, title: null }], subs: [{ lang: 'eng', title: null, forced: true }] })
+    { audio: [{ lang: 'spa', title: 'Castellano', codec: 'ac3' }, { lang: null, title: null, codec: 'aac' }], subs: [{ lang: 'eng', title: null, forced: true }] })
   await f.env.DB.prepare("UPDATE torrent_probe SET status = 'error'").run()
   assert.equal((await f.request('/media/tt0133093/torrents')).data.items[0].probe, undefined) // only finished probes count
   var profile = (await f.request('/profiles', 'POST', { name: 'Media viewer' })).data.profile.id

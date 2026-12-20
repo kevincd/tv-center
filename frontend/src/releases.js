@@ -127,6 +127,23 @@ function matcher (key) {
   return function (e) { return e.language === language && !e.forced && (language !== 'Spanish' || (latin ? e.variant === 'Latin America' : e.variant !== 'Latin America')) }
 }
 
+// ffprobe codec of the default audio track → a type for canPlayType; codecs not listed are never judged.
+var audioTypes = { aac: 'audio/mp4; codecs="mp4a.40.2"', ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"',
+  dts: 'audio/mp4; codecs="dtsc"', truehd: 'audio/mp4; codecs="mlpa"', mp3: 'audio/mpeg', opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"' }
+
+// The default (first) audio track's codec: the probe's, else DTS/TrueHD declared by the release name, else ''.
+export function mainAudio (item) {
+  var first = item.probe && item.probe.audio && item.probe.audio[0]
+  if (first && first.codec) return String(first.codec).toLowerCase()
+  return /truehd/i.test(item.title) ? 'truehd' : /\bdts/i.test(item.title) ? 'dts' : ''
+}
+
+// False only when the device answers canPlayType('') for the default audio track: the player would fail to start.
+export function audioPlayable (item, canPlay) {
+  var type = audioTypes[mainAudio(item)]
+  return !type || canPlay(type) !== ''
+}
+
 // A probed audio track proves the language (as first or secondary track).
 export function verifiedLanguage (evaluation, key) {
   return key === 'vose' ? languageTier(evaluation, key) === 3 : evaluation.tracks.some(matcher(key))

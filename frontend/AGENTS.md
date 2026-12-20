@@ -360,6 +360,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. "Audio disponible" lists the options; all
   sources stay in a closed "Ver todas las fuentes" list sorted by the selected audio's tier. Series without an episode have
   no options. Aggregate title badges never combine releases.
+- Device playability: before ranking, the drawer drops sources whose default (first) audio track the device cannot decode
+  (`audioPlayable(item, canPlay)` in `releases.js`: probe `codec`, else DTS/TrueHD declared by the name; `canPlayType('')`
+  means no; unknown codecs are kept) and says "N fuentes ocultas: audio no compatible con este dispositivo".
 - Play/download: Reproducir, a row's play button and TorrentDialog start without a confirmation step; TorrentDialog shows
   "Audio: … · Subtítulos: …" (✓ for probed tracks) and, with a language filter, one plain reason line. Resuming an existing
   file retains file/position.

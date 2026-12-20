@@ -277,3 +277,17 @@ Verification: 108 frontend tests (including the real Hail Mary names/probes) and
 catalog plus merged probes; Chrome at 1366, 1920 with `html.tv` (remote: Reproducir → Audio → modal → Inglés) and
 390 px (iframe, no overflow). Direct play reached TorrServer without TorrentDialog. Real TV acceptance pending.
 Rollback: revert the frontend change; the API's `probe` field is optional.
+
+## Hide sources the device cannot play (2026-12-20)
+
+Decided (user): a source the device cannot play is useless, so the title drawer hides it and only reports how many were
+hidden. Trigger: an iPhone failed on a 48 GB REMUX whose first audio track is DTS-HD; the stream itself was served (206).
+Evidence first: the Q70A answers `canPlayType` aac/ac-3/ec-3/mp3/opus/flac "probably" and dtsc/dtsh/mlpa "" (Samsung
+dropped DTS in 2018), so the device's own answer is used instead of per-model lists. Only the default audio track is
+judged (the player cannot switch tracks); the container is not (the TV answers "" for Matroska yet plays it).
+`/api/media/:imdb/torrents` now passes the stored probe `codec` (additive, optional). Unprobed sources are hidden only when
+the name declares DTS/TrueHD (user choice); other unknowns stay visible. Video codec is not probed, so HEVC/10-bit is not
+judged. Direct torrent search cards are unchanged.
+Verification: frontend 109 and backend 46 tests; Chrome with emulated `canPlayType` at 390/1366/1920 (iPhone-like hides
+the two DTS sources and shows the count; full support shows all four); real TV `canPlayType` read over DevTools.
+Rollback: revert the drawer filter; the `codec` field is optional and ignored by older clients.
