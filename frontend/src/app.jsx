@@ -6,7 +6,7 @@ import { FilterBar } from './components/FilterBar.jsx'
 import { FilterSheet } from './components/FilterSheet.jsx'
 import { BottomNav } from './components/BottomNav.jsx'
 import { Toast } from './components/Toast.jsx'
-import { evaluateSource } from './releases.js'
+import { audioTrack, evaluateSource } from './releases.js'
 import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
@@ -312,9 +312,9 @@ function App () {
     var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
     if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
   }
-  function playSource (source, episode, single) { // rejects with a Spanish message for the caller to show
+  function playSource (source, episode, single, key) { // rejects with a Spanish message for the caller to show; key: audio language
     return torrRequest(server, 'add', source).then(function (result) {
-      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single } }))
+      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang) } }))
     })
   }
   function resumeProgress (entry) {
@@ -506,9 +506,9 @@ function App () {
     {view === 'catalog' && source === 'imdb' && <Credits />}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
-      onPlay={function (item, episode) {
+      server={server} onPlay={function (item, episode, key) {
         var release = parseReleaseName(item.title) // plays directly: the drawer already chose the source by language evidence
-        return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true)
+        return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true, key)
       }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} server={server} lang={lang} episode={torrent.selectionEpisode} files={inspectedFiles[torrent.id]} lists={lists} busy={listBusy} onInspected={function (data) {
       setInspections(function (current) {
@@ -523,7 +523,7 @@ function App () {
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
-      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id } })
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id }, audio: download.autoplay && download.autoplay.audio })
       if (download.autoplay) setDownload(null) // autoplay found the file: the picker is not needed behind the player
     }} onRemove={function () {
       setDownload(null)
@@ -540,7 +540,7 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

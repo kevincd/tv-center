@@ -668,3 +668,14 @@ test('sources whose default audio the device cannot decode are not playable', as
   assert.equal(audioPlayable(remux, () => 'maybe'), true)
   assert.equal(mainAudio({ title: 'Credits.Scene.1080p' }), '')
 })
+
+test('HLS asks for the probed audio track of the chosen language', async () => {
+  const { audioTrack } = await import('./src/releases.js')
+  const remux = { title: 'Movie.2026.REMUX.MULTi', probe: { audio: [{ lang: 'eng', title: 'TrueHD' }, { lang: 'eng', title: 'DD 5.1' }, { lang: 'spa', title: 'Latino' }, { lang: 'spa', title: 'Castellano' }] } }
+  assert.equal(audioTrack(remux, 'Spanish'), 3) // Spain, not the Latin American track
+  assert.equal(audioTrack(remux, 'Latino'), 2)
+  assert.equal(audioTrack(remux, 'English'), 0)
+  assert.equal(audioTrack(remux, 'Russian'), 0) // missing language: the first track
+  assert.equal(audioTrack(remux, 'all'), 0)
+  assert.equal(audioTrack({ title: 'Movie [Esp]' }, 'Spanish'), 0) // not probed
+})

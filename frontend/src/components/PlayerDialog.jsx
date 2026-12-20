@@ -3,12 +3,13 @@ import { icons } from './AppHeader.jsx'
 import { Input } from './Input.jsx'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
-import { torrRequest } from '../torrserver.js'
+import { convertsAudio, hlsStream, torrRequest } from '../torrserver.js'
 import { mediaUrl, vlcIntent } from '../media.js'
 import { SubtitleControls } from './SubtitleControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, onProgress, onClose }) {
+// audio: 0-based audio track for TorrServer's HLS, used instead of initialUrl outside the TV when the server supports it.
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(false)
@@ -18,7 +19,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var android = !tv && /Android/.test(navigator.userAgent) // mobile browsers lack Dolby/DTS decoders; VLC has them
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
-  var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
+  var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0), hls = useRef('')
   function report () {
     var video = videoRef.current
     if (!onProgress || !tracked.current || !video || !(video.duration > 0) || !isFinite(video.duration)) return
@@ -95,7 +96,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     setPlayingUrl(value)
     lastReport.current = Date.now() // first periodic save after 15 s, never before the resume seek
     setStatus('Cargando vídeo…')
-    video.src = url
+    video.src = tracked.current && hls.current || url
     if (tracked.current && resumePosition.current > 0) video.addEventListener('loadedmetadata', function () {
       if (version === request.current && resumePosition.current < video.duration) video.currentTime = resumePosition.current
     }, { once: true })
@@ -107,8 +108,15 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     })
   }
   useEffect(function () {
-    var video = videoRef.current
-    if (initialUrl) play(initialUrl)
+    var video = videoRef.current, version = request.current
+    if (initialUrl && subtitles) { // a TorrServer file: its HLS may carry the audio as AAC
+      setStatus('Cargando vídeo…')
+      convertsAudio(subtitles.base).then(function (ok) {
+        if (version !== request.current) return
+        try { if (ok) hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, audio), location.href) } catch (_) {}
+        play(initialUrl)
+      })
+    } else if (initialUrl) play(initialUrl)
     return function () {
       report()
       request.current++
@@ -142,6 +150,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         onPlay={function () { setPaused(false) }} onPlaying={function () { setStatus('') }}
         onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
+          if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl); return } // HLS refused (e.g. AVI): direct stream
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
       <span id="vstatus" role="status" aria-live="polite">{status}</span>

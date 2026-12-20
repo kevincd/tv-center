@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inspectMetadata, pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
+import { gstReady, hlsStream, inspectMetadata, pickVideo, torrRequest, torrServerUrl, torrentStream, videoFiles } from './src/torrserver.js'
 import { saveLogin } from './src/media.js'
 
 const hash = '0123456789abcdef0123456789abcdef01234567'
@@ -298,4 +298,27 @@ test('a saved login goes only to the configured API origin and can be cleared', 
   } finally { delete globalThis.window; delete globalThis.localStorage }
   const json = { 'Content-Type': 'application/json' }
   assert.deepEqual(headers, [{ ...json, Authorization: 'Basic ' + Buffer.from('tv:contraseña').toString('base64') }, json, json, json])
+})
+
+test('HLS URLs validate the file and ask for a non-default audio track only', () => {
+  assert.equal(hlsStream(base, hash, 2, 0), base + '/gst/' + hash + '/master.m3u8?index=2')
+  assert.equal(hlsStream(base, hash, 2, 3), base + '/gst/' + hash + '/master.m3u8?index=2&audio=3')
+  assert.throws(() => hlsStream(base, 'bad', 2, 0))
+  assert.throws(() => hlsStream(base, hash, 0, 0))
+})
+
+test('GStreamer support is asked once per server and any failure means direct playback', async () => {
+  const urls = []
+  globalThis.fetch = async url => {
+    urls.push(url)
+    if (url.startsWith('http://gst.test')) return { ok: true, json: async () => ({ gstreamer: { works: true } }) }
+    if (url.startsWith('http://old.test')) return { ok: false, status: 404 }
+    throw new TypeError('offline')
+  }
+  assert.equal(await gstReady('http://gst.test/torrent'), true)
+  assert.equal(await gstReady('http://gst.test/torrent'), true)
+  assert.equal(await gstReady('http://old.test/torrent'), false)
+  assert.equal(await gstReady('http://down.test/torrent'), false)
+  assert.equal(await gstReady(''), false)
+  assert.deepEqual(urls, ['http://gst.test/torrent/gst/echo', 'http://old.test/torrent/gst/echo', 'http://down.test/torrent/gst/echo'])
 })

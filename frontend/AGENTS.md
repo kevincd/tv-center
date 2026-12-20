@@ -243,7 +243,14 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Play/Pause retain their actions. Open selectors prevent hiding; focus returns to Pause on reveal.
   TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop
   only in compact view.
-- No transcoding: the TV browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
+- Audio conversion (outside the TV): a TorrServer file (`subtitles` prop present) plays the server's GStreamer HLS
+  (`hlsStream(base, hash, file, audio)` → `<base>/gst/<hash>/master.m3u8?index=<file>[&audio=<n>]`, video copied, audio as AAC)
+  when `convertsAudio(base)` is true: not `html.tv`, `canPlayType('application/vnd.apple.mpegurl')` and `gstReady(base)`
+  (`GET <base>/gst/echo` → `gstreamer.works`, once per base, failures = false). `audio` is the 0-based probed track of the
+  drawer's audio key (`audioTrack(item, key)` in `releases.js`, `#lang` from TorrentDialog, 0 when unknown or resumed from
+  Continuar viendo). An HLS error falls back once to the direct stream. Progress, resume, external subtitles and the VLC
+  button keep using the direct stream's identity. The TV keeps direct playback (it decodes Dolby; DTS stays hidden there).
+- Direct playback: the browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
   opens the same stream through an `intent:` URL (`vlcIntent` in `src/media.js`): phone/tablet browsers play Dolby/DTS audio silent.
   Behind the public Basic-auth host VLC asks for the credentials itself.
 - External subtitles (phase 1): `SubtitleControls` lists `GET <base>/subs/<hash>/<file>` and fetches only the
@@ -364,7 +371,8 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   no options. Aggregate title badges never combine releases.
 - Device playability: before ranking, the drawer drops sources whose default (first) audio track the device cannot decode
   (`audioPlayable(item, canPlay)` in `releases.js`: probe `codec`, else DTS/TrueHD declared by the name; `canPlayType('')`
-  means no; unknown codecs are kept) and says "N fuentes ocultas: audio no compatible con este dispositivo".
+  means no; unknown codecs are kept) and says "N fuentes ocultas: audio no compatible con este dispositivo". Skipped when
+  `convertsAudio(server)` (the drawer's `server` prop) is true: the HLS route makes every audio codec playable.
 - Play/download: Reproducir, a row's play button and TorrentDialog start without a confirmation step; TorrentDialog shows
   "Audio: … · Subtítulos: …" (✓ for probed tracks) and, with a language filter, one plain reason line. Resuming an existing
   file retains file/position.

@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import { remember } from '../cache.js'
 import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
+import { convertsAudio } from '../torrserver.js'
 import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources } from '../filters.js'
 import { audioPlayable, languageLabels, languageList, languageTier } from '../releases.js'
 import { Badge } from './Badge.jsx'
@@ -49,12 +50,14 @@ function note (row, key, minSeeds) {
     row.item.seeds < minSeeds ? 'pocas seeds' : ''].filter(Boolean).join(' · ')
 }
 
-export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, files, onReleases, onPlay, onToggle, onSelect, onClose }) {
+export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, files, server, onReleases, onPlay, onToggle, onSelect, onClose }) {
   var [items, setItems] = useState([]), [status, setStatus] = useState(''), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0)
   var [meta, setMeta] = useState(null), [episode, setEpisode] = useState(item.episode || null)
   var [audio, setAudio] = useState(''), [picked, setPicked] = useState({ '4k': '4K', '1080p': '1080p', '720p': '720p' }[quality] || '')
   var [season, setSeason] = useState(item.episode ? item.episode.season : 0), [message, setMessage] = useState('')
   var [detail, setDetail] = useState(item) // the API's stored data plus OMDb; list cards carry everything but `omdb`
+  var [converts, setConverts] = useState(false) // the server's HLS makes any audio playable here
+  useEffect(function () { convertsAudio(server).then(setConverts) }, [server])
   useDialogFocus('#mclose', '.card, #q')
   useEffect(function () {
     var root = document.documentElement, previous = root.style.overflow
@@ -90,8 +93,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   }, [item.id, attempt])
 
   // Grouped like a streaming platform: one audio option per language, the app picks the torrent.
-  // Sources whose default audio this device cannot decode are left out (they would fail to start).
-  var playable = items.filter(function (it) { return audioPlayable(it, canPlay) }), unplayable = items.length - playable.length
+  // Sources whose default audio this device cannot decode are left out (silent), unless the server's HLS converts it.
+  var playable = converts ? items : items.filter(function (it) { return audioPlayable(it, canPlay) }), unplayable = items.length - playable.length
   var rows = rankSources(playable, { lang: 'all', languages: languages, quality: '', minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode }).rows
   var options = audioOptions(rows), key = audio || lang
   var option = options.filter(function (o) { return o.key === key })[0]
@@ -116,7 +119,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var name = detail.titleEs || item.title, omdb = detail.omdb || {}
   function play (source) {
     setMessage('Preparando vídeo…')
-    onPlay(source, episode).then(function () { setMessage('') }, function (error) { setMessage(error.message) })
+    onPlay(source, episode, key).then(function () { setMessage('') }, function (error) { setMessage(error.message) })
   }
   function toggle (name, entry) {
     setMessage('Guardando…')

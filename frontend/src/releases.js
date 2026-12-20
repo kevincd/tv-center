@@ -144,6 +144,11 @@ export function audioPlayable (item, canPlay) {
   return !type || canPlay(type) !== ''
 }
 
+// 0-based index of the first probed audio track in the chosen language (TorrServer HLS `audio`), else 0 (first track).
+export function audioTrack (item, key) {
+  return key && key !== 'all' ? Math.max(0, evaluateSource(item).tracks.findIndex(matcher(key))) : 0
+}
+
 // A probed audio track proves the language (as first or secondary track).
 export function verifiedLanguage (evaluation, key) {
   return key === 'vose' ? languageTier(evaluation, key) === 3 : evaluation.tracks.some(matcher(key))

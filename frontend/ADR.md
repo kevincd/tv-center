@@ -291,3 +291,18 @@ judged. Direct torrent search cards are unchanged.
 Verification: frontend 109 and backend 46 tests; Chrome with emulated `canPlayType` at 390/1366/1920 (iPhone-like hides
 the two DTS sources and shows the count; full support shows all four); real TV `canPlayType` read over DevTools.
 Rollback: revert the drawer filter; the `codec` field is optional and ignored by older clients.
+
+## Browsers play TorrServer's HLS with AAC audio (2026-12-21)
+
+Decided (user, option A): every browser except the TV plays TorrServer files through the Pi's GStreamer HLS
+(`infra/ADR.md` → Phase 2) whenever the server answers `/gst/echo` and the browser plays HLS natively; the TV keeps the
+direct stream. Trigger: Spider-Man: Brand New Day played silent on the tablet (all Spanish releases AC3/E-AC3) and most
+sources are not probed, so a probe-only rule (option B) would leave them silent. Replaces, for those browsers, the
+2026-12-20 "hide sources the device cannot play" filter (kept on the TV and without the HLS route) and makes the
+"secondary track" tier playable: the drawer's audio key selects the probed track (`audioTrack`).
+The Android "Abrir en VLC" button (2026-12-20) stays as an extra.
+Verification: frontend 113 tests; headless Chrome 159 against the Pi: drawer → Reproducir chose "Español · 720p (audio
+comprobado)", the player loaded `/torrent/gst/<hash>/master.m3u8?index=2`, duration 8700 s and ~1 MB of audio decoded in
+65 s; Android UA: HLS + VLC button, no hidden-source notice; Tizen UA: direct `/torrent/stream`. The HLS→direct fallback
+was not exercised against a refused file (no AVI/VP8 sample). A test progress entry written to the shared profile was deleted.
+Rollback: revert this commit; the Pi's HLS route can stay (unused) or be rolled back separately.

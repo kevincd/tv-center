@@ -14,6 +14,25 @@ export function torrentStream (base, hash, id) {
   if (!Number.isInteger(id) || id < 1) throw new Error('TorrServer devolvió un archivo no válido.')
   return base + '/stream?link=' + encodeURIComponent(hash) + '&index=' + id + '&play'
 }
+// GStreamer HLS of a file: video copied, the chosen audio track (0-based) converted to AAC for browsers without Dolby/DTS.
+export function hlsStream (base, hash, id, audio) {
+  torrentStream(base, hash, id) // same hash and file id validation
+  return base + '/gst/' + hash + '/master.m3u8?index=' + id + (audio > 0 ? '&audio=' + audio : '')
+}
+var gstChecks = {}
+// Whether this TorrServer serves GStreamer HLS; asked once per base, any failure means no (direct playback).
+export function gstReady (base) {
+  if (!base) return Promise.resolve(false)
+  if (!gstChecks[base]) gstChecks[base] = fetch(base + '/gst/echo', { headers: authFor(base + '/gst/echo'), cache: 'no-store' }).then(function (response) {
+    return response.ok ? response.json() : {}
+  }).then(function (data) { return !!(data && data.gstreamer && data.gstreamer.works) }, function () { return false })
+  return gstChecks[base]
+}
+// Browsers other than the TV lack Dolby/DTS decoders: use the server's HLS (AAC audio) when they play HLS natively.
+export function convertsAudio (base) {
+  var tv = document.documentElement.classList.contains('tv')
+  return !tv && document.createElement('video').canPlayType('application/vnd.apple.mpegurl') ? gstReady(base) : Promise.resolve(false)
+}
 export function videoFiles (torrent) {
   return (torrent.file_stats || []).filter(function (file) {
     return file && Number.isSafeInteger(file.id) && file.id > 0 && /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|mpg|mpeg|ogv)$/i.test(file.path || '')
