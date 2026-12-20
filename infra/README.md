@@ -103,14 +103,13 @@ sudo docker compose exec web nginx -s reload
 ```
 
 The installed TorrServer must support `/subs` (verified on MatriX.152); a missing endpoint is reported
-inside the player without interrupting playback. No TorrServer image change is needed on the current Pi.
-Only external text files in the torrent are handled. Embedded MKV subtitles and audio selection require
-the later stages described in [ADR.md](ADR.md). Changing subtitle selection does not restart the stream.
+inside the player without interrupting playback. Only external text files in the torrent are handled here; embedded tracks go through the HLS route below. Changing subtitle selection does not restart the stream.
 
 - The TV browser must support the video container, video codec and audio codec.
   MP4 with H.264 and AAC is a practical starting point, but test your TV. MKV,
-  HEVC, DTS, subtitles and HLS are dependent on browser support. There is no
-  transcoder or extra JavaScript playback library in this stack.
+  HEVC, DTS, subtitles and HLS are dependent on browser support. Browsers other
+  than the TV can use the GStreamer HLS route (audio converted to AAC, video
+  copied); there is no video transcoding or JavaScript playback library.
 - The GitHub Pages copy also accepts `?play=` and HTTPS video URLs. Browsers
   restrict HTTP video inside an HTTPS page. For the Pi's local HTTP URLs, use
   the copy of the web served by the Pi. Serving HTTPS remotely needs a trusted
@@ -164,12 +163,28 @@ sudo docker compose pull
 sudo docker compose up -d --build
 ```
 
-Nginx/TorrServer track upstream `stable-alpine` / `latest`; the API base is
-pinned by digest. Build the API when updating its source. Back up SQLite before
+Nginx tracks upstream `stable-alpine`; the API and TorrServer bases are pinned by
+digest and the TorrServer binary by version and SHA-256 (`torrserver/Dockerfile`).
+Rebuild `torrserver` after changing that file. Build the API when updating its source. Back up SQLite before
 updates as described below. Before updating,
 stop the stack and back up the `tv-center_torrserver` Docker volume if you need
 to preserve its settings. Normal `down` preserves that volume and your media;
 `down -v` deletes TorrServer's state. Back up the media disk separately.
+
+## Audio for browsers (TorrServer GStreamer)
+
+Tablet, phone and desktop browsers have no Dolby/DTS decoders: AC3, E-AC3, TrueHD and DTS releases play
+silent over `/torrent/stream`. The `torrserver` image is TorrServer's `-gst` build, which serves HLS with the
+video copied and the chosen audio track converted to AAC (`/torrent/gst/<hash>/master.m3u8?index=<file>&audio=<n>`,
+`n` = 0-based audio track). The TV keeps direct playback. After the first start on a new volume, apply the
+Pi limits once (stored in the volume; changes apply to new tasks):
+
+```sh
+docker compose exec torrserver curl -s -X POST localhost:8090/gst/settings -d '{"action":"set","config":{"GSTVersion":1.26,"GSTPath":"","Source":"stream","MaxTasks":2,"InactiveMinutes":5,"AACBitrateKbps":192,"AACChannels":2,"AACSamplerate":0,"SegmentSeconds":6,"SegmentDiff":20,"Subtitles":true,"TranscodeH264":false,"TranscodeH265":false,"TranscodeAV1":false,"TranscodeVP9":false,"TranscodeVP8":false,"TranscodeAVI":false,"HDRToSDR":false,"HardwareAcceleration":false,"UseGPU":false,"X264Ultrafast":false,"VideoBitrate":10000}}'
+```
+
+`MaxTasks` 2: a third simultaneous HLS play evicts the least recently active one. Check
+`curl http://$PI_IP:8080/torrent/gst/echo` (`gstreamer.works: true`).
 
 ## Catalog sync
 

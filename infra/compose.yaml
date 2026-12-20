@@ -79,8 +79,9 @@ services:
     logging:
       driver: local
 
+  # MatriX.152 -gst build (torrserver/Dockerfile): /gst HLS sends browsers AAC audio; video is never re-encoded.
   torrserver:
-    image: ghcr.io/yourok/torrserver:latest
+    build: ./torrserver
     restart: unless-stopped
     volumes:
       - torrserver:/opt/ts

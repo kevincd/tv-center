@@ -28,8 +28,8 @@ Nginx route together; existing TorrServer entries and profile data are preserved
 # Audio and subtitle selection in phases
 
 Status: phase 1 accepted by the request to implement track selection in small phases; implemented and
-verified locally. The physical Tizen check is pending. Phase 2 is a compatibility prototype,
-not an enabled production playback mode.
+verified locally. The physical Tizen check is pending. Phase 2 (GStreamer HLS) is in production since
+2026-12-21 for browsers other than the TV.
 
 Context verified on 2026-12-15: the Pi is a Raspberry Pi 3 Model B Rev 1.2, aarch64. The running standard
 TorrServer is MatriX.152. Its Swagger includes `/subs/{hash}/{id}`; `/gst/settings` returns `built_in: false`.
@@ -58,22 +58,36 @@ Rollout: build and publish frontend source/assets; pull on the Pi, run `nginx -t
 a torrent containing companion subtitles on the actual TV. No TorrServer restart/upgrade is needed.
 Rollback: revert the phase's frontend/assets and Nginx subtitle route, reload Nginx; no data migration.
 
-## Phase 2: audio feasibility prototype (pending)
+## Phase 2: GStreamer HLS for browsers (accepted 2026-12-21)
 
-Objective: prove two audio tracks can be selected on the target TV using HLS with copied video and
-preserved playback position, within the Pi 3's CPU/memory limits.
+Trigger: Spider-Man: Brand New Day played silent in the tablet's browser. ffprobe showed every Spanish release with
+AC3/E-AC3 (and TrueHD/DTS in the REMUX) audio; Chrome decodes none of them (`canPlayType('audio/mp4; codecs="ac-3"')`
+is ''), so `<video>` plays the picture with no sound instead of failing. The user chose to solve it on the server.
 
-Approach: use an isolated TorrServer `-gst` build and matching GStreamer runtime with a generated,
-licensed two-audio fixture. Keep the existing server/volume and playback path running. Probe tracks and
-test the HLS `audio` parameter; disable video transcoding and HDR conversion. Start with AAC tracks,
-then measure audio-only conversion if necessary. Do not expose a production audio selector yet.
+Decided: replace the upstream image with TorrServer MatriX.152 `-gst` (`torrserver/Dockerfile`, same version, flags
+and volume) and expose only its HLS playback paths under `/torrent/gst/` (`nginx.conf`). Video is always copied
+(Transcode*/HDRToSDR off, no hardware encoder on the Pi 3); audio is copied when AAC, otherwise converted to AAC
+stereo 192 kbps. `MaxTasks` 2. Supersedes the earlier "no transcoding" rule for audio only, and the approach above
+(isolated `-gst` image + GStreamer runtime) is the one adopted; the TV keeps direct playback (Tizen decodes Dolby).
+Discarded: VLC-only fallback (kept as an Android extra, needs an app); ffmpeg proxy in the API (new service, own
+seeking); hls.js (forbidden dependency; Chrome 159 desktop, Android Chrome and Safari play HLS natively).
 
-Verification gate: actual TV plays HLS, selects each track, seeks/resumes correctly and sustains playback
-with measured CPU/memory/buffering behavior. The current standard image cannot run this experiment
-without an additional gst-capable binary/runtime. The compatible runtime/image choice and native HLS
-support are deferred to this phase, not assumed by phase 1.
+Evidence (Pi 3 B, own power outlet, `throttled=0x0` throughout), `[Bluray 720p][Esp]` MKV, audio track 1 (spa AC3 5.1):
+probe 7 s; master playlist 3 s; output H.264 + AAC 2 ch 48 kHz spa (ffprobe); 120 s of film in 54 s (~2.2× real time,
+one core ~105 % CPU), RSS ~190 MB, 64.5 °C; seeking to 1 h and back resumed within 14 s with audio. Headless Chrome 159:
+direct stream decoded 0 audio bytes, HLS (prototype and production route, inside the app's player) decoded audio;
+the user confirmed Spanish audio and seeking on the tablet. `audio` is the 0-based audio track index only (a
+language is ignored, missing = track 0, not the default-flagged one). Seen once in the prototype: after a seek,
+segment 0 failed (`cue sync boundary duration ... expected ...`); a new task did not repeat it.
 
-## Phase 3: audio UI and embedded text subtitles (pending phase 2)
+Rollout: back up the stopped `tv-center_torrserver` volume, build `torrserver`, `up -d torrserver`, recreate `web`,
+apply the README settings once. Verified: 29 torrents kept, settings survive restart, direct `/torrent/stream` 206,
+`/torrent/gst/echo` works, `/torrent/gst/settings` 404, public host 401 without credentials.
+Rollback: set `image: ghcr.io/yourok/torrserver:latest` instead of `build`, `up -d torrserver`, remove the
+`/torrent/gst` locations and recreate `web`; the volume is compatible (gst settings are ignored). Frontend falls back to
+direct playback when `/torrent/gst/echo` fails.
+
+## Phase 3: audio UI and embedded text subtitles (frontend, in progress)
 
 Objective: integrate verified audio tracks and supported embedded text subtitles into the player while
 preserving resume/progress, source changes and remote navigation.

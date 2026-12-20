@@ -4,7 +4,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 
 ## Purpose
 - Serves the same built frontend on the home LAN, read-only media files over HTTP, and TorrServer streams.
-  No host Node.js needed: the API runs Node.js 24 in its own container; the UI uses committed `frontend/assets/`. No Jellyfin/Plex, no transcoding.
+  No host Node.js needed: the API runs Node.js 24 in its own container; the UI uses committed `frontend/assets/`. No Jellyfin/Plex; TorrServer's GStreamer HLS converts only audio to AAC (video is copied).
 - Port 8080 is trusted-LAN only: anyone reaching it can read media and start torrents. Never forward it.
   Internet access goes only through the optional authenticated HTTPS entry (`compose.public.yaml`).
 
@@ -21,8 +21,9 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   at start and hourly; pauses 04:00-04:59 in `TZ` (host backup cron at 04:20). Heap flags in `NODE_OPTIONS`
   (peak RSS ~107 MB measured). `russian-titles` checks 1,000 candidates per hourly run until its queue ends.
   Starts after `api` is healthy so only `api` migrates. Env: `TMDB_API_KEY`; `api` gets `OMDB_API_KEY`.
-- `torrserver`: `ghcr.io/yourok/torrserver:latest`, internal port 8090 only, state in volume `torrserver`
-  (`down -v` deletes it).
+- `torrserver`: built from `torrserver/Dockerfile` (Debian trixie by digest + GStreamer 1.26 + the MatriX.152
+  `-gst` binary checked by SHA-256; same flags and `/opt/ts` layout as the upstream image), internal port 8090 only,
+  state in volume `torrserver` (`down -v` deletes it). GStreamer settings live in that volume (README → Audio for browsers).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`, `TMDB_API_KEY`, `OMDB_API_KEY`, optional `TZ`; public access adds `COMPOSE_FILE`,
   `PUBLIC_HOST`, `DUCKDNS_TOKEN`.
 
@@ -45,6 +46,10 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - `/torrent/subs/<40-hex hash>/<positive file id>` → `torrserver:8090/subs/...`, GET + OPTIONS, 75 s read timeout.
   The scoped regex location strips only the `/torrent` prefix and preserves the query. It exposes subtitle
   discovery and selected WebVTT files; no other `/subs` or administrative paths are proxied.
+- `/torrent/gst/<40-hex hash>/(master.m3u8|video.m3u8|init.mp4|seg/N.m4s|subs/N.m3u8|subs/N/N.vtt)` → `torrserver:8090/gst/...`,
+  GET + OPTIONS, 120 s read timeout; `sub_filter` rewrites the master playlist's absolute `/gst/` links to `/torrent/gst/`
+  (upstream gzip disabled so it applies). `/torrent/gst/echo` → `/gst/echo` (capability check). `/gst/settings`,
+  `/gst/remove`, heartbeat and probe stay private.
 - Everything else → 404, so the TorrServer admin UI stays private. A frontend feature that needs another
   TorrServer endpoint must add an exact `location` here with a method limit.
 
@@ -62,13 +67,13 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - Nginx config change: `docker compose up -d --force-recreate web` after `git pull` (single-file bind mounts
   keep the old inode, so a reload alone serves the previous config). Local edits in place: `nginx -t` + `nginx -s reload`.
 - External subtitle rollout needs that reload after pulling; the running TorrServer must provide `/subs`.
-  Pi baseline: Raspberry Pi 3 Model B / aarch64, MatriX.152 with `/subs` and `built_in: false` for GStreamer.
-  Phase 1 requires no TorrServer upgrade. Later audio phases and their gates live in `ADR.md`.
+  Pi baseline: Raspberry Pi 3 Model B / aarch64, MatriX.152 `-gst` (GStreamer 1.26, `built_in: true`) since 2026-12-21.
+  Audio phases, measurements and rollback live in `ADR.md`.
 - Verify: `docker compose config --quiet`, `nginx -t`, and a Range request to a `/media/` file returning 206.
   Public: `https://<PUBLIC_HOST>/` answers 401 without credentials and 200 with them; `/api/languages` 200.
 - Public cron (host): DuckDNS IP update every 5 min; weekly `lego renew` + `nginx -s reload` (README).
 
-Local widget CORS (`null`, `file://`) is explicitly authorized on the three torrent routes only,
+Local widget CORS (`null`, `file://`) is explicitly authorized on the torrent routes only,
 using `torrent-cors.conf`. Other local/opaque pages share those origins. Recreate `web` after
 adding the config bind mounts. `/config/rpi.js` is served with no-cache.
 
