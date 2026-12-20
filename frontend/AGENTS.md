@@ -243,7 +243,9 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Play/Pause retain their actions. Open selectors prevent hiding; focus returns to Pause on reveal.
   TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop
   only in compact view.
-- No transcoding: the TV browser must support the container and codecs.
+- No transcoding: the TV browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
+  opens the same stream through an `intent:` URL (`vlcIntent` in `src/media.js`): phone/tablet browsers play Dolby/DTS audio silent.
+  Behind the public Basic-auth host VLC asks for the credentials itself.
 - External subtitles (phase 1): `SubtitleControls` lists `GET <base>/subs/<hash>/<file>` and fetches only the
   selected track with `?track=<index>&format=vtt&encoding=utf8`. File and track IDs are TorrServer's returned
   1-based indexes, never array positions. Upstream `url` fields are ignored. Invalid/duplicate tracks are dropped.

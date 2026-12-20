@@ -4,7 +4,7 @@ import { Input } from './Input.jsx'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../dialog.js'
 import { torrRequest } from '../torrserver.js'
-import { mediaUrl } from '../media.js'
+import { mediaUrl, vlcIntent } from '../media.js'
 import { SubtitleControls } from './SubtitleControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
@@ -15,6 +15,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var [controlsHidden, setControlsHidden] = useState(false)
   var controlsTimer = useRef(null), wasHidden = useRef(false), resumePosition = useRef(start)
   var tv = document.documentElement.classList.contains('tv')
+  var android = !tv && /Android/.test(navigator.userAgent) // mobile browsers lack Dolby/DTS decoders; VLC has them
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0)
@@ -131,6 +132,10 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
         <Button id="vrestart" disabled={!playingUrl || adding} onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Reiniciar</Button>
         <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
+        {android && <Button id="vvlc" disabled={!playingUrl || adding} onClick={function () {
+          videoRef.current.pause()
+          location.href = vlcIntent(mediaUrl(playingUrl, location.href))
+        }}>Abrir en VLC</Button>}
         <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       </div>
       <video id="player" ref={videoRef} controls={!tv && !fullscreen} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"

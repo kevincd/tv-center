@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { featuredPath, mediaPath, mediaUrl } from './src/media.js'
+import { featuredPath, mediaPath, mediaUrl, vlcIntent } from './src/media.js'
 import { remoteKey, validateInputs } from './src/remote.js'
 
 function setup() {
@@ -61,6 +61,13 @@ test('rejects empty values, magnets, scripts, data URLs and malformed URLs', () 
 test('an HTTPS page rejects HTTP media and resolves relative HTTPS media', () => {
   assert.throws(() => mediaUrl('http://192.168.1.50:8080/media/movie.mp4', 'https://site.test/tv-center/'), /HTTPS/)
   assert.equal(mediaUrl('./movie.mp4', 'https://site.test/tv-center/'), 'https://site.test/tv-center/movie.mp4')
+})
+
+test('vlcIntent keeps the stream query and scheme for Android VLC', () => {
+  assert.equal(vlcIntent('https://pi.test/torrent/stream?link=ab&index=2&play'),
+    'intent://pi.test/torrent/stream?link=ab&index=2&play#Intent;scheme=https;package=org.videolan.vlc;type=video/*;end')
+  assert.equal(vlcIntent('http://192.168.1.140:8080/torrent/stream?link=ab&index=1&play'),
+    'intent://192.168.1.140:8080/torrent/stream?link=ab&index=1&play#Intent;scheme=http;package=org.videolan.vlc;type=video/*;end')
 })
 
 test('Tizen Back closes the topmost dialog', () => {

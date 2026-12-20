@@ -12,6 +12,13 @@ export function mediaUrl (value, pageUrl) {
   return url.href
 }
 
+// Android intent that opens an absolute HTTP(S) stream in VLC, which decodes the Dolby/DTS audio browsers cannot.
+export function vlcIntent (url) {
+  var parsed = new URL(url)
+  return 'intent://' + parsed.href.slice(parsed.protocol.length + 2) + '#Intent;scheme=' + parsed.protocol.slice(0, -1) +
+    ';package=org.videolan.vlc;type=video/*;end'
+}
+
 export function mediaPath (type, query, page) {
   var params = new URLSearchParams()
   if (type !== 'all') params.set('type', type)
