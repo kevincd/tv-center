@@ -173,7 +173,17 @@ async function probeOne(ctx, row, keep) {
 // Video quality bucket from the release name; a title's torrents are sampled per bucket.
 var quality = "CASE WHEN t.name LIKE '%2160%' OR t.name LIKE '%4k%' OR t.name LIKE '%uhd%' THEN '2160' WHEN t.name LIKE '%1080%' THEN '1080' " +
   "WHEN t.name LIKE '%720%' THEN '720' ELSE 'other' END"
-// Per title (IMDb id; torrents without one stand alone) and quality, `perQuality` torrents are probed: the largest first
+// Language the release name declares, with the frontend's markers (catalog.js `keep`); '' when none matches.
+export function declared(name) {
+  function marks(pattern) { return !!pattern && new RegExp(pattern, 'i').test(name) }
+  return Object.keys(languages).find(function (key) {
+    var l = languages[key]
+    return marks(l.prefer) || !marks(l.exclude) && marks(l.include)
+  }) || ''
+}
+
+// Per title (IMDb id; torrents without one stand alone), quality and declared language (single-language releases such as
+// "[Esp] 720p" are small and would never win a quality slot), `perQuality` torrents are probed: the largest first
 // (bigger releases carry more audio languages, see TORRENT-PROBE-PLAN.md), then by seeds. Torrents under `minSeeds` seeds
 // are never probed: most end as no_peers after the 90 s metadata wait (2026 run: 2,051 of 2,732 no_peers had < 5 seeds).
 // A finished probe fills its slot; a failed one moves behind unprobed siblings and is retried when due.
@@ -186,7 +196,8 @@ async function probe(ctx, options) {
   track()
   var list = await (await command(ctx, { action: 'list' })).json()
   var keep = new Set((list || []).map(function (t) { return String(t && t.hash).toLowerCase() }))
-  var group = 'PARTITION BY coalesce(t.imdb, t.hash), ' + quality
+  ctx.sqlite.function('declared', { deterministic: true }, declared)
+  var group = 'PARTITION BY coalesce(t.imdb, t.hash), ' + quality + ', declared(t.name)'
   var queue = ctx.sqlite.prepare('SELECT hash, name, attempts FROM (SELECT t.hash, t.name, p.status, p.next_try, coalesce(p.attempts, 0) AS attempts, ' +
     'max(t.seeds) OVER (' + group + ') AS best, row_number() OVER (' + group + " ORDER BY CASE WHEN p.status = 'ok' THEN 0 WHEN p.hash IS NULL THEN 1 " +
     "WHEN p.status = 'no_video' THEN 3 ELSE 2 END, t.size DESC, t.seeds DESC, t.hash) AS slot FROM torrents t LEFT JOIN torrent_probe p USING (hash) WHERE t.seeds >= ?) " +

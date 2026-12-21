@@ -81,6 +81,10 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   `infra/data/torrent-probes-2026-final.sqlite` (integrity ok, sha256 checked on both sides) → Pi `infra/data/`, verified
   backup `backups/api-20261219-094433-before-probe-merge.sqlite`, `merge` → 0 torrents, 2,903 probes; Pi now 34,215
   torrents, 7,463 probes (4,091 ok, 2,732 no_peers, 639 error), quick_check ok, `/api/profiles` 200 in 27 ms after.
+- Second run 2026-12-21 (user: most titles showed no language): the 2026 DB was merged into `torrent-probes.sqlite`
+  (paused unfiltered run, 844 titles by votes); `infra/data/run-20261221.sh` adds 2025 releases (2,312 titles) and the most
+  voted titles up to 3,000, then probes in rounds of 400 (`--concurrency 8`) until a round is empty or under 10 % ok.
+  Logs `infra/data/run-20261221*.log`. Merge into the Pi when it ends (same steps as above).
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
@@ -106,8 +110,9 @@ episodes share tracks; multi-movie packs (1 of 225 so far, e.g. Matrix 1-4) are 
   at 117 probes / 16 min: 110 ok, 4 no_peers, 3 error. `/ffp` 400 fell from 15 % to < 3 % with the in-place retries.
   Largest-per-group picks multi-language REMUXes (Spider-Man 42 GB: eng, spa, fre, ger, ita, hin, rus, por, tha) and
   Russian multi-dub releases. The user accepted the approach.
-- Next (proposed): add the language declared in the name to the sampling group (title × quality × declared language),
+- Done 2026-12-21: added the language declared in the name to the sampling group (title × quality × declared language),
   because single-language releases ([Esp] 720p, Italian, Latino) are smaller and would never be picked.
+  `declared(name)` uses the `languages.mjs` markers as `catalog.js` does; Latino and Italian names fall in the undeclared group.
 
 - Phases 3-4 done 2026-12-19 as the grouped language flow (decision log: `frontend/ADR.md` "Grouped audio options").
   `/api/media/:imdb/torrents` adds `probe` (ok rows); the drawer ranks first probed track > name > secondary track.

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDatabase } from './sqlite.mjs'
-import { run, pickVideo, main } from './torrent-probe.mjs'
+import { run, pickVideo, main, declared } from './torrent-probe.mjs'
 
 var now = Date.parse('2026-12-18T10:00:00Z')
 function hash(n) { return String(n).padStart(40, 'a') }
@@ -123,7 +123,7 @@ test('probe runs in parallel, stores tracks, retries failures later and removes 
   assert.deepEqual({ ...sqlite.prepare('SELECT attempts, next_try FROM torrent_probe WHERE hash = ?').get(hash(3)) }, { attempts: 2, next_try: '2026-12-22T10:00:00.000Z' })
 })
 
-test('probe samples the largest seeded torrent per title and quality; a failure hands the slot to the next one', async function (t) {
+test('probe samples the largest seeded torrent per title, quality and declared language; a failure hands the slot to the next one', async function (t) {
   var sqlite = setup(t).open(), probed = []
   var insert = sqlite.prepare("INSERT INTO torrents VALUES (?, ?, ?, ?, 'movie', ?, '2026-01-01', '2026-01-01')")
   insert.run(hash(1), 'tt0000001', 'Film 1080p REMUX', 30, 10)
@@ -133,6 +133,7 @@ test('probe samples the largest seeded torrent per title and quality; a failure 
   insert.run(hash(7), 'tt0000001', 'Film 720p dead', 9, 2)
   insert.run(hash(4), 'tt0000001', 'Film 4K HDR', 1, 9)
   insert.run(hash(5), 'tt0000002', 'Other 1080p', 1, 8)
+  insert.run(hash(10), 'tt0000001', 'Film [720p][Esp]', 0, 6) // smallest, but the only Spanish 720p: its own slot
   var handler = function (url, options) {
     if (url === 'http://ts/torrents') return JSON.parse(options.body).action === 'list' ? json([]) : new Response('')
     var stat = decodeURIComponent(url).match(/btih:(\w{40}).*&stat$/)
@@ -144,7 +145,7 @@ test('probe samples the largest seeded torrent per title and quality; a failure 
     return json({ streams: [{ codec_type: 'audio', tags: { language: 'eng' } }] })
   }
   await run(sqlite, 'probe', { concurrency: 1 }, deps(handler))
-  assert.deepEqual(probed, [hash(1), hash(4), hash(5), hash(3)])
+  assert.deepEqual(probed, [hash(1), hash(4), hash(5), hash(3), hash(10)])
   probed = []
   await run(sqlite, 'probe', { concurrency: 1 }, deps(handler))
   assert.deepEqual(probed, [hash(2)]) // 1080p slot: the failed one waits, the next seeded takes its place
@@ -177,6 +178,14 @@ test('merge copies torrents and probes without replacing a finished probe', asyn
   assert.deepEqual({ ...pi.prepare('SELECT imdb, seeds FROM torrents WHERE hash = ?').get(hash(1)) }, { imdb: 'tt0000001', seeds: 50 })
   assert.equal(pi.prepare('SELECT status FROM torrent_probe WHERE hash = ?').get(hash(1)).status, 'ok')
   assert.equal(pi.prepare('SELECT audio FROM torrent_probe WHERE hash = ?').get(hash(2)).audio, '[{"lang":"spa"}]')
+})
+
+test('declared reads the language markers of a release name', function () {
+  assert.equal(declared('Film [Bluray 720p][Esp]'), 'Spanish')
+  assert.equal(declared('Film 1080p Castellano Latino'), 'Spanish')
+  assert.equal(declared('Film 1080p Latino'), '')
+  assert.equal(declared('Film.2026.1080p.WEB'), '')
+  assert.equal(declared('Фильм 2026 1080p'), 'Russian')
 })
 
 test('main rejects unknown commands and bad options', async function () {
