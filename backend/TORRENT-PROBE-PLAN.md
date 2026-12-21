@@ -85,6 +85,11 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   (paused unfiltered run, 844 titles by votes); `infra/data/run-20261221.sh` adds 2025 releases (2,312 titles) and the most
   voted titles up to 3,000, then probes in rounds of 400 (`--concurrency 8`) until a round is empty or under 10 % ok.
   Logs `infra/data/run-20261221*.log`. Merge into the Pi when it ends (same steps as above).
+  The workstation rebooted at 09:23 (2025 catalog cursor 1,688/2,312); resumed 09:49 from the cursors. Partial merge
+  2026-12-21 13:48 CET (run still probing, ~88 % ok per round): `.backup` snapshot `torrent-probes-20261221-partial.sqlite`
+  (integrity ok, sha256 checked on both sides), verified backup `backups/api-20261221T124813Z-before-probe-merge.sqlite`,
+  `merge` → 128,771 torrents, 1,541 probes; Pi now 162,986 torrents, 9,004 probes (5,456 ok, 2,772 no_peers, 750 error,
+  26 no_video), quick_check ok, `/api/profiles` 200 in 0.10 s before and 0.24 s after.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
