@@ -6,10 +6,11 @@ import { useDialogFocus } from '../dialog.js'
 import { convertsAudio, hlsStream, torrRequest } from '../torrserver.js'
 import { mediaUrl, vlcIntent } from '../media.js'
 import { SubtitleControls } from './SubtitleControls.jsx'
+import { AudioControls } from './AudioControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 // audio: 0-based audio track for TorrServer's HLS, used instead of initialUrl outside the TV when the server supports it.
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(false)
@@ -18,11 +19,12 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var tv = document.documentElement.classList.contains('tv')
   var android = !tv && /Android/.test(navigator.userAgent) // mobile browsers lack Dolby/DTS decoders; VLC has them
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
+  var [usingHls, setUsingHls] = useState(false), [selectedAudio, setSelectedAudio] = useState(audio || 0)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0), hls = useRef('')
   function report () {
     var video = videoRef.current
-    if (!onProgress || !tracked.current || !video || !(video.duration > 0) || !isFinite(video.duration)) return
+    if (resumePosition.current > 0 || !onProgress || !tracked.current || !video || !(video.duration > 0) || !isFinite(video.duration)) return
     lastReport.current = Date.now()
     onProgress(Math.min(video.currentTime, video.duration), video.duration)
   }
@@ -87,20 +89,27 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       setStatus(error.message)
     })
   }
-  function play (value) {
+  function play (value, preserve) {
     var url
     try { url = mediaUrl(value, location.href) } catch (error) { setStatus(error.message); return }
     var video = videoRef.current, version = ++request.current
     report()
+    var stayPaused = preserve && video.paused
+    if (preserve && isFinite(video.currentTime) && video.currentTime > 0) resumePosition.current = video.currentTime
     tracked.current = value === initialUrl
     setPlayingUrl(value)
     lastReport.current = Date.now() // first periodic save after 15 s, never before the resume seek
     setStatus('Cargando vídeo…')
+    setUsingHls(!!(tracked.current && hls.current))
     video.src = tracked.current && hls.current || url
-    if (tracked.current && resumePosition.current > 0) video.addEventListener('loadedmetadata', function () {
-      if (version === request.current && resumePosition.current < video.duration) video.currentTime = resumePosition.current
+    video.addEventListener('loadedmetadata', function () {
+      if (version !== request.current) return
+      if (tracked.current && resumePosition.current > 0 && resumePosition.current < video.duration) video.currentTime = resumePosition.current
+      resumePosition.current = 0
+      if (stayPaused) setStatus('')
     }, { once: true })
-    document.querySelector(tv ? '#vpause' : '#player').focus()
+    if (!preserve) document.querySelector(tv ? '#vpause' : '#player').focus()
+    if (stayPaused) return
     var result = video.play()
     if (result && result.catch) result.catch(function (error) {
       if (version !== request.current) return
@@ -150,9 +159,15 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         onPlay={function () { setPaused(false) }} onPlaying={function () { setStatus('') }}
         onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
-          if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl); return } // HLS refused (e.g. AVI): direct stream
+          if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl, true); return } // HLS refused (e.g. AVI): direct stream
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
+      {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
+        if (index === selectedAudio || !subtitles || !hls.current) return
+        hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, index), location.href)
+        setSelectedAudio(index)
+        play(initialUrl, true)
+      }} />}
       <span id="vstatus" role="status" aria-live="polite">{status}</span>
       {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} videoRef={videoRef} />}
     </form>

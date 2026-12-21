@@ -540,7 +540,7 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

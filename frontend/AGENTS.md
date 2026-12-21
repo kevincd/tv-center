@@ -223,7 +223,7 @@ Implementation details:
 
 ## Player
 Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
-`components/SubtitleControls.jsx`, `src/torrserver.js`. Tests: `player.test.mjs`, `torrserver.test.mjs`.
+`components/SubtitleControls.jsx`, `components/AudioControls.jsx`, `src/torrserver.js`. Tests: `player.test.mjs`, `torrserver.test.mjs`.
 - "Reproducir desde URL o magnet" (`#vopen`) or `?play=<url>` opens the player; DownloadDialog also opens it with a stream URL.
 - Only explicit form submission can add a magnet. `torrRequest(server, 'add', ...)` validates the BTIH,
   then `onDownload` opens the existing download file picker. Closing the player ignores late responses.
@@ -253,6 +253,14 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   drawer's audio key (`audioTrack(item, key)` in `releases.js`, `#lang` from TorrentDialog, 0 when unknown or resumed from
   Continuar viendo). An HLS error falls back once to the direct stream. Progress, resume, external subtitles and the VLC
   button keep using the direct stream's identity. The TV keeps direct playback (it decodes Dolby; DTS stays hidden there).
+- `AudioControls` (`#vaudio`) uses the shared `Select` (TV modal included). Direct playback lists the live
+  `video.audioTracks`, follows metadata/add/remove/change events and enables only the selected track without
+  reloading. Unsupported devices get a disabled selector and a Spanish explanation. HLS lists the source's
+  existing `probe.audio` in stream order (passed by App); switching reloads HLS with `audio=<index>` while
+  preserving position, pause and progress identity. Without a source probe only native tracks can be listed;
+  downloads/resume/typed URLs do not invent tracks. HLS failure restores direct playback and native options.
+  The selector remains available in fullscreen and follows its control visibility. No preference is persisted.
+  Optional browser check: `node audio-check.cjs /path/to/playwright-core` (mock tracks/streams, no audio decoding).
 - Direct playback: the browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
   opens the same stream through an `intent:` URL (`vlcIntent` in `src/media.js`): phone/tablet browsers play Dolby/DTS audio silent.
   Behind the public Basic-auth host VLC asks for the credentials itself.
@@ -267,7 +275,7 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   changes the video source or position. Late responses are ignored; tracks and object URLs are removed on
   deselection, refresh, close or changing the typed video URL. No subtitle preferences are persisted.
 - Phase 1 handles companion SRT/ASS/SSA/VTT files converted by TorrServer, not embedded MKV tracks or
-  audio selection. Nginx must expose the scoped subtitle route (`infra/AGENTS.md`); static hosting still works
+  embedded audio discovery on devices without `audioTracks`. Nginx must expose the scoped subtitle route (`infra/AGENTS.md`); static hosting still works
   with an HTTPS/CORS TorrServer. Rollout and later audio gates are recorded in `infra/ADR.md`.
 
 ## Remote navigation and dialogs
@@ -360,7 +368,7 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   The page scroll is locked while open. `openDownload` closes the drawer and replaces the URL.
 - Sources: `src/releases.js` owns `parseReleaseName`, language evidence, `evaluateSource` (re-exported by filters.js) and
   `languageTier(evaluation, key)`: 3 = the first probed audio track is the language (plays by default), 2 = declared by the
-  name or a file path, 1 = only a secondary probed track has it (the player cannot switch tracks yet), 0 = none. Untagged
+  name or a file path, 1 = only a secondary probed track has it (switchable only when the device or HLS exposes selection), 0 = none. Untagged
   tracks prove nothing; a fully tagged probe without the language makes the source incompatible. Track titles give the
   Spanish variant ("Castellano", "ES" / "Latin American", "LA"); one untitled Spanish track takes the name's variant.
   Keys: language names, `Latino`, `vose`, `all`.
