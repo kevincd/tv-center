@@ -90,6 +90,12 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   (integrity ok, sha256 checked on both sides), verified backup `backups/api-20261221T124813Z-before-probe-merge.sqlite`,
   `merge` → 128,771 torrents, 1,541 probes; Pi now 162,986 torrents, 9,004 probes (5,456 ok, 2,772 no_peers, 750 error,
   26 no_video), quick_check ok, `/api/profiles` 200 in 0.10 s before and 0.24 s after.
+- Featured refresh 2026-12-21 (user: featured titles are current, new releases appear): the Pi's 113 featured rows
+  (`featured_rank`) copied to `featured-src.sqlite`; `catalog --from` it into a separate `torrent-probes-featured.sqlite`
+  (108 released titles, 3,867 torrents, 792 new), known probes copied from `torrent-probes.sqlite`, then `probe
+  --concurrency 4` next to the 2025 run (`infra/data/run-featured-20261221.sh`): 150 probed, 135 ok. Same merge steps,
+  backup `backups/api-20261221T184336Z-before-featured-merge.sqlite`; `merge` → 792 torrents, 202 probes; Pi now
+  163,778 torrents, 5,644 ok probes, quick_check ok, `/api/profiles` 0.10 s. Repeatable for any id list this way.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
