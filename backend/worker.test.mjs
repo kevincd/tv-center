@@ -294,17 +294,11 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   var f = fixture(t), calls = []
   await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0133093', 'The Matrix', 'The Matrix', 'movie', 1999, 8.7, 100000).run()
   await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, ?, ?)').bind('tt0903747', 'Breaking Bad', 'Breaking Bad', 'series', 2008, 9.5, 200000).run()
-  var badPoster = false, failTorrents = false, failMetadata = false
+  var failTorrents = false
   t.mock.method(globalThis, 'fetch', async function (url, options) {
     url = new URL(url)
     calls.push(url)
     assert.ok(options.signal)
-    if (url.hostname === 'v3-cinemeta.strem.io') {
-      if (failMetadata) throw new Error('Offline')
-      var type = url.pathname.includes('/movie/') ? 'movie' : 'series'
-      return Response.json({ meta: { id: type === 'movie' ? 'tt0133093' : 'tt0903747', type: type,
-        poster: badPoster ? 'javascript:alert(1)' : 'https://images.metahub.space/poster/small/tt0133093/img' } })
-    }
     assert.equal(url.hostname, 'therarbg.to')
     assert.equal(url.searchParams.get('q'), 'The Matrix')
     assert.equal(url.searchParams.get('category'), 'movies')
@@ -320,7 +314,7 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   })
   var list = (await f.request('/media')).data.items
   assert.ok(list.every(function (it) { return it.poster.startsWith('https://') }))
-  assert.ok(calls.some(function (url) { return url.pathname === '/meta/series/tt0903747.json' }))
+  assert.equal(calls.length, 0, 'catalog artwork must not require upstream requests')
   var releases = (await f.request('/media/tt0133093/torrents')).data.items
   assert.equal(releases.length, 1)
   assert.equal(releases[0].id, hash)
@@ -338,9 +332,7 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
   assert.equal((await f.request('/media/tt0133093/torrents')).data.items[0].probe, undefined) // only finished probes count
   var profile = (await f.request('/profiles', 'POST', { name: 'Media viewer' })).data.profile.id
   assert.equal((await f.request('/profiles/' + profile + '/lists/favorites/' + hash, 'PUT', releases[0])).status, 200)
-  badPoster = true
-  assert.equal((await f.request('/media?type=movie')).data.items[0].poster, null)
-  failMetadata = true
+  assert.equal((await f.request('/media?type=movie')).data.items[0].poster, 'https://images.metahub.space/poster/small/tt0133093/img')
   assert.equal((await f.request('/media?type=movie')).data.items[0].title, 'The Matrix')
   assert.equal((await f.request('/media/tt0133093/torrents')).data.items.length, 1)
   failTorrents = true
@@ -407,7 +399,7 @@ test('media pages by popularity, serves stored TMDB data and featured ranks; no 
   assert.equal(legacy.items.length, 63)
   assert.equal(legacy.items[0].id, 'tt0000001') // most voted first, as before
   assert.equal(legacy.items[0].poster, 'https://images.metahub.space/poster/small/tt0000001/img')
-  assert.deepEqual(cinemeta, ['https://v3-cinemeta.strem.io/meta/movie/tt0000001.json']) // only the row without a stored poster
+  assert.deepEqual(cinemeta, []) // missing posters load directly in the browser
   assert.deepEqual(legacy.items[1], { id: 'tt0000062', title: 'Movie tt0000062', originalTitle: 'Movie tt0000062', type: 'movie', year: 2020, rating: 7, votes: 62,
     poster: 'https://image.tmdb.org/t/p/w342/p62.jpg' })
 
@@ -415,6 +407,8 @@ test('media pages by popularity, serves stored TMDB data and featured ranks; no 
   assert.deepEqual([first.items.length, first.next, first.items[0].id], [60, 2, 'tt0000062'])
   assert.deepEqual(second.items.map(function (it) { return it.id }), ['tt0000002', 'tt0000100', 'tt0000001']) // NULL popularity last
   assert.equal(second.next, null)
+  assert.equal(second.items[2].poster, 'https://images.metahub.space/poster/small/tt0000001/img')
+  assert.deepEqual(cinemeta, [])
   assert.deepEqual((await f.request('/media?page=3')).data, { items: [], next: null })
   var show = (await f.request('/media?name=vengadores&page=1')).data.items
   assert.deepEqual(show, [{ id: 'tt0000100', title: 'Movie tt0000100', originalTitle: 'Movie tt0000100', type: 'series', year: 2020, rating: 7, votes: 1,

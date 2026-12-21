@@ -136,7 +136,7 @@ decisions and rollback: `ADR.md`.
   measurements and provider terms: `DATA-STUDY.md`.
 - Items: `{ id, title, originalTitle, type, year, rating, votes, poster }` plus, only when stored, `titleEs`, `overview`,
   `genres` (Spanish names from `providers.json` `tmdb.genres`) and `backdrop` (full TMDB image URLs). `poster` = stored
-  TMDB image, Cinemeta only when the row has none. Without `page`: `{ items }`, the 250 most-voted (installed TV app);
+  TMDB image, a direct Metahub image URL when the row has none (no upstream artwork request). Without `page`: `{ items }`, the 250 most-voted (installed TV app);
   with `page`: `{ items, next }`, 60 per page by TMDB `popularity` (legacy NULL rows last), `next` null on the last page.
 - GET `/api/media/featured?type=&page=` → `{ items, next }` by `featured_rank` (TMDB weekly trending; without `type`
   movies and series interleave).

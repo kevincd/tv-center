@@ -8,30 +8,20 @@ async function json(url, ttl, fetcher = fetch) {
   return response.json()
 }
 
-async function poster(item, fetcher) {
-  try {
-    var data = await json('https://v3-cinemeta.strem.io/meta/' + item.type + '/' + item.id + '.json', 3600, fetcher)
-    var meta = data.meta
-    if (meta && meta.id === item.id && meta.type === item.type && typeof meta.poster === 'string' &&
-      /^https:\/\//.test(meta.poster) && meta.poster.length <= 1000) return meta.poster
-  } catch (_) {}
-  return null
-}
-
-// Public item: legacy fields always; TMDB fields only when stored. Poster from the DB, Cinemeta as fallback.
-async function card(row, fetcher) {
+// Artwork loads in the browser so a missing stored poster never delays catalog results.
+function card(row) {
   var item = { id: row.id, title: row.title, originalTitle: row.originalTitle, type: row.type, year: row.year, rating: row.rating, votes: row.votes }
   var genres = row.genres ? JSON.parse(row.genres).map(function (id) { return genreNames[id] }).filter(Boolean) : []
   if (row.titleEs) item.titleEs = row.titleEs
   if (row.overview) item.overview = row.overview
   if (genres.length) item.genres = genres
   if (row.backdrop) item.backdrop = images.backdrop + row.backdrop
-  item.poster = row.poster ? images.poster + row.poster : await poster(row, fetcher)
+  item.poster = row.poster ? images.poster + row.poster : 'https://images.metahub.space/poster/small/' + row.id + '/img'
   return item
 }
 
-async function paged(rows, page, fetcher) {
-  return { items: await Promise.all(rows.slice(0, pageSize).map(function (row) { return card(row, fetcher) })), next: rows.length > pageSize ? page + 1 : null }
+function paged(rows, page) {
+  return { items: rows.slice(0, pageSize).map(card), next: rows.length > pageSize ? page + 1 : null }
 }
 
 function window(page) { return { size: pageSize + 1, offset: (page - 1) * pageSize } }
@@ -65,17 +55,17 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
   }
   return {
     async list(filters, page) {
-      if (page) return paged(await repository.list(filters, window(page)), page, fetcher)
+      if (page) return paged(await repository.list(filters, window(page)), page)
       var items = await repository.list(filters)
-      return { items: await Promise.all(items.map(function (row) { return card(row, fetcher) })) }
+      return { items: items.map(card) }
     },
     async featured(type, page) {
-      return paged(await repository.featured(type, window(page)), page, fetcher)
+      return paged(await repository.featured(type, window(page)), page)
     },
     async get(id) {
       var row = await repository.get(id)
       if (!row) fail(404, 'Título no encontrado')
-      var item = await card(row, fetcher), extra = await omdb(row)
+      var item = card(row), extra = await omdb(row)
       if (extra && Object.keys(extra).length) item.omdb = extra
       return { item: item }
     },
@@ -89,7 +79,7 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
         result = await json(url, 60, fetcher)
         if (!Array.isArray(result.results)) throw new Error('Invalid torrent response')
       } catch (_) { fail(502, 'No se pudieron cargar las fuentes. Inténtalo de nuevo.') }
-      var artwork = (await card(item, fetcher)).poster, seen = new Set()
+      var artwork = card(item).poster, seen = new Set()
       var torrents = result.results.filter(function (torrent) {
         return torrent && torrent.imdb === id && typeof torrent.name === 'string' &&
           torrent.name.trim().length > 0 && torrent.name.length <= 500 && !/[\x00-\x1f]/.test(torrent.name) &&

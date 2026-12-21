@@ -90,6 +90,67 @@ test('RarBg preserves the selected category when retrying through the Worker pro
   assert.equal(calls[1].search, calls[0].search)
 })
 
+test('source timeouts cover stalled response bodies, including browsers without AbortController', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const controller = globalThis.AbortController
+  t.after(() => { globalThis.AbortController = controller })
+  for (const supportsAbort of [true, false]) {
+    globalThis.AbortController = supportsAbort ? controller : undefined
+    for (const source of ['rarbg', 'ybt', 'csv', 'custom']) {
+      let signal
+      globalThis.fetch = (url, options) => {
+        signal = options && options.signal
+        return Promise.resolve({ json: () => new Promise(() => {}) })
+      }
+      const custom = { url: 'https://custom.example/?q={q}', results: '', hash: 'hash', title: 'title', seeds: 'seeds' }
+      const pending = searchTorrents({ source, custom, lang: 'all', languages, minSeeds: 5, query: 'test' })
+      const rejected = assert.rejects(pending, /tardó demasiado/)
+      t.mock.timers.tick(7999)
+      if (supportsAbort) assert.equal(signal.aborted, false)
+      t.mock.timers.tick(1)
+      await rejected
+      if (supportsAbort) assert.equal(signal.aborted, true)
+    }
+  }
+})
+
+test('RarBg retries a stalled direct connection through the proxy after four seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  globalThis.fetch = (url, options) => {
+    calls.push({ url: new URL(url), signal: options.signal })
+    if (calls.length === 1) return new Promise(() => {})
+    return Promise.resolve({ json: () => Promise.resolve({ results: [] }) })
+  }
+  const pending = searchTorrents({ source: 'rarbg', type: 'series', proxy: 'https://api.example/api/rarbg', lang: 'all', languages, minSeeds: 5, query: 'test' })
+  t.mock.timers.tick(3999)
+  assert.equal(calls.length, 1)
+  t.mock.timers.tick(1)
+  assert.deepEqual(await pending, [])
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].signal.aborted, true)
+  assert.equal(calls[1].url.origin, 'https://api.example')
+  assert.equal(calls[1].url.search, calls[0].url.search)
+})
+
+test('RarBg also bounds a stalled proxy and preserves results when language discovery times out', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  globalThis.fetch = () => new Promise(() => {})
+  const options = { source: 'rarbg', lang: 'all', languages, minSeeds: 5, query: 'test' }
+  const failed = assert.rejects(searchTorrents({ ...options, proxy: 'https://api.example/api/rarbg' }), /tardó demasiado/)
+  t.mock.timers.tick(4000)
+  await new Promise(setImmediate)
+  t.mock.timers.tick(8000)
+  await failed
+
+  globalThis.fetch = url => new URL(url).searchParams.has('language') ? new Promise(() => {}) :
+    Promise.resolve({ json: () => Promise.resolve({ results: [{ infoHash: hash, name: 'Movie Castellano', seeders: 10 }] }) })
+  const partial = searchTorrents({ ...options, lang: 'Spanish', includeUnknown: true })
+  await new Promise(setImmediate)
+  t.mock.timers.tick(8000)
+  assert.equal((await partial)[0].id, hash)
+})
+
 test('CSV searches castellano/all fallbacks and builds magnets from infohash', async () => {
   const calls = mockJSON({ torrents: [{ infohash: hash, name: 'Movie Castellano', seeders: 10, size_bytes: 1024 }] })
   const items = await searchTorrents({ source: 'csv', lang: 'Spanish', languages, minSeeds: 5, query: '' })

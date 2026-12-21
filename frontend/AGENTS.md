@@ -78,6 +78,9 @@ Business rules:
   supported type query. The chosen type is retained for returning to a supported catalog source.
 
 Sources (client-side, must allow CORS):
+- Source JSON requests time out after 8 s, including response bodies. RarBg with a proxy retries there after
+  4 s without a direct response; the proxy gets 8 s. AbortController cancels timed-out requests when supported;
+  older Tizen still stops waiting. Language discovery preserves the other query's results on timeout.
 - The RarBg: `https://therarbg.to/api/v1/search/?category=movies,tv&sort=seeders&limit=250&q=&language=Spanish|English|Russian&min_seeders=N`.
   Returns `infoHash`, `magnet`, `seeders`, `size`, `imdb`. No key, 30 req/min. If the direct request fails
   (some Spanish ISP DNS resolve it to 127.0.0.1), the same query string is retried via `options.proxy`

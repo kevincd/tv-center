@@ -11,7 +11,24 @@ function magnetFor (hash, name) {
   var trs = ['udp://tracker.opentrackr.org:1337/announce', 'udp://open.demonii.com:1337/announce', 'udp://tracker.openbittorrent.com:6969/announce']
   return 'magnet:?xt=urn:btih:' + hash + '&dn=' + enc(name) + trs.map(function (t) { return '&tr=' + enc(t) }).join('')
 }
-function getJSON (url) { return fetch(url).then(function (r) { return r.json() }) }
+function getJSON (url, timeout) {
+  if (!timeout) return fetch(url).then(function (r) { return r.json() })
+  var controller = typeof AbortController === 'function' ? new AbortController() : null, timer
+  return new Promise(function (resolve, reject) {
+    timer = setTimeout(function () {
+      reject(new Error('La fuente tardó demasiado en responder. Inténtalo de nuevo.'))
+      if (controller) controller.abort()
+    }, timeout)
+    // Older Tizen browsers lack AbortController; the timer still bounds the wait.
+    fetch(url, controller ? { signal: controller.signal } : undefined).then(function (r) { return r.json() }).then(resolve, reject)
+  }).then(function (data) {
+    clearTimeout(timer)
+    return data
+  }, function (error) {
+    clearTimeout(timer)
+    throw error
+  })
+}
 
 // Fuentes de datos: normalizan a { id, title, description, magnet, seeds, imdb? }
 function searchRarbg (q, options) {
@@ -20,9 +37,9 @@ function searchRarbg (q, options) {
   var qs = 'category=' + category + '&sort=seeders&limit=250&q=' + enc(q)
   if (!options.includeUnknown && lang !== 'all' && lang !== 'vose') qs += '&language=' + enc(lang)
   if (minSeeds) qs += '&min_seeders=' + minSeeds
-  return getJSON('https://therarbg.to/api/v1/search/?' + qs).catch(function (error) {
+  return getJSON('https://therarbg.to/api/v1/search/?' + qs, options.proxy ? 4000 : 8000).catch(function (error) {
     if (!options.proxy) throw error
-    return getJSON(options.proxy + '?' + qs) // algunos DNS (operadoras en España) bloquean therarbg.to; el Worker sí lo resuelve
+    return getJSON(options.proxy + '?' + qs, 8000) // algunos DNS (operadoras en España) bloquean therarbg.to; el Worker sí lo resuelve
   }).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeders || 0
@@ -34,7 +51,7 @@ function searchYbt (q, options) { // CORS abierto; sin filtro de idioma en el se
   var u = 'https://yourbittorrent.com/api/search.json?sort=seeds&limit=250&q=' + enc(q)
   if (options.type === 'movie') u += '&category=1'
   else if (options.type === 'series') u += '&category=3'
-  return getJSON(u).then(function (d) {
+  return getJSON(u, 8000).then(function (d) {
     return (d.results || []).map(function (t) {
       var s = t.seeds || 0
       return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: t.magnet, seeds: s, size: t.size_bytes || 0 }
@@ -43,7 +60,7 @@ function searchYbt (q, options) { // CORS abierto; sin filtro de idioma en el se
 }
 function searchCsv (q) { // CORS abierto; sin filtro de idioma en el servidor
   var u = 'https://torrents-csv.com/service/search?size=250&q=' + enc(q)
-  return getJSON(u).then(function (d) {
+  return getJSON(u, 8000).then(function (d) {
     return (d.torrents || []).map(function (t) {
       var s = t.seeders || 0
       return { id: t.infohash, title: t.name, description: fmtSize(t.size_bytes || 0) + ' · ' + s + ' seeds', magnet: magnetFor(t.infohash, t.name), seeds: s, size: t.size_bytes || 0 }
@@ -57,7 +74,7 @@ function field (obj, path) {
 }
 function searchCustom (q, options) {
   var s = options.custom
-  return getJSON(s.url.split('{q}').join(enc(q))).then(function (d) {
+  return getJSON(s.url.split('{q}').join(enc(q)), 8000).then(function (d) {
     var list = s.results ? field(d, s.results) : d
     return (Array.isArray(list) ? list : []).map(function (t) {
       var hash = String(field(t, s.hash) || '').toLowerCase(), name = field(t, s.title)
