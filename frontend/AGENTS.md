@@ -374,8 +374,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   no options. Aggregate title badges never combine releases.
 - Device playability: before ranking, the drawer drops sources whose default (first) audio track the device cannot decode
   (`audioPlayable(item, canPlay)` in `releases.js`: probe `codec`, else DTS/TrueHD declared by the name; `canPlayType('')`
-  means no; unknown codecs are kept) and says "N fuentes ocultas: audio no compatible con este dispositivo". Skipped when
-  `convertsAudio(server)` (the drawer's `server` prop) is true: the HLS route makes every audio codec playable.
+  means no; unknown codecs are kept) or whose video, declared by the name, it cannot decode (`videoPlayable`: HEVC, Main10
+  when 10-bit/HDR, and AV1), and says "N fuentes ocultas: formato no compatible con este dispositivo". The audio check is
+  skipped when `convertsAudio(server)` (the drawer's `server` prop) is true; the video check never is (HLS copies video).
 - Play/download: Reproducir, a row's play button and TorrentDialog start without a confirmation step; TorrentDialog shows
   "Audio: … · Subtítulos: …" (✓ for probed tracks) and, with a language filter, one plain reason line. Resuming an existing
   file retains file/position.

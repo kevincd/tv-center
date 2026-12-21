@@ -740,3 +740,17 @@ test('HLS asks for the probed audio track of the chosen language', async () => {
   assert.equal(audioTrack(remux, 'all'), 0)
   assert.equal(audioTrack({ title: 'Movie [Esp]' }, 'Spanish'), 0) // not probed
 })
+
+test('sources whose declared video the device cannot decode are not playable', async () => {
+  const { videoPlayable } = await import('./src/releases.js')
+  const linuxChrome = type => /hvc1/.test(type) ? '' : 'probably'
+  assert.equal(videoPlayable({ title: 'The Odyssey (2026) (2160p UHD BluRay x265 10bit DV HDR10+ DTS-HD MA 5.1 r00t) [QxR]' }, linuxChrome), false)
+  assert.equal(videoPlayable({ title: 'Movie.2026.1080p.WEB.H265' }, linuxChrome), false)
+  assert.equal(videoPlayable({ title: 'Movie.2026.1080p.BluRay.x264.AAC' }, linuxChrome), true)
+  assert.equal(videoPlayable({ title: 'Movie.2026.1080p.AV1.Opus' }, linuxChrome), true)
+  assert.equal(videoPlayable({ title: 'Movie (2026) 1080p' }, linuxChrome), true) // no declared codec: not judged
+  const types = []
+  videoPlayable({ title: 'Movie.2160p.x265.10bit' }, t => { types.push(t); return 'probably' })
+  videoPlayable({ title: 'Movie.1080p.x265' }, t => { types.push(t); return 'probably' })
+  assert.deepEqual(types, ['video/mp4; codecs="hvc1.2.4.L150.90"', 'video/mp4; codecs="hvc1.1.6.L120.90"'])
+})

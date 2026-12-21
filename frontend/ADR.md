@@ -306,3 +306,13 @@ comprobado)", the player loaded `/torrent/gst/<hash>/master.m3u8?index=2`, durat
 65 s; Android UA: HLS + VLC button, no hidden-source notice; Tizen UA: direct `/torrent/stream`. The HLS→direct fallback
 was not exercised against a refused file (no AVI/VP8 sample). A test progress entry written to the shared profile was deleted.
 Rollback: revert this commit; the Pi's HLS route can stay (unused) or be rolled back separately.
+
+## Hide sources whose video the device cannot decode (2026-12-21)
+
+Extends "Hide sources the device cannot play". Trigger: a Linux Chrome 159 laptop failed on a 2160p x265 10-bit DV
+release: the Pi's HLS (AAC audio) advertised `hvc1.2.4.L150.90`, Chrome cannot decode HEVC, and the direct fallback failed
+too. Evidence: that Chrome answers `canPlayType` "" for HEVC Main/Main10 and "probably" for H.264 and AV1; the Q70A
+answers "probably" for HEVC. The drawer now also drops sources whose name declares HEVC (Main10 when 10-bit or HDR) or
+AV1 that the device cannot decode, even when HLS converts the audio (it copies video). Video is not probed, so names
+without a codec are kept. The notice now says "formato no compatible".
+Rollback: revert this commit.

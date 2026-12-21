@@ -5,7 +5,7 @@ import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { convertsAudio } from '../torrserver.js'
 import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources } from '../filters.js'
-import { audioPlayable, languageLabels, languageList, languageTier } from '../releases.js'
+import { audioPlayable, videoPlayable, languageLabels, languageList, languageTier } from '../releases.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
@@ -93,8 +93,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   }, [item.id, attempt])
 
   // Grouped like a streaming platform: one audio option per language, the app picks the torrent.
-  // Sources whose default audio this device cannot decode are left out (silent), unless the server's HLS converts it.
-  var playable = converts ? items : items.filter(function (it) { return audioPlayable(it, canPlay) }), unplayable = items.length - playable.length
+  // Sources this device cannot decode are left out: video always, default audio unless the server's HLS converts it.
+  var playable = items.filter(function (it) { return videoPlayable(it, canPlay) && (converts || audioPlayable(it, canPlay)) }), unplayable = items.length - playable.length
   var rows = rankSources(playable, { lang: 'all', languages: languages, quality: '', minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode }).rows
   var options = audioOptions(rows), key = audio || lang
   var option = options.filter(function (o) { return o.key === key })[0]
@@ -195,7 +195,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
             return <SourceRow key={row.item.id} row={row} title={name + (episode ? ' ' + episodeLabel(episode) : '')}
               onPlay={play} onSelect={function (item) { onSelect(item, episode) }} />
           })}</ul></details>}
-        {!loading && !status && unplayable > 0 && <p className="drawer-status">{unplayable === 1 ? '1 fuente oculta' : unplayable + ' fuentes ocultas'}: audio no compatible con este dispositivo.</p>}
+        {!loading && !status && unplayable > 0 && <p className="drawer-status">{unplayable === 1 ? '1 fuente oculta' : unplayable + ' fuentes ocultas'}: formato no compatible con este dispositivo.</p>}
       </div>
     </div>
   </section>

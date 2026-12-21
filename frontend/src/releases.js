@@ -144,6 +144,14 @@ export function audioPlayable (item, canPlay) {
   return !type || canPlay(type) !== ''
 }
 
+// Video codec declared by the release name (not probed; the server's HLS never converts video). 10-bit/HDR HEVC is Main10.
+export function videoPlayable (item, canPlay) {
+  var release = parseReleaseName(item.title)
+  var type = release.codec === 'HEVC' ? 'video/mp4; codecs="' + (release.hdr || /10.?bit/i.test(item.title) ? 'hvc1.2.4.L150.90' : 'hvc1.1.6.L120.90') + '"' :
+    release.codec === 'AV1' ? 'video/mp4; codecs="av01.0.08M.08"' : ''
+  return !type || canPlay(type) !== ''
+}
+
 // 0-based index of the first probed audio track in the chosen language (TorrServer HLS `audio`), else 0 (first track).
 export function audioTrack (item, key) {
   return key && key !== 'all' ? Math.max(0, evaluateSource(item).tracks.findIndex(matcher(key))) : 0
