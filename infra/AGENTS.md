@@ -21,7 +21,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   at start and hourly; pauses 04:00-04:59 in `TZ` (host backup cron at 04:20). Heap flags in `NODE_OPTIONS`
   (peak RSS ~107 MB measured). `russian-titles` checks 1,000 candidates per hourly run until its queue ends.
   Starts after `api` is healthy so only `api` migrates. Env: `TMDB_API_KEY`; `api` gets `OMDB_API_KEY`.
-- `torrserver`: built from `torrserver/Dockerfile` (Debian trixie by digest + GStreamer 1.26 + the MatriX.152
+- `torrserver`: built from `torrserver/Dockerfile` (Debian trixie by digest + GStreamer 1.26 + ffmpeg's ffprobe for `/ffp` + the MatriX.152
   `-gst` binary checked by SHA-256; same flags and `/opt/ts` layout as the upstream image), internal port 8090 only,
   state in volume `torrserver` (`down -v` deletes it). GStreamer settings live in that volume (README → Audio for browsers).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`, `TMDB_API_KEY`, `OMDB_API_KEY`, optional `TZ`; public access adds `COMPOSE_FILE`,
