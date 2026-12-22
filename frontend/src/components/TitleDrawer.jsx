@@ -4,8 +4,8 @@ import { remember } from '../cache.js'
 import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { convertsAudio } from '../torrserver.js'
-import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources } from '../filters.js'
-import { audioPlayable, videoPlayable, languageLabels, languageList, languageTier } from '../releases.js'
+import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources, sortSources } from '../filters.js'
+import { audioPlayable, videoPlayable, languageLabels, languageLevel, languageList, likelyOriginal } from '../releases.js'
 import { Badge } from './Badge.jsx'
 import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
@@ -24,7 +24,7 @@ function episodeLabel (episode) { return 'T' + episode.season + ' · E' + episod
 function SourceRow ({ row, title, onPlay, onSelect }) {
   var release = row.release, item = row.item
   var details = [release.codec, release.hdr, release.audio].filter(Boolean).join(' · ')
-  var language = languageList(row.evaluation.audio) || 'Idioma sin indicar'
+  var language = languageList(row.evaluation.audio) || (likelyOriginal(item) ? 'V.O. probable' : 'Idioma sin indicar')
   return <li className="source-row">
     {release.quality ? <Badge>{release.quality}</Badge> : <Badge className="muted">?</Badge>}
     <div className="source-info">
@@ -44,9 +44,10 @@ function SourceRow ({ row, title, onPlay, onSelect }) {
 }
 
 // What the main button will play, in plain words: language evidence and low seeds.
-function note (row, key, minSeeds) {
-  var tier = languageTier(row.evaluation, key)
-  return [key === 'all' ? '' : tier === 3 ? 'audio comprobado' : tier === 1 ? 'el audio elegido es una pista secundaria' : 'idioma según el nombre del archivo',
+function note (row, key, minSeeds, switchable) {
+  var level = languageLevel(row.evaluation, key, switchable)
+  return [key === 'all' ? '' : level === 5 ? (key === 'vose' ? 'subtítulos comprobados' : 'audio comprobado') : level === 3 ? 'otro audio, con subtítulos en este idioma' :
+    level === 2 ? 'el audio elegido es una pista secundaria' : 'idioma según el nombre del archivo',
     row.item.seeds < minSeeds ? 'pocas seeds' : ''].filter(Boolean).join(' · ')
 }
 
@@ -100,8 +101,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var option = options.filter(function (o) { return o.key === key })[0]
   var qualities = option ? option.qualities : rows.map(function (row) { return row.release.quality }).filter(function (q, i, all) { return q && all.indexOf(q) === i })
   var chosen = qualities.indexOf(picked) >= 0 ? picked : ''
-  var best = bestSource(rows, key, chosen, minSeeds)
-  var listed = rows.slice().sort(function (a, b) { return languageTier(b.evaluation, key) - languageTier(a.evaluation, key) })
+  var best = bestSource(rows, key, chosen, minSeeds, converts) // the HLS starts on the chosen track; direct playback only tries to
+  var listed = sortSources(rows, key, minSeeds, converts)
   function saved (name) { return lists && lists[name].filter(function (entry) { return entry.imdb === item.id })[0] }
   var favorite = saved('favorites'), seen = saved('downloaded')
   var hashes = items.map(function (it) { return it.id }).concat(lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }).map(function (entry) { return entry.id.toLowerCase() }) : [])
@@ -149,8 +150,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
           </Button>
         </div>
         {(best || options.length > 0) && <div className="drawer-choice">
-          <p>{best ? [key === 'all' ? 'Cualquier idioma' : languageLabels[key] || key, best.release.quality].filter(Boolean).join(' · ') + (note(best, key, minSeeds) ? ' (' + note(best, key, minSeeds) + ')' : '')
-            : 'No hay fuentes con audio en ' + (languageLabels[key] || key) + '. Elige otro idioma.'}</p>
+          <p>{best ? [key === 'all' ? 'Cualquier idioma' : languageLabels[key] || key, best.release.quality].filter(Boolean).join(' · ') + (note(best, key, minSeeds, converts) ? ' (' + note(best, key, minSeeds, converts) + ')' : '')
+            : 'No hay fuentes con audio ni subtítulos en ' + (languageLabels[key] || key) + '. Elige otro idioma.'}</p>
           <label>Audio <Select id="maudio" aria-label="Audio" value={key} onChange={function (e) { setAudio(e.target.value) }}>
             <option value="all">Cualquier idioma</option>
             {!option && key !== 'all' && <option value={key} disabled>{languageLabels[key] || key}</option>}

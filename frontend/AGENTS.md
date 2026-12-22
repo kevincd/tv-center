@@ -259,7 +259,9 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   existing `probe.audio` in stream order (passed by App); switching reloads HLS with `audio=<index>` while
   preserving position, pause and progress identity. Without a source probe only native tracks can be listed;
   downloads/resume/typed URLs do not invent tracks. HLS failure restores direct playback and native options.
-  The selector remains available in fullscreen and follows its control visibility. No preference is persisted.
+  Direct playback starts on the drawer's probed track (`probed` + `selected`) once the device lists its tracks: same position
+  when the counts match, else first of its language; failing that it says another track plays. Continuar viendo has no
+  probe, so it starts on the default track. The selector remains available in fullscreen and follows its control visibility. No preference is persisted.
   Optional browser check: `node audio-check.cjs /path/to/playwright-core` (mock tracks/streams, no audio decoding).
 - Direct playback: the browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
   opens the same stream through an `intent:` URL (`vlcIntent` in `src/media.js`): phone/tablet browsers play Dolby/DTS audio silent.
@@ -374,11 +376,15 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   Keys: language names, `Latino`, `vose`, `all`.
 - Drawer (streaming-platform model): `rankSources(…, { lang: 'all', quality: '' }).rows` (episode rules applied) →
   `audioOptions(rows)` (each audio language once: Español, Español (Latinoamérica), VOSE, Inglés, …; ✓ when a probe proves it)
-  → `bestSource(rows, key, quality, minSeeds)`: tier, then seeds ≥ minimum, explicit Spain, quality (Automática = 1080p, 4K,
-  720p, SD), seeds. The main **Reproducir** plays it directly; a summary line says the language, quality and a short note
-  (audio comprobado / según el nombre del archivo / pista secundaria / pocas seeds). Audio (`#maudio`) and Calidad (`#mquality`)
+  → `sortSources(rows, key, minSeeds, switchable)`, the one order of Reproducir and the full list: `languageLevel` (5 verified
+  audio, 4 declared by the name, 3 other audio with subtitles in the language, 2 secondary track, 1 unknown, 0 another language;
+  `switchable`, i.e. HLS, lifts secondary tracks to 5), explicit Spain, enough seeds (≥ 20 and ≥ 2 per GB; packs only ≥ 20),
+  quality (4K, 1080p, 720p, SD, unknown, Cine), seeds. `Cine` = CAM/TS/telecine names (`parseReleaseName`).
+  `bestSource(rows, key, quality, minSeeds, switchable)` is the first with level ≥ 2, else null. The main **Reproducir** plays it directly; a summary line says the language, quality and a short note
+  (audio comprobado / según el nombre del archivo / otro audio con subtítulos / pista secundaria / pocas seeds). Audio (`#maudio`) and Calidad (`#mquality`)
   use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. "Audio disponible" lists the options; all
-  sources stay in a closed "Ver todas las fuentes" list sorted by the selected audio's tier. Series without an episode have
+  sources stay in a closed "Ver todas las fuentes" list. A single untagged probed track whose name shows no dubbing reads
+  "V.O. probable" (`likelyOriginal`): a label only, never language evidence. Series without an episode have
   no options. Aggregate title badges never combine releases.
 - Device playability: before ranking, the drawer drops sources whose default (first) audio track the device cannot decode
   (`audioPlayable(item, canPlay)` in `releases.js`: probe `codec`, else DTS/TrueHD declared by the name; `canPlayType('')`

@@ -16,9 +16,9 @@ const path = require('node:path')
     if (window.testTv) document.documentElement.classList.add('tv')
     var root = createRoot(document.getElementById('app'))
     document.addEventListener('keydown', function (e) { remoteKey(e, function () { root.unmount() }) })
-    var hls = location.search === '?hls'
+    var hls = location.search === '?hls', auto = /auto/.test(location.search)
     root.render(<PlayerDialog initialUrl="/direct.mp4" start={120} audio={1}
-      audioTracks={hls ? [{lang:'spa',title:'Castellano'}, {lang:'eng',title:'English'}, {lang:'spa',title:'Latino'}] : null}
+      audioTracks={auto ? [{lang:'spa'}, {lang:'eng'}] : hls ? [{lang:'spa',title:'Castellano'}, {lang:'eng',title:'English'}, {lang:'spa',title:'Latino'}] : null}
       subtitles={hls ? {base:'/torrent',hash:'a'.repeat(40),file:1} : null}
       onProgress={function (position) { window.reports.push(position) }} onClose={function () { root.unmount() }} />)
   `, resolveDir: __dirname, loader: 'jsx' }, bundle: true, write: false })
@@ -31,7 +31,7 @@ const path = require('node:path')
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   try {
     for (const width of [390, 1366, 1920]) {
-      for (const mode of ['native', 'hls', 'unsupported']) {
+      for (const mode of ['native', 'hls', 'unsupported', 'auto', 'auto-unsupported']) {
         const tv = width === 1920 && mode !== 'hls'
         const page = await browser.newPage({ viewport: { width, height: 1080 }, ...(tv ? { userAgent: 'SMART-TV Tizen' } : {}) })
         page.setDefaultTimeout(5000)
@@ -47,7 +47,8 @@ const path = require('node:path')
           window.tracks = tracks
           const proto = HTMLMediaElement.prototype
           Object.defineProperties(proto, {
-            audioTracks: { get() { return mode === 'unsupported' ? undefined : tracks } },
+            audioTracks: { get() { return mode.endsWith('unsupported') ? undefined : tracks } },
+            readyState: { get() { return this._src ? 1 : 0 } },
             duration: { get() { return 600 } },
             paused: { get() { return this._paused !== false } },
             currentTime: { get() { return this._time || 0 }, set(value) { this._time = value } },
@@ -68,9 +69,21 @@ const path = require('node:path')
           proto.load = function () {}
           window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ gstreamer: { works: true } }) })
         }, { tv, mode })
-        await page.goto(`http://127.0.0.1:${server.address().port}/${mode === 'hls' ? '?hls' : ''}`)
+        await page.goto(`http://127.0.0.1:${server.address().port}/${mode === 'native' || mode === 'unsupported' ? '' : '?' + mode}`)
         await page.waitForFunction(() => document.querySelector('#player').currentTime === 120)
         const select = page.locator('#vaudio')
+        if (mode.startsWith('auto')) { // starts on the probed track of the chosen language, or says it could not
+          if (mode === 'auto') {
+            await page.waitForFunction(() => !tracks[0].enabled && tracks[1].enabled)
+            assert.equal(await page.locator('#audio-controls [role=status]').innerText(), '')
+            await page.evaluate(() => { tracks[0].enabled = true; tracks[1].enabled = false; tracks.dispatchEvent(new Event('change')) })
+            assert.deepEqual(await page.evaluate(() => [tracks[0].enabled, tracks[1].enabled]), [true, false]) // only once
+          } else await page.waitForFunction(() => /suena otra pista/.test(document.querySelector('#audio-controls').textContent))
+          assert.deepEqual(errors, [])
+          await page.close()
+          console.log(`${width}px ${mode}: passed`)
+          continue
+        }
         if (mode === 'unsupported') {
           assert(await select.isDisabled())
           assert.match(await page.locator('#audio-controls').innerText(), /No hay pistas/)

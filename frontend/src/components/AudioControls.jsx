@@ -1,12 +1,42 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Select } from './Select.jsx'
 
-export function AudioControls ({ videoRef, hlsTracks, selected, onSelect }) {
+// Enables the new track first so a rejected switch leaves the current audio playing.
+function enable (list, index) {
+  try {
+    list[index].enabled = true
+    if (!list[index].enabled) return false
+    for (var i = 0; i < list.length; i++) if (i !== index) list[i].enabled = false
+    return true
+  } catch (_) { return false }
+}
+
+// The device's track for a probed one: same position when it lists them all, else the first in its language.
+function deviceTrack (list, probed, index) {
+  if (list.length === probed.length) return index
+  for (var i = 0; i < list.length; i++) if (probed[index].lang && list[i].language === probed[index].lang) return i
+  return -1
+}
+
+// probed: the file's probed tracks; direct playback starts on `selected` of them (HLS already does through its URL).
+export function AudioControls ({ videoRef, hlsTracks, probed, selected, onSelect }) {
   var [tracks, setTracks] = useState([]), [nativeSelected, setNativeSelected] = useState('')
   var [status, setStatus] = useState('')
+  var latest = useRef(null), settled = useRef(false), warning = useRef('')
+  latest.current = { hls: !!hlsTracks, probed: probed, selected: selected }
   useEffect(function () {
     var video = videoRef.current, list = video.audioTracks
+    function start () { // once per video, when its tracks are known; a user's choice also settles it
+      var want = latest.current
+      if (settled.current || want.hls || !(want.selected > 0) || !want.probed || !want.probed[want.selected] || !(video.readyState > 0)) return
+      var index = list && list.length ? deviceTrack(list, want.probed, want.selected) : -1
+      warning.current = 'No se pudo iniciar en el audio elegido: suena otra pista.'
+      if (index < 0) return // the device may still add tracks
+      settled.current = true
+      if (enable(list, index)) warning.current = ''
+    }
     function update () {
+      start()
       var rows = [], current = ''
       for (var i = 0; list && i < list.length; i++) {
         rows.push({ lang: list[i].language, title: list[i].label })
@@ -14,7 +44,7 @@ export function AudioControls ({ videoRef, hlsTracks, selected, onSelect }) {
       }
       setTracks(rows)
       setNativeSelected(current)
-      setStatus('')
+      setStatus(warning.current)
     }
     update()
     video.addEventListener('loadedmetadata', update)
@@ -33,14 +63,12 @@ export function AudioControls ({ videoRef, hlsTracks, selected, onSelect }) {
     if (hlsTracks) { onSelect(index); return }
     var list = videoRef.current.audioTracks
     if (!list || !list[index]) return
-    try {
-      // Enable the new track first so a rejected switch leaves the current audio playing.
-      list[index].enabled = true
-      if (!list[index].enabled) throw new Error('Audio track rejected')
-      for (var i = 0; i < list.length; i++) if (i !== index) list[i].enabled = false
+    settled.current = true
+    warning.current = ''
+    if (enable(list, index)) {
       setNativeSelected(String(index))
       setStatus('')
-    } catch (_) { setStatus('No se pudo cambiar la pista de audio en este dispositivo.') }
+    } else setStatus('No se pudo cambiar la pista de audio en este dispositivo.')
   }
   return <div className="row" id="audio-controls">
     <label>Audio <Select id="vaudio" aria-label="Pista de audio" value={hlsTracks ? String(selected) : nativeSelected} disabled={!options.length} onChange={change}>

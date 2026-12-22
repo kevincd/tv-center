@@ -9,7 +9,8 @@ import { SubtitleControls } from './SubtitleControls.jsx'
 import { AudioControls } from './AudioControls.jsx'
 
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
-// audio: 0-based audio track for TorrServer's HLS, used instead of initialUrl outside the TV when the server supports it.
+// audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
+// by AudioControls once the video lists its tracks (audioTracks: the probed ones).
 export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
@@ -162,7 +163,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
           if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl, true); return } // HLS refused (e.g. AVI): direct stream
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
         }} />
-      {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
+      {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
         if (index === selectedAudio || !subtitles || !hls.current) return
         hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, index), location.href)
         setSelectedAudio(index)

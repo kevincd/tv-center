@@ -316,3 +316,15 @@ answers "probably" for HEVC. The drawer now also drops sources whose name declar
 AV1 that the device cannot decode, even when HLS converts the audio (it copies video). Video is not probed, so names
 without a codec are kept. The notice now says "formato no compatible".
 Rollback: revert this commit.
+
+## One order for title sources (2026-12-22)
+
+Decided (user): drop what the device cannot play, then sort by the chosen audio language, quality (highest first) and seeds.
+Other audio with subtitles in the language now beats no result, and Reproducir plays it. Replaces "Automática = 1080p first"
+and "sizes are not ranked": a quality only leads with ≥ 20 seeds and ≥ 2 per GB (an estimate, pending speed measurements).
+Cinema recordings are their own lowest quality: they say "1080p" and had the most seeds (Avengers: Doomsday).
+A verified secondary track equals a first one only where the player surely starts on it (HLS). The TV now tries to select it
+through `video.audioTracks`, untested on the Q70A: until a device check it stays below subtitles there, and sources whose
+first track is DTS/TrueHD stay hidden (1,818 of 2,511 such probes have another decodable track).
+Kept: explicit Spain before unknown Spanish variants; Reproducir never picks an unknown language for a chosen one.
+Rollback: revert this commit.

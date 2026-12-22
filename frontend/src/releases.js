@@ -1,8 +1,23 @@
+// Recorded in a cinema or copied from its print: such names also say "1080p".
+var cinema = /\b((hd|hq)?cam(rip)?|(hd)?ts(rip)?|telesync|(hd)?tc(rip)?|telecine|pre ?dvd(rip)?)\b/
+// Dubbing marks, including languages `languageEvidence` does not know; a lone "D" or "P" is a Russian mark.
+var dubbed = /\b(dub\w*|\w{2}dub|doblad[oa]|dual|multi\w*|md|[dp]|ita\w*|ukr\w*|hin|hindi|tam|tamil|tel|telugu|fre|fra|french|truefrench|vf[fq]?|ger|german|pol|polish|por|pt|lat|tur|jpn|kor|chi)\b|[а-яё]/
+
+// A release name after its year ("Cam (2018) 1080p" is a title, not a recording); the whole name without one.
+function tail (text) { return text.replace(/^.*?\b(19|20)\d{2}\b/, '') }
+
+// One untagged probed track and no other language in the name: most likely the original audio. A guess, never evidence.
+export function likelyOriginal (item) {
+  var tracks = item.probe && item.probe.audio || []
+  return tracks.length === 1 && !tracks[0].lang && !dubbed.test(tail(String(item.title).toLowerCase().replace(/[._[\]()+,-]+/g, ' ')))
+}
+
 // Quality, language, codec, HDR, audio and episode from a release name (the API sends only the name).
 export function parseReleaseName (name) {
   var raw = String(name || ''), s = ' ' + raw.toLowerCase().replace(/[._[\]()+,]+/g, ' ') + ' '
   function has (re) { return re.test(s) }
   var quality = has(/\b(2160p|4k|uhd)\b/) ? '4K' : has(/\b1080[pi]\b/) ? '1080p' : has(/\b720p\b/) ? '720p' : has(/\b(480p|576p|dvdrip|xvid)\b/) ? 'SD' : ''
+  if (cinema.test(tail(s))) quality = 'Cine'
   var evidence = languageEvidence(name, 'name', false), declared = evidence.audio.concat(evidence.subtitles)
   var language = declared.some(function (entry) { return entry.variant === 'Spain' }) ? 'Castellano' :
     declared.some(function (entry) { return entry.variant === 'Latin America' }) ? 'Latino' : evidence.vose ? 'VOSE' :
@@ -120,6 +135,18 @@ export function languageTier (evaluation, key) {
   if (fits(tracks[0])) return 3
   if (!tracks[0].language) return declared ? 2 : tracks.some(fits) ? 1 : 0 // an untagged first track may be the declared one
   return tracks.some(fits) || (declared && tracks.some(function (t) { return !t.language })) ? 1 : 0
+}
+
+// How well a source serves the audio `key`: 5 = a probed track has it and plays (first track, or `switchable`: the player starts
+// on any track), 4 = declared by the name, 3 = other audio with subtitles in it, 2 = a secondary track that may not start,
+// 1 = unknown language, 0 = another language.
+export function languageLevel (evaluation, key, switchable) {
+  var tier = languageTier(evaluation, key), subtitles = key === 'Latino' ? 'Spanish' : key
+  if (key === 'all' || tier === 3 || (switchable && verifiedLanguage(evaluation, key))) return 5
+  if (tier === 2) return 4
+  if (evaluation.subtitles.some(function (e) { return e.language === subtitles && !e.forced })) return 3
+  if (tier === 1) return 2
+  return !evaluation.audio.length || evaluation.tracks.some(function (t) { return !t.language }) ? 1 : 0
 }
 
 function matcher (key) {

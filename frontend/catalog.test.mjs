@@ -1,4 +1,4 @@
-import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters, audioOptions, bestSource } from './src/filters.js'
+import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters, audioOptions, bestSource, sortSources } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
@@ -696,6 +696,49 @@ test('grouped audio options prefer verified first tracks, then names, and use se
   assert.equal(evaluateSource(last.item, { lang: 'Spanish' }).reasons[0], 'El idioma elegido es una pista de audio secundaria.')
   assert.equal(evaluateSource(items[4], { lang: 'Spanish' }).state, 'incompatible') // every probed track is tagged and none is Spanish
   assert.equal(evaluateSource(items[2], { lang: 'Spanish' }).state, 'unknown')
+})
+
+test('sources sort by audio language, then seeds enough for their size, quality and seeds; cinema recordings go last', () => {
+  const GB = 1073741824
+  const t = (id, title, gb, seeds, audio, subs) => ({ id, title: 'Movie 2024 ' + title, size: gb * GB, seeds,
+    ...(audio ? { probe: { audio: audio.map(lang => ({ lang })), subs: (subs || []).map(lang => ({ lang })) } } : {}) })
+  const items = [
+    t('other', '4K', 5, 9000, ['fre']), t('unknown', '4K', 5, 8000), t('subs', '4K', 5, 2000, ['eng'], ['rus']),
+    t('second', '4K', 5, 3000, ['eng', 'rus']), t('named', '4K Rus', 5, 1000), t('cam', '1080p HDTS', 2, 7000, ['rus']),
+    t('sd', '480p', 1, 50, ['rus']), t('hd', '1080p', 6, 100, ['rus']), t('hd2', '1080p', 6, 200, ['rus']),
+    t('heavy', '4K', 60, 119, ['rus']), t('uhd', '4K', 60, 120, ['rus'])
+  ]
+  const rows = rankSources(items, { lang: 'all', quality: '', minSeeds: 5 }).rows
+  const order = (key, switchable) => sortSources(rows, key, 5, switchable).map(r => r.item.id)
+  const verified = ['uhd', 'hd2', 'hd', 'sd', 'cam', 'heavy']
+  assert.deepEqual(order('Russian'), [...verified, 'named', 'subs', 'second', 'unknown', 'other']) // the reference is the chosen language
+  assert.deepEqual(order('Russian', true), ['second', 'uhd', 'hd2', 'hd', 'sd', 'cam', 'heavy', 'named', 'subs', 'unknown', 'other'])
+  assert.deepEqual(order('all').slice(0, 3), ['other', 'unknown', 'second']) // no language rule: quality, then seeds
+  const only = ids => rows.filter(r => ids.includes(r.item.id))
+  assert.equal(bestSource(only(['subs', 'second', 'unknown']), 'Russian', '', 5).item.id, 'subs')
+  assert.equal(bestSource(only(['unknown', 'other']), 'Russian', '', 5), null) // never plays an unknown language by itself
+  const pack = rankSources([{ id: 'pack', title: 'Show S01 2160p Rus', size: 90 * GB, seeds: 30 }, { id: 'ep', title: 'Show S01E02 1080p Rus', size: GB, seeds: 90 }],
+    { lang: 'all', quality: '', minSeeds: 5, season: 1, episode: 2 }).rows
+  assert.equal(sortSources(pack, 'Russian', 5)[0].item.id, 'pack') // a pack's size is not the episode's
+  assert.equal(bestSource(pack, 'Russian', '', 5).item.id, 'ep') // a pack plays by itself only once its files confirm the episode
+})
+
+test('cinema recordings and likely original audio are read from the name', async () => {
+  const { likelyOriginal } = await import('./src/releases.js')
+  const quality = name => parseReleaseName(name).quality
+  for (const name of ['A.2026.1080p.CAM.EN', 'A (2026) 1080p HDCAMRip', 'A.2026.1080p.HDTS.x264', 'A.2026.1080p.TELESYNC.HEVC', 'A.2026.D.TELECINE', 'A (2026) TSRip'])
+    assert.equal(quality(name), 'Cine', name)
+  assert.equal(quality('Cam (2018) 1080p WEBRip'), '1080p')
+  assert.equal(quality('A 1979 2160p DCPRip AV1'), '4K') // a digital print
+  assert.equal(quality('A.2026.1080p.BluRay.DTS-HD'), '1080p')
+  const probed = (title, ...langs) => likelyOriginal({ title, probe: { audio: langs.map(lang => ({ lang })) } })
+  assert.equal(probed('The Karate Kid 1984 1080p bluray YTS', null), true)
+  assert.equal(probed('A 2026 1080p [Ukr Dub]', null), false)
+  assert.equal(probed('A.2026.D.TELECINE', null), false)
+  assert.equal(probed('A.2026.P.WEB-DLRip', null), false)
+  assert.equal(probed('A 2026 1080p', null, null), false)
+  assert.equal(probed('A 2026 1080p', 'eng'), false)
+  assert.equal(likelyOriginal({ title: 'A 2026 1080p' }), false) // not probed
 })
 
 test('Spanish groups Spain and unknown variant; Latino and VOSE stay separate options', () => {

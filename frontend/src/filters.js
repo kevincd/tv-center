@@ -1,5 +1,5 @@
 import { keep, catalogMatch } from './catalog.js'
-import { parseReleaseName, evaluateSource, languageTier, languageLabels, verifiedLanguage } from './releases.js'
+import { parseReleaseName, evaluateSource, languageLevel, languageTier, languageLabels, verifiedLanguage } from './releases.js'
 export { parseReleaseName, evaluateSource } from './releases.js'
 
 var genreNames = {
@@ -122,20 +122,33 @@ export function rankSources (items, options) {
   }
 }
 
-var qualityOrder = ['1080p', '4K', '720p', 'SD', ''] // Auto: 1080p streams best from the Pi
+var qualityOrder = ['4K', '1080p', '720p', 'SD', '', 'Cine']
 
 function spain (row, key) { return key === 'Spanish' && row.evaluation.audio.some(function (e) { return e.language === 'Spanish' && e.variant === 'Spain' }) ? 1 : 0 }
 
-// The source a grouped audio option plays: language evidence first, then enough seeds, explicit Spain, quality, seeds.
+// 2 = enough seeds to stream its size (at least 20, 2 per GB), 1 = over the user's minimum, 0 = under it.
+// shortcut: the 2 per GB is an estimate; calibrate it with measured download speeds. A pack's size says nothing of one episode.
+function supply (row, minSeeds) {
+  var pack = row.release.season && !row.release.episode, gigabytes = pack ? 0 : (row.item.size || 0) / 1073741824
+  return row.item.seeds >= Math.max(20, 2 * gigabytes, minSeeds) ? 2 : row.item.seeds >= minSeeds ? 1 : 0
+}
+
+// The drawer's order, each rule breaking the previous one's ties: audio language (explicit Spain first), enough seeds,
+// quality, seeds. `switchable`: the player can start on any audio track.
+export function sortSources (rows, key, minSeeds, switchable) {
+  function level (row) { return languageLevel(row.evaluation, key, switchable) }
+  return rows.slice().sort(function (a, b) {
+    return level(b) - level(a) || spain(b, key) - spain(a, key) || supply(b, minSeeds) - supply(a, minSeeds) ||
+      qualityOrder.indexOf(a.release.quality) - qualityOrder.indexOf(b.release.quality) || b.item.seeds - a.item.seeds || a.index - b.index
+  })
+}
+
+// The source Reproducir plays: the first one with the audio language or, failing that, subtitles in it; else null.
 // `rows`: rankSources(…, { lang: 'all', quality: '' }).rows, so episode rules are already applied.
-export function bestSource (rows, key, quality, minSeeds) {
-  return rows.filter(function (row) {
-    return row.evaluation.state === 'candidate' && languageTier(row.evaluation, key) > 0 && (!quality || row.release.quality === quality)
-  }).sort(function (a, b) {
-    return languageTier(b.evaluation, key) - languageTier(a.evaluation, key) || (b.item.seeds >= minSeeds) - (a.item.seeds >= minSeeds) ||
-      spain(b, key) - spain(a, key) || qualityOrder.indexOf(a.release.quality) - qualityOrder.indexOf(b.release.quality) ||
-      b.item.seeds - a.item.seeds || a.index - b.index
-  })[0] || null
+export function bestSource (rows, key, quality, minSeeds, switchable) {
+  return sortSources(rows.filter(function (row) {
+    return row.evaluation.state === 'candidate' && languageLevel(row.evaluation, key, switchable) > 1 && (!quality || row.release.quality === quality)
+  }), key, minSeeds, switchable)[0] || null
 }
 
 // Audio options of a title, grouped like a streaming platform: each language once, with its qualities and whether a
