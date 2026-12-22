@@ -46,7 +46,7 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
 
 - Purpose clarified by the user (2026-12-18): collect every language a title has, not only Spanish. Queue =
   per title (IMDb; torrents without one stand alone) and video quality (2160/1080/720/other, from the name), the
-  largest torrent, then by seeds (`--per-quality N`); torrents under `--min-seeds` (5) are never probed (2026-12-19). A finished probe fills its slot;
+  largest torrent, then by seeds (`--per-quality N`; replaced 2026-12-22, see below); torrents under `--min-seeds` (5) are never probed (2026-12-19). A finished probe fills its slot;
   a failed one yields it to the next. Groups are served by their best seeds (popular titles first).
   Why size: in the first 166 ok probes, 1080p 2–5 GB averaged 1.05 audio languages (15 % with ≥ 2), 5–15 GB 1.60 (53 %),
   > 15 GB 2.44 (66 %); 2160p > 15 GB 4.62 (75 %). Small samples, same direction in every quality.
@@ -96,6 +96,17 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   --concurrency 4` next to the 2025 run (`infra/data/run-featured-20261221.sh`): 150 probed, 135 ok. Same merge steps,
   backup `backups/api-20261221T184336Z-before-featured-merge.sqlite`; `merge` → 792 torrents, 202 probes; Pi now
   163,778 torrents, 5,644 ok probes, quick_check ok, `/api/profiles` 0.10 s. Repeatable for any id list this way.
+- Review 2026-12-22 (6 titles: 3 featured, Sinners, Superman, The Karate Kid 1984): most sources still read "Idioma sin
+  indicar". Causes: (a) untagged tracks (The Odyssey's two top-seeded `?:aac`); (b) not reached or not merged; (c) ours:
+  the API attached probes only to the live title search, so The Odyssey's three verified `La Odisea [Esp]` never showed;
+  largest-first probed REMUXes while the top-seeded sources (YTS, WEB) the drawer plays stayed unprobed.
+  Decided (user): the API also returns the title's probed torrents the search misses (last known seeds); the queue is
+  now per title × declared language (Spanish, English, Russian, none; quality dropped), most seeded first
+  (`--per-group N`, default 1): one verified, watched source per wanted language is enough. A finished probe no longer
+  fills a slot unless it is the most seeded (old largest-first probes stay). Workstation DB 2026-12-21: 21,066
+  title×quality×language groups (15,308 with an unprobed top) → 9,952 title×language groups (7,541).
+  Discarded: keeping largest-first (finds more languages, but not the ones played). Deferred: name markers for
+  Italian/Ukrainian/Portuguese (user: not a priority).
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
@@ -139,7 +150,7 @@ episodes share tracks; multi-movie packs (1 of 225 so far, e.g. Matrix 1-4) are 
 mkdir -p data   # bind mount; Compose never creates it
 docker compose build api
 docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs scan
-docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs probe --concurrency 8 --limit 500 [--per-quality 1] [--min-seeds 5]
+docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs probe --concurrency 8 --limit 500 [--per-group 1] [--min-seeds 5]
 docker compose run --rm --no-deps -e DB_PATH=/data/torrent-probes.sqlite api node torrent-probe.mjs catalog --limit 500 --from /data/catalog-20261218.sqlite [--since 2026-01-01] [--until 2026-12-18]
 ```
 `api` has DNS 1.1.1.1 (the ISP hides therarbg.to) and reaches TorrServer at `http://torrserver:8090` (`TORRSERVER_URL`).

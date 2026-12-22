@@ -154,7 +154,8 @@ decisions and rollback: `ADR.md`.
 
 - GET `/api/media/:imdb` → `{ item }` (fields above + `omdb`, 404 if not stored) serves shared `?titulo=` links.
   GET `/api/media/:imdb/torrents` lazily queries the fixed RarBg host by stored title/category,
-  keeps exact IMDb associations and rebuilds magnets. No language filter; finished probes are attached as `probe`. Eight-second upstream
+  keeps exact IMDb associations and rebuilds magnets. No language filter; finished probes are attached as `probe`, and probed
+  torrents of the title that the search misses (e.g. releases named in Spanish) are added with their last known seeds. Eight-second upstream
   timeout; artwork errors preserve titles, torrent errors are 502. No client-supplied upstream URLs.
 
 ## Torrent probes (verified tracks)
@@ -164,7 +165,7 @@ decisions and rollback: `ADR.md`.
   volatile (`seeds_at`, newer wins). A known IMDb id is never replaced by a missing one.
 - Validate RarBg (40-hex hash, `tt\d{5,12}`, bounded text) and TorrServer (matching hash, 1-based file ids).
   Probing must `rem` every torrent it adds and never one that was already in TorrServer's list.
-- Read by `GET /api/media/:imdb/torrents` (`repository.probes(hashes)`, `ok` rows only → optional `probe` per item; a database
+- Read by `GET /api/media/:imdb/torrents` (`repository.probes(imdb)`, `ok` rows only → optional `probe` per item; a database
   without `0006` returns no probes). Tests: `torrent-probe.test.mjs` (injected `fetch`), the probe case in `worker.test.mjs`.
 
 ## SQLite migration and backup verification

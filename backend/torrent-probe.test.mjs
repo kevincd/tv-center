@@ -123,35 +123,36 @@ test('probe runs in parallel, stores tracks, retries failures later and removes 
   assert.deepEqual({ ...sqlite.prepare('SELECT attempts, next_try FROM torrent_probe WHERE hash = ?').get(hash(3)) }, { attempts: 2, next_try: '2026-12-22T10:00:00.000Z' })
 })
 
-test('probe samples the largest seeded torrent per title, quality and declared language; a failure hands the slot to the next one', async function (t) {
+test('probe samples the most seeded torrent per title and declared language; a failure hands the slot to the next one', async function (t) {
   var sqlite = setup(t).open(), probed = []
   var insert = sqlite.prepare("INSERT INTO torrents VALUES (?, ?, ?, ?, 'movie', ?, '2026-01-01', '2026-01-01')")
   insert.run(hash(1), 'tt0000001', 'Film 1080p REMUX', 30, 10)
   insert.run(hash(2), 'tt0000001', 'Film 1080p x265', 5, 50)
-  insert.run(hash(6), 'tt0000001', 'Film 1080p dead', 90, 4) // largest, but under the seed minimum: never probed
+  insert.run(hash(6), 'tt0000001', 'Film 1080p dead', 90, 4) // under the seed minimum: never probed
   insert.run(hash(3), 'tt0000001', 'Film 720p', 1, 7)
-  insert.run(hash(7), 'tt0000001', 'Film 720p dead', 9, 2)
   insert.run(hash(4), 'tt0000001', 'Film 4K HDR', 1, 9)
   insert.run(hash(5), 'tt0000002', 'Other 1080p', 1, 8)
-  insert.run(hash(10), 'tt0000001', 'Film [720p][Esp]', 0, 6) // smallest, but the only Spanish 720p: its own slot
+  insert.run(hash(10), 'tt0000001', 'Film [720p][Esp]', 0, 6) // the only Spanish one: its own slot
+  // Probed under the old largest-first rule: a finished probe that is not the most seeded does not fill the slot.
+  sqlite.exec("INSERT INTO torrent_probe (hash, status, probed_at, attempts) VALUES ('" + hash(4) + "', 'ok', '2026-01-01', 1)")
   var handler = function (url, options) {
     if (url === 'http://ts/torrents') return JSON.parse(options.body).action === 'list' ? json([]) : new Response('')
     var stat = decodeURIComponent(url).match(/btih:(\w{40}).*&stat$/)
     if (stat) {
       probed.push(stat[1])
-      if (stat[1] === hash(1)) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
+      if (stat[1] === hash(2)) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
       return json({ hash: stat[1], file_stats: [{ id: 1, path: 'a.mkv', length: 1 }] })
     }
     return json({ streams: [{ codec_type: 'audio', tags: { language: 'eng' } }] })
   }
   await run(sqlite, 'probe', { concurrency: 1 }, deps(handler))
-  assert.deepEqual(probed, [hash(1), hash(4), hash(5), hash(3), hash(10)])
+  assert.deepEqual(probed, [hash(2), hash(5), hash(10)])
   probed = []
   await run(sqlite, 'probe', { concurrency: 1 }, deps(handler))
-  assert.deepEqual(probed, [hash(2)]) // 1080p slot: the failed one waits, the next seeded takes its place
+  assert.deepEqual(probed, [hash(1)]) // the failed one waits, the next seeded takes its place
   probed = []
-  await run(sqlite, 'probe', { concurrency: 1, perQuality: 2 }, deps(handler))
-  assert.deepEqual(probed, []) // second slots: the failed one is not due yet, the dead ones are skipped
+  await run(sqlite, 'probe', { concurrency: 1, perGroup: 3 }, deps(handler))
+  assert.deepEqual(probed, [hash(3)]) // third slot (1 and 4 are done); the failed one is not due yet, the dead one is skipped
 })
 
 test('probe removes the torrents a stopped run left in TorrServer, and only those', async function (t) {
@@ -192,6 +193,6 @@ test('main rejects unknown commands and bad options', async function () {
   await assert.rejects(main(['nope'], {}), /Usage/)
   await assert.rejects(main(['probe', '--concurrency', '0'], {}), /Usage/)
   await assert.rejects(main(['merge', '--from'], {}), /Usage/)
-  await assert.rejects(main(['probe', '--per-quality', 'x'], {}), /Usage/)
+  await assert.rejects(main(['probe', '--per-group', 'x'], {}), /Usage/)
   await assert.rejects(main(['catalog', '--since', '2026'], {}), /Usage/)
 })
