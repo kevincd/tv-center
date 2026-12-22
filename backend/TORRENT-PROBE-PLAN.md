@@ -107,6 +107,12 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   title×quality×language groups (15,308 with an unprobed top) → 9,952 title×language groups (7,541).
   Discarded: keeping largest-first (finds more languages, but not the ones played). Deferred: name markers for
   Italian/Ukrainian/Portuguese (user: not a priority).
+  Deployed 2026-12-22: API on the Pi (`f3fd343`; The Odyssey now offers its three `La Odisea [Esp]`, drawer Español ✓×4,
+  `/api/profiles` 0.02 s); local `api` image rebuilt, so the running `run-20261221.sh` takes the new queue from its next
+  round (dry run: 7,706 slots, e.g. Superman `WEB DL BONE` 1,087 seeds, Karate Kid 1984 YTS 1080p 231 seeds). Merge
+  2026-12-22 09:15 CET: snapshot `torrent-probes-20261222T081457Z.sqlite` (integrity ok, sha256 checked on both sides),
+  verified backup `backups/api-20261222T081457Z-before-probe-merge.sqlite`, `merge` → 0 torrents, 9,017 probes; Pi now
+  163,778 torrents, 12,940 ok (3,360 no_peers, 1,872 error, 51 no_video), quick_check ok, `/api/profiles` 0.04 s.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
