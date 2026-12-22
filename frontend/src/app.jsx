@@ -14,8 +14,8 @@ import { Button } from './components/Button.jsx'
 import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
-import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
-import { canPlay, featuredPath, mediaPath, nextEpisode, switchesAudio } from './media.js'
+import { catalogMatch, continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
+import { canPlay, featuredPath, mediaPath, nextEpisode, seriesContext, switchesAudio } from './media.js'
 import { remember } from './cache.js'
 import { remoteKey, validateInputs } from './remote.js'
 import { rememberedServer } from './config.js'
@@ -68,6 +68,20 @@ function App () {
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
   var [progressReady, setProgressReady] = useState(false)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
+  var [continueMetadata, setContinueMetadata] = useState({}), resumeReq = useRef(0)
+  useEffect(function () {
+    var active = true
+    continueItems(progress, lists, continueMetadata).forEach(function (entry) {
+      var id = entry.item.imdb
+      if (!/^tt\d+$/.test(id || '') || !parseReleaseName(entry.progress.path).episode || Object.prototype.hasOwnProperty.call(continueMetadata, id)) return
+      catalogMatch({ id: id, title: entry.title, type: 'series' }, true).then(function (meta) {
+        if (active) setContinueMetadata(function (current) {
+          return Object.prototype.hasOwnProperty.call(current, id) ? current : Object.assign({}, current, { [id]: meta })
+        })
+      })
+    })
+    return function () { active = false }
+  }, [progress, lists, continueMetadata])
   var [accountStatus, setAccountStatus] = useState('Cargando usuarios…'), [profileError, setProfileError] = useState(false)
   var [profileOpen, setProfileOpen] = useState(false), [listBusy, setListBusy] = useState(false)
   var profileReq = useRef(0), listLock = useRef(false)
@@ -282,7 +296,7 @@ function App () {
     })
   }
 
-  latest.current = { toggleList: toggleList, saveProgress: saveProgress }
+  latest.current = { toggleList: toggleList, saveProgress: saveProgress, view: view, server: server }
   var toastText = { favorites: ['Añadido a Mi lista', 'Quitado de Mi lista'], downloaded: ['Marcado como visto', 'Quitada la marca de visto'], wishlist: ['Añadido a la lista de deseos', 'Quitado de la lista de deseos'] }
   function showToast (message, undo) { setToast({ message: message, undo: undo }) }
   function toggleWithToast (name, item) {
@@ -319,42 +333,61 @@ function App () {
       setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang, switchesAudio() ? canPlay : null), series: series } }))
     })
   }
-  function playNext () {
-    var current = player, series = current.series, episode = nextEpisode(series.videos, series.episode), base = server
+  function playEpisode (series, episode, active) {
+    var base = server
     return Promise.all([
       remember('sources|' + series.item.id, function () { return api('/api/media/' + enc(series.item.id) + '/torrents') }),
       convertsAudio(base)
     ]).then(function (results) {
-      if (playerRef.current !== current) return
+      if (!active()) return
       var switches = switchesAudio(), converts = results[1]
       var playable = results[0].items.filter(function (it) { return videoPlayable(it, canPlay) && (converts || audioPlayable(it, canPlay, switches)) })
       var rows = rankSources(playable, { lang: 'all', canPlay: switches && !converts ? canPlay : null, languages: languages, quality: '', minSeeds: minSeeds, type: 'series', files: inspectedFiles, season: episode.season, episode: episode.episode }).rows
       var best = bestSource(rows, series.lang, series.quality, minSeeds, converts || switches)
       if (!best) throw new Error('No hay una fuente adecuada para T' + episode.season + ' · E' + episode.episode + ' con el idioma y la calidad elegidos. Puedes elegir otro episodio desde la ficha.')
       return torrRequest(base, 'add', best.item).then(function (result) {
-        if (playerRef.current !== current) return
+        if (!active()) return
         setPlayer(null)
         setDownload(Object.assign({}, result, { autoplay: { episode: episode, item: best.item, single: true,
           audio: audioTrack(best.item, series.lang, switches ? canPlay : null), series: Object.assign({}, series, { episode: episode }) } }))
       })
     })
   }
+  function playNext () {
+    var current = player, profile = profileReq.current
+    return playEpisode(current.series, nextEpisode(current.series.videos, current.series.episode), function () { return playerRef.current === current && profile === profileReq.current })
+  }
   function resumeProgress (entry) {
-    var p = entry.progress
-    if (entry.next) {
-      setTorrent(Object.assign({}, entry.item, { selectionEpisode: entry.next }))
+    var p = entry.progress, version = ++resumeReq.current, profile = profileReq.current, href = location.href, base = server
+    function active () { return version === resumeReq.current && profile === profileReq.current && !playerRef.current && latest.current.view === 'catalog' && latest.current.server === base && location.href === href }
+    var series = entry.series && Object.assign({}, entry.series, { lang: entry.series.lang || lang })
+    if (p.finished && !entry.next && entry.item.imdb) {
+      changeUrl(titleUrl(entry.item.imdb), { drawer: true })
+      loadTitle(entry.item.imdb)
       return
     }
     setAccountStatus('Preparando vídeo…')
-    torrRequest(server, 'add', entry.item).then(function () { // re-adds it if it was removed from Descargas
+    var prepare = entry.next ? playEpisode(series, entry.next, active) : torrRequest(server, 'add', entry.item).then(function (result) {
+      if (!active()) return
+      if (p.finished) { setDownload(result); return }
+      var playing = { url: torrentStream(server, p.id, p.file), start: Math.max(0, p.position - 5), target: { hash: p.id, file: p.file, path: p.path, item: entry.item }, subtitles: { base: server, hash: p.id, file: p.file }, series: series }
+      setPlayer(playing)
+      if (!series && entry.item.imdb) catalogMatch({ id: entry.item.imdb, title: entry.title, type: 'series' }, true).then(function (meta) {
+        var context = seriesContext(entry.item, p, meta)
+        if (context) setPlayer(function (current) {
+          return current === playing && profile === profileReq.current ? Object.assign({}, current, { series: Object.assign({}, context, { lang: context.lang || lang }) }) : current
+        })
+      })
+    })
+    prepare.then(function () {
+      if (version !== resumeReq.current || profile !== profileReq.current) return
       setAccountStatus('')
-      setPlayer({ url: torrentStream(server, p.id, p.file), start: Math.max(0, p.position - 5), target: { hash: p.id, file: p.file, path: p.path }, subtitles: { base: server, hash: p.id, file: p.file } })
-    }).catch(function (error) { setAccountStatus(error.message) })
+    }).catch(function (error) { if (version === resumeReq.current && profile === profileReq.current) setAccountStatus(error.message) })
   }
   function removeProgress (entry) {
     var id = profileId, version = profileReq.current, p = entry.progress
     // a "Siguiente" card comes from finished episodes: drop them all, or an earlier one would suggest a next episode again
-    var gone = entry.next ? progress.filter(function (it) { return it.id === p.id && it.finished }) : [p]
+    var gone = p.finished ? progress.filter(function (it) { return it.id === p.id && it.finished }) : [p]
     return Promise.all(gone.map(function (it) {
       return api('/api/profiles/' + enc(id) + '/progress/' + it.id + '/' + it.file, 'DELETE')
     })).then(function () {
@@ -414,7 +447,7 @@ function App () {
     setDownload(result)
   }
   function closePanel () { setPanel(''); setResume(null) }
-  var continuing = view === 'catalog' && !query && profileId ? continueItems(progress, lists) : []
+  var continuing = view === 'catalog' && !query && profileId ? continueItems(progress, lists, continueMetadata) : []
   return <>
     <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
       onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
@@ -459,14 +492,14 @@ function App () {
     </HeaderPanel>}
     {resume && <HeaderPanel title={resume.title} initial="#hpanel button" trigger="#continue .card" onClose={closePanel}>
       <Button onClick={function () {
-        var item = resume.item, next = resume.next
+        var item = resume.item, episode = resume.next || (resume.series && resume.series.episode)
         closePanel()
-        if (next && item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, next) } else setTorrent(item)
+        if (item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, episode) } else setTorrent(item)
       }}>Ver ficha</Button>
       <Button onClick={function () {
-        var removed = resume.progress, next = resume.next
+        var removed = resume.progress
         removeProgress(resume).then(function () {
-          showToast('Quitado de Continuar viendo', next ? null : function () {
+          showToast('Quitado de Continuar viendo', removed.finished ? null : function () {
             latest.current.saveProgress({ hash: removed.id, file: removed.file, path: removed.path }, removed.position, removed.duration)
           })
           closePanel()

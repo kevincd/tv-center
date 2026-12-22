@@ -258,3 +258,46 @@ the last known episode, same-file resume five seconds earlier (also when another
 release ranks higher), missing sources, manual file mismatch and ignoring late
 responses after closing. All service traffic and media events were simulated;
 no production data, Pi services, published site or installed TV package changed.
+
+## Local follow-up: Continue Watching
+
+Status: implemented and verified; repository publication authorized. The preceding
+block is commit `e4c1ba7`. Pi and installed Tizen deployment remain deferred.
+
+Context: Home still invents E+1 for finished episodes and same-file resume does
+not restore the catalog context needed by the player's next action.
+
+Objective: Home uses the actual next catalog episode across season boundaries,
+drops a completed entry when its catalog has no next episode, and restores the
+series context when resuming an unfinished file. Missing metadata must not block
+same-file resume or manufacture an episode number.
+
+Approach and budget (tier 1): `src/app.jsx`, `src/{catalog,media}.js`,
+`components/ContinueWatching.jsx`, `catalog.test.mjs`, `player.test.mjs`,
+`series-check.cjs`, `AGENTS.md`, this log and rebuilt web assets. Reuse catalog
+metadata caching, next-episode selection, source ranking and file progress.
+No backend, schema, API payload, storage key, dependency or platform config changes.
+
+Decisions: unavailable metadata offers title details when the saved source has
+an IMDb identity, or the manual file picker otherwise. Resume remains immediate
+and upgrades its player context when delayed metadata arrives. Next-source
+preparation ignores superseded clicks, profile changes and a closed player.
+Preferences use the saved source language when present, otherwise the current
+filter; persistent preferences and cross-release positions remain deferred.
+
+Verification: unit checks for finale transitions, last episodes, metadata failures,
+legacy items without IMDb and unfinished movies; browser checks for Home resume,
+delayed metadata, next actions, missing sources, manual fallback, removal, and
+profile/cancellation races. All services are mocked. No push or live deployment.
+
+Results: 126 frontend tests and the web build passed. The four-width series
+regression and Home TV-browser checks passed, covering actual season transitions,
+last episodes, metadata failure/late arrival, same-file resume, legacy manual
+selection, missing sources, removal of a finished pack's progress, profile changes
+and superseded playback preparation. Metadata continues loading for entries that
+become visible after the first six finished series are removed. Tests isolate
+browser storage and intercept every service request; no production data changed.
+
+Publication scope: push both frontend blocks to `main` and verify GitHub Pages.
+Do not pull on the Pi, rebuild/install Tizen or update backend services: the user
+has not authorized interrupting their current use.

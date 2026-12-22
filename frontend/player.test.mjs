@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { featuredPath, mediaPath, mediaUrl, nextEpisode, seriesEpisodes, seriesStart, vlcIntent } from './src/media.js'
+import { featuredPath, mediaPath, mediaUrl, nextEpisode, seriesContext, seriesEpisodes, seriesStart, vlcIntent } from './src/media.js'
 import { remoteKey, validateInputs } from './src/remote.js'
 
 function setup() {
@@ -65,6 +65,21 @@ test('series start resumes the newest recognized episode or advances only when f
   assert.equal(seriesStart(videos, progress), videos[2])
   assert.equal(seriesStart(videos, [{ path: 'Show.2x01.mp4', finished: true }]), null)
   assert.equal(seriesStart([], progress), null)
+})
+
+test('resume context requires matching IMDb metadata and a recognized episode, never reuses a release hash as title identity', () => {
+  const item = { id: 'a'.repeat(40), imdb: 'tt1234567', title: 'Release S01E02', lang: 'Spanish' }
+  const progress = { path: 'Show.1x02.mp4' }
+  const meta = { id: item.imdb, type: 'series', name: 'Show', videos: [{ season: 1, episode: 2 }, { season: 2, episode: 1 }] }
+  const context = seriesContext(item, progress, meta)
+  assert.deepEqual(context.item, { id: item.imdb, title: 'Show', type: 'series' })
+  assert.equal(context.episode, meta.videos[0])
+  assert.equal(context.lang, 'Spanish')
+  assert.equal(seriesContext(item, progress, null), null)
+  assert.equal(seriesContext(item, progress, { ...meta, id: 'tt7654321' }), null)
+  assert.equal(seriesContext(item, progress, { ...meta, type: 'movie' }), null)
+  assert.equal(seriesContext(item, { path: 'unidentified.mp4' }, meta), null)
+  assert.equal(seriesContext({ ...item, imdb: undefined }, progress, { ...meta, id: undefined }), null)
 })
 
 test('the production bundle parses and the entry loads relative, self-hosted assets', () => {

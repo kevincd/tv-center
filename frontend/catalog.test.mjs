@@ -453,7 +453,33 @@ test('continueItems keeps the 6 newest unfinished entries and labels episodes fr
   const next = continueItems([{ id: hash, file: 3, path: 'Show/Show.S02E06.mkv', position: 1900, duration: 2000, finished: true },
     { id: hash, file: 2, path: 'Show/Show.S02E05.mkv', position: 1900, duration: 2000, finished: true },
     { id: other, file: 1, path: 'Movie.2014.mkv', position: 5900, duration: 6000, finished: true }], null)
-  assert.deepEqual(next.map(e => [e.episode, e.next]), [['Siguiente: T2 · E7', { season: 2, episode: 7 }]])
+  assert.deepEqual(next.map(e => [e.episode, e.next, e.remaining]), [['T2 · E6', null, 'Ver archivos']])
+})
+
+test('continue watching uses the actual catalog successor and removes a known final episode', () => {
+  const hash = 'a'.repeat(40), imdb = 'tt1234567'
+  const lists = { favorites: [{ id: hash, imdb, title: 'Show', lang: 'Spanish' }], downloaded: [], wishlist: [] }
+  const progress = [{ id: hash, file: 7, path: 'Show.S01E02.mp4', position: 600, duration: 600, finished: true }]
+  const meta = { id: imdb, type: 'series', name: 'Show', videos: [{ season: 1, episode: 2 }, { season: 2, episode: 1 }, { season: 2, episode: 2, released: '2999-01-01' }] }
+  const entry = continueItems(progress, lists, { [imdb]: meta })[0]
+  assert.deepEqual(entry.next, meta.videos[1])
+  assert.equal(entry.episode, 'Siguiente: T2 · E1')
+  assert.equal(entry.series.item.id, imdb)
+  assert.equal(entry.series.lang, 'Spanish')
+  const finished = [{ ...progress[0], path: 'Show.2x01.mp4' }]
+  assert.deepEqual(continueItems(finished, lists, { [imdb]: meta }), [])
+  for (const metadata of [undefined, {}, { [imdb]: null }]) {
+    const fallback = continueItems(progress, lists, metadata)[0]
+    assert.equal(fallback.next, null)
+    assert.equal(fallback.series, null)
+    assert.equal(fallback.remaining, 'Ver episodios')
+  }
+  const resumed = continueItems([{ ...progress[0], finished: false, position: 120 }], lists, { [imdb]: meta })[0]
+  assert.equal(resumed.series.episode, meta.videos[0])
+  assert.equal(resumed.remaining, '8 min restantes')
+  assert.equal(resumed.next, null)
+  const others = Array.from({ length: 6 }, (_, i) => ({ id: 'b'.repeat(40), file: i + 1, path: 'movie.mp4', position: 120, duration: 600, finished: false }))
+  assert.equal(continueItems(finished.concat(others), lists, { [imdb]: meta }).length, 6)
 })
 
 test('parseReleaseName extracts quality, language, codec, HDR, audio and episode', () => {

@@ -21,6 +21,15 @@ export function seriesStart (videos, progress) {
   return videos[0] || null
 }
 
+export function seriesContext (item, progress, meta) {
+  if (!/^tt\d+$/.test(item.imdb || '') || !meta || meta.type !== 'series' || meta.id !== item.imdb) return null
+  var videos = seriesEpisodes(meta.videos), release = parseReleaseName(progress.path)
+  var episode = videos.filter(function (v) { return v.season === release.season && v.episode === release.episode })[0]
+  if (!episode) return null
+  return { item: { id: meta.id, title: meta.name || item.name || item.title, type: 'series' },
+    videos: videos, episode: episode, lang: item.lang || '', quality: '' }
+}
+
 export function mediaUrl (value, pageUrl) {
   var url, page = new URL(pageUrl)
   try { url = new URL(value.trim(), page) } catch (_) {

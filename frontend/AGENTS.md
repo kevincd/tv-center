@@ -153,13 +153,18 @@ Business rules:
   finished); DownloadDialog file buttons show "Visto N%" / "Visto". Opening an unfinished file resumes 5 s
   before the saved position.
 - Continuar viendo (`#continue`, above the filters): only in the catalog view with a profile and no search query.
-  Up to 6 unfinished entries, newest first. Title/poster come from the same torrent in any list, else the file name;
-  "T2 · E5" comes from `SxxEyy` in the path, otherwise "Película". OK re-adds the torrent to TorrServer (`add`, harmless
-  if present) and plays the saved file 5 s before its position. The options button opens `#hpanel` with Ver ficha
-  (TorrentDialog) and Quitar (`DELETE …/progress/:hash/:file`). A save at ≥ 90 % adds the torrent to Vistos if missing.
-  When a torrent's latest entry is a finished episode the card offers "Siguiente: T2 · E6": OK plays it from the same
-  torrent (DownloadDialog autoplay, file picker if missing); Ver ficha opens the drawer at that episode when the saved
-  entry has an IMDb id. A finished episode never marks the whole torrent as Visto (movies still do).
+  Up to 6 unfinished entries or next-episode/manual follow-ups, newest first. Title/poster come from a saved
+  source, else the file name. `parseReleaseName` recognizes the episode in its path. OK on unfinished progress
+  re-adds the source and resumes the same file 5 s earlier. With a saved IMDb identity, metadata restores the
+  player's series context, even when it arrives after playback starts; resume does not wait for it.
+  The latest finished episode of a torrent offers only a catalog-confirmed successor, including season transitions.
+  Its action reuses source ranking and exact-file selection. Known final episodes disappear from the row without
+  deleting progress. Missing metadata offers Ver episodios (IMDb title drawer) or Ver archivos (manual picker
+  without IMDb), never E+1. `continueMetadata` in App caches these lookups in memory; `seriesContext` in media.js
+  checks the saved IMDb identity and matching catalog episode. No title identity is inferred from a hash.
+  Options open `#hpanel`: Ver ficha opens the title drawer when IMDb is known, else TorrentDialog. Quitar uses
+  existing progress DELETE routes; finished follow-ups remove all finished entries of the same hash, without undo.
+  A finished episode never marks the whole torrent as Visto (movies still do).
 
 Implementation details:
 - `api(path, method, body)`: JSON fetch with `cache: 'no-store'`; throws `Error(data.error)`; network
@@ -236,8 +241,10 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
 - Series started from TitleDrawer carry their catalog episodes and chosen language/quality in memory through
   DownloadDialog. After `ended`, `#vnext` offers the next catalog episode, including season boundaries, with
   focus on that action; it never autoplays. Missing sources retain the player and a retryable explanation.
-  Closing ignores late preparation responses. A manual file mismatch discards this context. Home resume and
-  direct torrent/URL entry do not yet reconstruct it. Player instances are keyed by URL to reset per-file state.
+  Closing ignores late preparation responses. A manual file mismatch discards this context. Home resume
+  reconstructs it from a saved IMDb identity; direct torrent/URL entry does not. Player instances are keyed by
+  URL to reset per-file state. Home next-source preparation also ignores superseded clicks, profile changes
+  and navigation away from the original catalog view.
 - `mediaUrl`: HTTP/HTTPS only (no magnet, data or script URLs); relative URLs resolve against the page
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not

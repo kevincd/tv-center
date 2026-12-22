@@ -16,12 +16,24 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
   try {
     async function open(width, mode = '') {
       const page = await browser.newPage(), requests = [], errors = []
-      const state = { release: null, held: null }
+      const state = { release: null, held: null, metadata: [] }
+      const home = mode.startsWith('home-'), delayed = mode === 'home-delayed' || mode === 'home-closed'
+      const resumed = ['home-resume', 'home-delayed', 'home-closed'].includes(mode)
+      const index = resumed ? 0 : mode === 'home-final' ? 2 : 1
+      const progress = home ? [{ id: sources[index].id, file: 7, path: 'Serie.' + sources[index].token + '.mp4', position: 120, duration: 600, finished: !resumed }] : []
+      if (mode === 'home-remove') progress.push({ ...progress[0], file: 6, path: 'Serie.S01E01.mp4' })
+      if (mode === 'home-superseded') progress.push({ id: sources[0].id, file: 7, path: 'Serie.S01E01.mp4', position: 120, duration: 600, finished: false })
+      var saved = home ? [sources[index], ...(mode === 'home-superseded' ? [sources[0]] : [])].map(s => ({ ...s, imdb: mode === 'home-legacy' ? undefined : title.id, name: title.title, lang: 'Spanish' })) : []
+      if (mode === 'home-overflow') {
+        progress.splice(0, progress.length, ...Array.from({ length: 7 }, (_, i) => ({ id: (i + 4).toString(16).repeat(40), file: 7, path: 'Serie.S01E01.mp4', position: 600, duration: 600, finished: true })))
+        saved = progress.map((p, i) => ({ ...sources[0], id: p.id, magnet: 'magnet:?xt=urn:btih:' + p.id, imdb: 'tt123450' + i, name: 'Serie ' + i }))
+      }
       await page.setViewport({ width, height: width < 768 ? 844 : 1080 })
       if (width === 1920) await page.setUserAgent('SMART-TV Tizen')
       page.setDefaultTimeout(5000)
       page.on('pageerror', e => errors.push(e.message))
       await page.evaluateOnNewDocument(() => {
+        localStorage.clear()
         const proto = HTMLMediaElement.prototype
         Object.defineProperties(proto, {
           duration: { get() { return 600 } },
@@ -42,20 +54,27 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         const url = new URL(request.url()), path = url.pathname
         const json = data => request.respond({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(data) })
         if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' } })
-        if (path === '/api/profiles') return json({ profiles: [{ id: 'test', name: 'Pruebas' }] })
-        if (path.endsWith('/lists')) return json({ lists: { favorites: [], downloaded: [], wishlist: [] } })
-        if (path.endsWith('/progress')) return json({ progress: mode === 'resume' || mode === 'alternate' || mode === 'finale' ? [{ id: sources[1].id, file: 7, path: 'Serie.S01E02.mp4', position: 120, duration: 600, finished: mode === 'finale' }] : [] })
-        if (path.startsWith('/api/profiles/') && request.method() !== 'GET') { requests.push({ path, data: JSON.parse(request.postData()) }); return json({}) }
+        if (path === '/api/profiles') return json({ profiles: [{ id: 'test', name: 'Pruebas' }, { id: 'second', name: 'Segundo' }] })
+        if (path.endsWith('/lists')) return json({ lists: { favorites: path.includes('/second/') ? [] : saved, downloaded: [], wishlist: [] } })
+        if (path.endsWith('/progress')) return json({ progress: path.includes('/second/') ? [] : home ? progress : mode === 'resume' || mode === 'alternate' || mode === 'finale' ? [{ id: sources[1].id, file: 7, path: 'Serie.S01E02.mp4', position: 120, duration: 600, finished: mode === 'finale' }] : [] })
+        if (path.startsWith('/api/profiles/') && request.method() !== 'GET') { requests.push({ path, method: request.method(), data: request.postData() ? JSON.parse(request.postData()) : null }); return json({}) }
         if (path === '/api/media/' + title.id) return json({ item: title })
-        if (path.endsWith('/torrents') && path.startsWith('/api/')) return json({ items: mode === 'missing' ? [sources[0]] : mode === 'alternate' ? sources.concat(alternate) : sources })
+        if (path.endsWith('/torrents') && path.startsWith('/api/')) return json({ items: mode === 'missing' ? [sources[0]] : mode === 'home-missing' ? sources.slice(0, 2) : mode === 'alternate' ? sources.concat(alternate) : sources })
         if (path.startsWith('/api/media')) return json({ items: [title] })
         if (path.startsWith('/api/')) return json({ sources: [] })
-        if (url.hostname === 'v3-cinemeta.strem.io') return json({ meta: path.includes('/series/') ? { ...title, name: title.title, videos } : null })
+        if (url.hostname === 'v3-cinemeta.strem.io') {
+          requests.push({ path, method: 'GET' })
+          const meta = mode === 'home-overflow' ? { ...title, id: path.match(/tt\d+/)[0], name: title.title, videos: [{ season: 1, episode: 1 }] } : { ...title, name: title.title, videos }
+          const respond = () => json({ meta: path.includes('/series/') && mode !== 'home-no-meta' ? meta : null })
+          if (delayed && path.includes('/series/')) { state.metadata.push(respond); return }
+          return respond()
+        }
         if (path === '/torrent/torrents') {
           const data = JSON.parse(request.postData()), source = sources.find(s => s.magnet === data.link)
           requests.push({ path, data })
           const respond = () => json({ hash: source.id, title: source.title })
           if (mode === 'cancel' && source === sources[1]) { state.release = respond; state.held(); return }
+          if ((mode === 'home-profile' || mode === 'home-superseded') && source === sources[2]) { state.release = respond; state.held(); return }
           return respond()
         }
         if (path === '/torrent/stream') {
@@ -66,7 +85,13 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         if (url.host === '127.0.0.1:8000' && (path === '/' || path.startsWith('/assets/') || path.startsWith('/config/'))) return request.continue()
         return request.abort()
       })
-      await page.goto('http://127.0.0.1:8000/?titulo=' + title.id)
+      await page.goto('http://127.0.0.1:8000/' + (home ? '' : '?titulo=' + title.id))
+      if (home) {
+        await page.waitForSelector('#grid .card')
+        if (mode !== 'home-final' && mode !== 'home-overflow') await page.waitForSelector('#continue .card')
+        if (!delayed) await page.waitForNetworkIdle({ idleTime: 100 })
+        return { page, requests, errors, state }
+      }
       await page.waitForSelector('.drawer-episodes li button')
       await page.waitForFunction(() => !document.querySelector('.drawer-play').disabled)
       await page.$eval('.drawer', e => Promise.all(e.getAnimations().map(a => a.finished)))
@@ -150,6 +175,65 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         await page.waitForNetworkIdle({ idleTime: 100 })
         assert.equal(await page.$('#vdlg'), null)
         assert.equal(await page.$('#tdlg'), null)
+      }
+      assert.deepEqual(errors, [])
+      await page.close()
+      console.log('PASS ' + mode)
+    }
+    for (const mode of ['home-resume', 'home-next', 'home-final', 'home-overflow', 'home-no-meta', 'home-legacy', 'home-delayed', 'home-closed', 'home-profile', 'home-superseded', 'home-remove', 'home-missing']) {
+      const { page, requests, errors, state } = await open(1920, mode)
+      if (mode === 'home-final' || mode === 'home-overflow') {
+        await page.waitForFunction(() => !document.querySelector('#continue .card'))
+        if (mode === 'home-overflow') assert.equal(new Set(requests.filter(r => r.path.startsWith('/meta/series/')).map(r => r.path)).size, 7)
+      }
+      else if (mode === 'home-remove') {
+        await page.click('#continue .card-options')
+        await page.$$eval('#hpanel button', es => es.find(e => e.textContent === 'Quitar de Continuar viendo').click())
+        await page.waitForFunction(() => !document.querySelector('#continue .card'))
+        assert.deepEqual(requests.filter(r => r.method === 'DELETE').map(r => r.path.split('/').pop()).sort(), ['6', '7'])
+      } else {
+        if (['home-next', 'home-profile', 'home-superseded', 'home-missing'].includes(mode)) assert.match(await page.$eval('#continue .card', e => e.textContent), /Siguiente: T2 · E1/)
+        if (mode === 'home-no-meta' || mode === 'home-legacy') assert(!/Siguiente:/.test(await page.$eval('#continue .card', e => e.textContent)))
+        const held = new Promise(resolve => { state.held = resolve })
+        await page.click('#continue .card')
+        if (mode === 'home-profile' || mode === 'home-superseded') {
+          await held
+          if (mode === 'home-profile') {
+            await page.click('#profile')
+            await page.$$eval('#hpanel button', es => es.find(e => e.textContent.includes('Segundo')).click())
+          } else {
+            await page.$$eval('#continue .card', es => es[1].click())
+            await playing(page, 0)
+          }
+          await state.release()
+          await page.waitForNetworkIdle({ idleTime: 100 })
+          if (mode === 'home-profile') assert.equal(await page.$('#vdlg'), null)
+          else await playing(page, 0)
+          assert.equal(await page.$('#tdlg'), null)
+        } else if (mode === 'home-no-meta') {
+          await page.waitForSelector('#mdlg')
+          assert.equal(requests.filter(r => r.path === '/torrent/torrents').length, 0)
+        } else if (mode === 'home-legacy') {
+          await page.waitForSelector('.download-files button')
+          assert.equal(await page.$('#vdlg'), null)
+        } else if (mode === 'home-missing') {
+          await page.waitForFunction(() => document.querySelector('#account-status').textContent.includes('No hay una fuente adecuada'))
+          assert.equal(requests.filter(r => r.path === '/torrent/torrents').length, 0)
+        } else {
+          await playing(page, mode === 'home-next' ? 2 : 0)
+          if (mode !== 'home-next') await page.waitForFunction(() => document.querySelector('#player').currentTime === 115)
+          if (mode === 'home-closed') await page.keyboard.press('Escape')
+          if (mode === 'home-delayed' || mode === 'home-closed') {
+            await Promise.all(state.metadata.map(respond => respond()))
+            await page.waitForNetworkIdle({ idleTime: 100 })
+          }
+          if (mode === 'home-closed') assert.equal(await page.$('#vdlg'), null)
+          else {
+            await end(page)
+            if (mode === 'home-next') assert.equal(await page.$('#vnext'), null)
+            else await page.waitForSelector('#vnext')
+          }
+        }
       }
       assert.deepEqual(errors, [])
       await page.close()
