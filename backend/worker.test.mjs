@@ -328,8 +328,13 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
     .bind(hash, JSON.stringify([{ lang: 'spa', title: 'Castellano', codec: 'ac3' }, { lang: null, title: null, codec: 'aac' }]), JSON.stringify([{ lang: 'eng', title: null, forced: true }])).run()
   assert.deepEqual((await f.request('/media/tt0133093/torrents')).data.items[0].probe,
     { audio: [{ lang: 'spa', title: 'Castellano', codec: 'ac3' }, { lang: null, title: null, codec: 'aac' }], subs: [{ lang: 'eng', title: null, forced: true }] })
+  // A probed torrent of the title that the live search misses is still offered, after the live ones (seeds order).
+  await probe.bind('d'.repeat(40)).run()
+  await f.env.DB.prepare("INSERT INTO torrent_probe (hash, status, audio, subs, probed_at, attempts) VALUES (?, 'ok', '[]', '[]', '2026-01-01', 1)").bind('d'.repeat(40)).run()
+  assert.deepEqual((await f.request('/media/tt0133093/torrents')).data.items.map(function (it) { return [it.id, it.seeds, !!it.probe] }),
+    [[hash, 10, true], ['d'.repeat(40), 1, true]])
   await f.env.DB.prepare("UPDATE torrent_probe SET status = 'error'").run()
-  assert.equal((await f.request('/media/tt0133093/torrents')).data.items[0].probe, undefined) // only finished probes count
+  assert.deepEqual((await f.request('/media/tt0133093/torrents')).data.items.map(function (it) { return [it.id, it.probe] }), [[hash, undefined]]) // only finished probes count
   var profile = (await f.request('/profiles', 'POST', { name: 'Media viewer' })).data.profile.id
   assert.equal((await f.request('/profiles/' + profile + '/lists/favorites/' + hash, 'PUT', releases[0])).status, 200)
   assert.equal((await f.request('/media?type=movie')).data.items[0].poster, 'https://images.metahub.space/poster/small/tt0133093/img')

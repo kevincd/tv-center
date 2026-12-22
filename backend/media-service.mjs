@@ -79,8 +79,12 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
         result = await json(url, 60, fetcher)
         if (!Array.isArray(result.results)) throw new Error('Invalid torrent response')
       } catch (_) { fail(502, 'No se pudieron cargar las fuentes. Inténtalo de nuevo.') }
+      var probes = []
+      try { probes = await repository.probes(id) } catch (_) {} // the retained D1 has no 0006 tables
+      // Probed torrents the title search misses (e.g. releases named in Spanish) are added with their last known seeds.
+      var results = result.results.concat(probes.map(function (row) { return { infoHash: row.hash, imdb: id, name: row.name, seeders: row.seeds, size: row.size } }))
       var artwork = card(item).poster, seen = new Set()
-      var torrents = result.results.filter(function (torrent) {
+      var torrents = results.filter(function (torrent) {
         return torrent && torrent.imdb === id && typeof torrent.name === 'string' &&
           torrent.name.trim().length > 0 && torrent.name.length <= 500 && !/[\x00-\x1f]/.test(torrent.name) &&
           /^[a-f0-9]{40}$/i.test(torrent.infoHash || '')
@@ -97,8 +101,6 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
         seen.add(torrent.id)
         return true
       }).sort(function (a, b) { return b.seeds - a.seeds }).slice(0, 250)
-      var probes = []
-      try { probes = await repository.probes(torrents.map(function (t) { return t.id })) } catch (_) {} // the retained D1 has no 0006 tables
       var byHash = new Map(probes.map(function (row) { return [row.hash, row] }))
       torrents.forEach(function (torrent) {
         var row = byHash.get(torrent.id)
