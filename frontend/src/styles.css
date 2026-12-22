@@ -263,34 +263,61 @@
   .skeleton.continue-card, .title-card.skeleton .card { background: linear-gradient(110deg, var(--surface) 30%, var(--surface-hover) 50%, var(--surface) 70%); background-size: 250% 100%; animation: shimmer 1.8s linear infinite }
   .title-card.skeleton strong, .title-card.skeleton small { background: var(--surface); border-radius: var(--radius-sm); width: 70% }
   #mdlg { position: fixed; inset: 0; z-index: 5; display: flex; justify-content: flex-end; background: rgba(0,0,0,.6) }
-  .drawer { width: 560px; max-width: 100%; height: 100%; overflow-y: auto; background: var(--surface); box-shadow: var(--shadow-panel); animation: drawer-in 200ms ease-out }
+  .drawer { width: 680px; max-width: 100%; height: 100%; overflow-y: auto; background: var(--surface); box-shadow: var(--shadow-panel); animation: drawer-in 200ms ease-out }
   @keyframes drawer-in { from { transform: translateX(100%) } to { transform: translateX(0) } }
-  .drawer-hero { position: relative; height: 220px; display: flex; align-items: flex-end; padding: var(--space-5); background: var(--surface-2) center / cover no-repeat }
+  .drawer-hero { position: relative; min-height: 260px; display: flex; align-items: flex-end; padding: var(--space-12) var(--space-6) var(--space-6); background: var(--surface-2) center / cover no-repeat }
   .drawer-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,24,29,.1) 0%, rgba(22,24,29,.6) 55%, var(--surface) 100%) }
   .drawer-hero > * { position: relative }
-  .drawer-hero h2 { margin: var(--space-1) 0 0; font: 700 var(--size-title) / 1.1 var(--font-heading) }
+  .drawer-hero h2 { overflow-wrap: break-word; margin: var(--space-1) 0 0; font: 700 var(--size-title) / 1.1 var(--font-heading) }
   .drawer-hero small { color: var(--text-2); font-size: var(--size-label) }
-  #mclose { position: absolute; top: var(--space-3); right: var(--space-3); background: var(--badge-bg); border-radius: 50%; font-size: 18px }
-  .drawer-body { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-5) var(--space-8) }
-  .drawer-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) }
+  #mclose { position: absolute; top: var(--space-3); right: var(--space-3); min-width: 44px; min-height: 44px; background: var(--badge-bg); border-radius: 50%; font-size: 18px }
+  .drawer-body { padding: 0 var(--space-6) var(--space-8) }
+  .drawer-body > :not(:first-child) { margin-top: var(--space-5) }
+  .drawer-actions { display: flex; flex-wrap: wrap; margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) }
+  .drawer-actions > button { margin: 0 var(--space-1) var(--space-2) }
   .drawer-play { min-height: 46px; font-weight: 600 }
   .drawer-actions [aria-pressed=true] { border-color: var(--seen) }
-  .drawer-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4) }
+  .drawer-choice { display: flex; flex-wrap: wrap; align-items: center }
+  .drawer-choice > label { margin: var(--space-3) var(--space-4) 0 0 }
+  .drawer-choice label > * { margin-left: var(--space-2); max-width: 100% }
   .drawer-choice p { flex-basis: 100%; margin: 0; font-size: var(--size-body); font-weight: 600 }
   .drawer-choice label { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--size-label) }
   .drawer-body details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font: 700 var(--size-section) var(--font-heading) }
   .drawer-status { margin: 0; color: var(--muted); font-size: var(--size-label); min-height: 1.2em }
   .drawer-synopsis { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-2) }
-  .drawer-facts { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0 }
+  .drawer-meta { color: var(--text-2); line-height: 1.6 }
+  .drawer-meta strong { color: var(--rating); margin-right: var(--space-4) }
+  .drawer-info { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: var(--space-2) 0 }
+  .drawer-info summary::before { content: '+'; margin-right: var(--space-3); color: var(--muted) }
+  .drawer-info[open] summary::before { content: '−' }
+  .drawer-facts { margin: 0; padding: 0 0 var(--space-3) }
+  .drawer-facts > div { display: flex; align-items: baseline; margin-top: var(--space-3) }
+  .drawer-facts dt { flex: 0 0 140px; padding-right: var(--space-3) }
   .drawer-facts dt { color: var(--muted); font-size: var(--size-meta) }
-  .drawer-facts dd { margin: var(--space-1) 0 0; font-size: var(--size-body); font-weight: 600 }
+  .drawer-facts dd { flex: 1; min-width: 0; overflow-wrap: break-word; margin: 0; font-size: var(--size-body); font-weight: 600 }
   .drawer-body h3 { margin: var(--space-2) 0 0; font: 700 var(--size-section) var(--font-heading) }
-  .drawer-episodes ol { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1) }
-  .drawer-episodes li .button-ghost { width: 100%; display: flex; align-items: center; gap: var(--space-2); text-align: left; min-height: 40px; padding: var(--space-2) var(--space-3) }
-  .drawer-episodes li span { color: var(--muted); min-width: 2.5em }
-  .drawer-episodes li small { margin-left: auto; color: var(--muted); font-size: var(--size-meta) }
+  .drawer-episodes > label { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-3) }
+  .drawer-episodes ol { list-style: none; margin: var(--space-3) 0 0; padding: 0 }
+  .drawer-episodes li + li { margin-top: var(--space-2) }
+  .drawer-episodes li .button-ghost { width: 100%; display: flex; align-items: center; text-align: left; min-height: 60px; padding: var(--space-3); background: var(--surface-2); border-color: var(--border) }
+  .drawer-episodes .episode-number { flex: 0 0 3em; color: var(--muted) }
+  .drawer-episodes .episode-name { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: break-word }
+  .drawer-episodes li small { flex: none; margin-left: var(--space-3); color: var(--muted); font-size: var(--size-meta) }
   .drawer-episodes li small.seen { color: var(--seen) }
-  .drawer-episodes [aria-pressed=true] { background: var(--surface-hover); border-color: var(--accent) }
+  .drawer-episodes li [aria-pressed=true] { background: var(--surface-hover); border-color: var(--accent) }
+  .drawer-body > .drawer-status:empty { display: none }
+  .tv .drawer { width: 760px }
+  .tv .drawer-hero { min-height: 300px }
+  .tv .drawer-synopsis, .tv .drawer-facts dd, .tv .drawer-choice p { font-size: 20px }
+  .tv .drawer-hero small, .tv .drawer-facts dt, .tv .drawer-choice label, .tv .drawer-status { font-size: 18px }
+  .tv .drawer-actions button { min-height: 52px }
+  @media (max-width: 767px) {
+    .drawer { width: 100% }
+    .drawer-body { padding-left: var(--space-4); padding-right: var(--space-4) }
+    .drawer-hero { padding-left: var(--space-4); padding-right: var(--space-4) }
+    .drawer-actions .drawer-play { width: 100% }
+    .drawer-facts dt { flex-basis: 110px }
+  }
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2) }
   .source-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md) }
   .source-row .badge { flex: none; min-width: 3.5em; text-align: center; background: var(--segment-active) }

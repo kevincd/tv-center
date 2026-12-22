@@ -164,19 +164,24 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
         </div>}
         <p role="status" className="drawer-status">{message || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente elegida.' : '')}</p>
         {(detail.overview || (meta && meta.description)) && <p className="drawer-synopsis">{detail.overview || meta.description}</p>}
-        <dl className="drawer-facts">
-          {item.rating > 0 && <div><dt>Valoración</dt><dd>★ {item.rating.toFixed(1)}</dd></div>}
-          {genres && <div><dt>Género</dt><dd>{genres}</dd></div>}
-          {runtime && <div><dt>Duración</dt><dd>{runtime}</dd></div>}
-          {omdb.rated && <div><dt>Clasificación</dt><dd>{omdb.rated}</dd></div>}
-          {omdb.rottenTomatoes && <div><dt>Rotten Tomatoes</dt><dd>{omdb.rottenTomatoes}</dd></div>}
-          {omdb.metacritic && <div><dt>Metacritic</dt><dd>{omdb.metacritic}</dd></div>}
-          {omdb.director && <div><dt>Dirección</dt><dd>{omdb.director}</dd></div>}
-          {omdb.actors && <div><dt>Reparto</dt><dd>{omdb.actors}</dd></div>}
-          {omdb.awards && <div><dt>Premios</dt><dd lang="en">{omdb.awards}</dd></div>}
-          {options.length > 0 && <div><dt>Audio disponible</dt><dd>{options.map(function (o) { return o.label + (o.verified ? ' ✓' : '') }).join(', ')}</dd></div>}
-        </dl>
+        <p className="drawer-meta">
+          {item.rating > 0 && <strong>★ {item.rating.toFixed(1)}</strong>}
+          {genres && <span>{genres}</span>}
+        </p>
+        <details className="drawer-info">
+          <summary>Información del título</summary>
+          <dl className="drawer-facts">
+            {omdb.rated && <div><dt>Clasificación</dt><dd>{omdb.rated}</dd></div>}
+            {omdb.rottenTomatoes && <div><dt>Rotten Tomatoes</dt><dd>{omdb.rottenTomatoes}</dd></div>}
+            {omdb.metacritic && <div><dt>Metacritic</dt><dd>{omdb.metacritic}</dd></div>}
+            {omdb.director && <div><dt>Dirección</dt><dd>{omdb.director}</dd></div>}
+            {omdb.actors && <div><dt>Reparto</dt><dd>{omdb.actors}</dd></div>}
+            {omdb.awards && <div><dt>Premios</dt><dd lang="en">{omdb.awards}</dd></div>}
+            {options.length > 0 && <div><dt>Audio disponible</dt><dd>{options.map(function (o) { return o.label + (o.verified ? ' ✓' : '') }).join(', ')}</dd></div>}
+          </dl>
+        </details>
         {seasons.length > 0 && <div className="drawer-episodes">
+          <h3>Episodios</h3>
           <label>Temporada <Select id="mseason" aria-label="Temporada" value={season} onChange={function (e) { setSeason(+e.target.value) }}>
             {seasons.map(function (s) { return <option key={s} value={s}>Temporada {s}</option> })}
           </Select></label>
@@ -185,7 +190,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
             var state = p ? (p.finished ? '✓ Visto' : Math.round(100 * p.position / p.duration) + ' %') : ''
             return <li key={v.id || v.season + ':' + v.episode}><Button variant="ghost" aria-pressed={!!selected} onClick={function () {
               setEpisode(selected ? null : { season: v.season, episode: v.episode })
-            }}><span>E{v.episode}</span> {v.name || v.title || 'Episodio ' + v.episode}{state && <small className={p.finished ? 'seen' : ''}>{state}</small>}</Button></li>
+            }}><span className="episode-number">E{v.episode}</span><span className="episode-name">{v.name || v.title || 'Episodio ' + v.episode}</span>{state && <small className={p.finished ? 'seen' : ''}>{state}</small>}</Button></li>
           })}</ol>
         </div>}
         {!loading && !status && !best && item.type === 'series' && !episode && <p>Selecciona un episodio para buscar una fuente adecuada.</p>}

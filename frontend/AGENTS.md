@@ -359,10 +359,12 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   Genre chips come from the API's Spanish names (`apiGenres` in `filters.js` maps them to `genero=` keys); Cinemeta is
   only asked for legacy titles without `genres`.
 - `TitleCard` renders trusted type and backend artwork without client metadata queries.
-  `TitleDrawer` (`#mdlg`, redesign phase 6) is a 560 px right drawer (full width on phones): `GET /api/media/:imdb`
+  `TitleDrawer` (`#mdlg`, redesign phase 6) is a 680 px right drawer (760 px on TV, full width on phones): `GET /api/media/:imdb`
   (Spanish title with the English one below, Spanish overview, genres, backdrop, OMDb Clasificación / Rotten Tomatoes /
   Metacritic / Dirección / Reparto / Premios); Cinemeta typed metadata for runtime, series episodes and as fallback
   (background, synopsis, genres); `/api/media/:imdb/torrents` with skeleton, error + Reintentar and empty states.
+  Rating and genres stay visible; extra metadata is in a native "Información del título" disclosure.
+  Drawer spacing uses margins rather than flex gap for Chrome 55. Episodes have separate number/name columns.
   Lists/downloads still receive infohash items.
 - Attribution (`components/Credits.jsx`, catalog footer with the IMDb source): official TMDB logo (inline SVG) plus the
   required TMDB notice, IMDb and OMDb credit. Keep it when touching the footer (TMDB/OMDb terms).
