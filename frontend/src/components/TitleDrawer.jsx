@@ -4,7 +4,7 @@ import { remember } from '../cache.js'
 import { catalogMatch, fmtSize } from '../catalog.js'
 import { useDialogFocus } from '../dialog.js'
 import { convertsAudio } from '../torrserver.js'
-import { canPlay, switchesAudio } from '../media.js'
+import { canPlay, seriesEpisodes, seriesStart, switchesAudio } from '../media.js'
 import { audioOptions, bestSource, genreLabel, parseReleaseName, rankSources, sortSources, supply } from '../filters.js'
 import { audioPlayable, videoPlayable, languageLabels, languageLevel, languageList, likelyOriginal } from '../releases.js'
 import { Badge } from './Badge.jsx'
@@ -52,9 +52,9 @@ function note (row, key, minSeeds, switchable) {
 
 export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, files, server, onReleases, onPlay, onToggle, onSelect, onClose }) {
   var [items, setItems] = useState([]), [status, setStatus] = useState(''), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0)
-  var [meta, setMeta] = useState(null), [episode, setEpisode] = useState(item.episode || null)
+  var [meta, setMeta] = useState(null), [selected, setEpisode] = useState(item.episode || null)
   var [audio, setAudio] = useState(''), [picked, setPicked] = useState({ '4k': '4K', '1080p': '1080p', '720p': '720p' }[quality] || '')
-  var [season, setSeason] = useState(item.episode ? item.episode.season : 0), [message, setMessage] = useState('')
+  var [message, setMessage] = useState('')
   var [detail, setDetail] = useState(item) // the API's stored data plus OMDb; list cards carry everything but `omdb`
   var [converts, setConverts] = useState(false) // the server's HLS makes any audio playable here
   useEffect(function () { convertsAudio(server).then(setConverts) }, [server])
@@ -74,7 +74,6 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     catalogMatch(item, true).then(function (value) {
       if (!active || !value) return
       setMeta(value)
-      setSeason(function (current) { return current || ((value.videos || []).filter(function (v) { return v.season > 0 })[0] || {}).season || 0 })
     })
     return function () { active = false }
   }, [item.id])
@@ -92,6 +91,16 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     return function () { active = false }
   }, [item.id, attempt])
 
+  var hashes = items.map(function (it) { return it.id.toLowerCase() }).concat(lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }).map(function (entry) { return entry.id.toLowerCase() }) : [])
+  var titleProgress = progress.filter(function (p) { return hashes.includes(p.id) })
+  var videos = seriesEpisodes(meta && meta.type === 'series' ? meta.videos : [])
+  var suggested = seriesStart(videos, titleProgress), episode = selected || suggested || videos[0] || null
+  var season = episode ? episode.season : 0
+  var watched = {} // "season:episode" → newest progress entry of this title's torrents
+  titleProgress.forEach(function (p) {
+    var release = parseReleaseName(p.path), key = release.season + ':' + release.episode
+    if (release.episode && !watched[key]) watched[key] = p
+  })
   // Grouped like a streaming platform: one audio option per language, the app picks the torrent.
   // Sources this device cannot decode are left out: video always, audio unless the server's HLS converts it.
   var switches = switchesAudio(), switchable = converts || switches
@@ -102,17 +111,18 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var qualities = option ? option.qualities : rows.map(function (row) { return row.release.quality }).filter(function (q, i, all) { return q && all.indexOf(q) === i })
   var chosen = qualities.indexOf(picked) >= 0 ? picked : ''
   var best = bestSource(rows, key, chosen, minSeeds, switchable)
+  var episodeProgress = episode && watched[episode.season + ':' + episode.episode]
+  if (episodeProgress && !episodeProgress.finished) {
+    best = bestSource(rows.filter(function (row) { return row.item.id.toLowerCase() === episodeProgress.id }), key, chosen, minSeeds, switchable) || best
+  }
+  var action = 'Reproducir'
+  if (episode && !selected) {
+    action = !suggested ? 'Volver a empezar' : titleProgress.length ? 'Continuar' : 'Empezar'
+    if (episodeProgress && !episodeProgress.finished && best && best.item.id.toLowerCase() !== episodeProgress.id) action = 'Reproducir'
+  }
   var listed = sortSources(rows, key, minSeeds, switchable)
   function saved (name) { return lists && lists[name].filter(function (entry) { return entry.imdb === item.id })[0] }
   var favorite = saved('favorites'), seen = saved('downloaded')
-  var hashes = items.map(function (it) { return it.id }).concat(lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }).map(function (entry) { return entry.id.toLowerCase() }) : [])
-  var watched = {} // "season:episode" → newest progress entry of this title's torrents
-  progress.forEach(function (p) {
-    var release = parseReleaseName(p.path)
-    var key = release.season + ':' + release.episode
-    if (release.episode && hashes.includes(p.id) && !watched[key]) watched[key] = p
-  })
-  var videos = meta && meta.type === 'series' ? (meta.videos || []).filter(function (v) { return v.season > 0 && v.episode > 0 }).sort(function (a, b) { return a.season - b.season || a.episode - b.episode }) : []
   var seasons = videos.map(function (v) { return v.season }).filter(function (s, i, all) { return all.indexOf(s) === i }).sort(function (a, b) { return a - b })
   var runtime = duration(meta && meta.runtime)
   var label = item.type === 'series' ? 'Serie' : 'Película'
@@ -120,7 +130,9 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   var name = detail.titleEs || item.title, omdb = detail.omdb || {}
   function play (source) {
     setMessage('Preparando vídeo…')
-    onPlay(source, episode, key).then(function () { setMessage('') }, function (error) { setMessage(error.message) })
+    onPlay(source, episode, key, item.type === 'series' && episode && videos.length ? {
+      item: item, videos: videos, episode: episode, lang: key, quality: chosen
+    } : null).then(function () { setMessage('') }, function (error) { setMessage(error.message) })
   }
   function toggle (name, entry) {
     setMessage('Guardando…')
@@ -140,7 +152,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
       <div className="drawer-body">
         <div className="drawer-actions">
           <Button variant="primary" className="drawer-play" disabled={!best} onClick={function () { play(best.item) }}>
-            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>Reproducir{episode ? ' · ' + episodeLabel(episode) : ''}
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>{action}{episode ? ' · ' + episodeLabel(episode) : ''}
           </Button>
           <Button aria-pressed={!!favorite} disabled={!lists || busy || (!favorite && !best)} onClick={function () { toggle('favorites', favorite || best.item) }}>
             {favorite ? '✓ En mi lista' : '+ Mi lista'}
@@ -182,14 +194,16 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
         </details>
         {seasons.length > 0 && <div className="drawer-episodes">
           <h3>Episodios</h3>
-          <label>Temporada <Select id="mseason" aria-label="Temporada" value={season} onChange={function (e) { setSeason(+e.target.value) }}>
+          <label>Temporada <Select id="mseason" aria-label="Temporada" value={season} onChange={function (e) {
+            setEpisode(videos.filter(function (v) { return v.season === +e.target.value })[0] || null)
+          }}>
             {seasons.map(function (s) { return <option key={s} value={s}>Temporada {s}</option> })}
           </Select></label>
           <ol>{videos.filter(function (v) { return v.season === season }).map(function (v) {
             var p = watched[v.season + ':' + v.episode], selected = episode && episode.season === v.season && episode.episode === v.episode
             var state = p ? (p.finished ? '✓ Visto' : Math.round(100 * p.position / p.duration) + ' %') : ''
             return <li key={v.id || v.season + ':' + v.episode}><Button variant="ghost" aria-pressed={!!selected} onClick={function () {
-              setEpisode(selected ? null : { season: v.season, episode: v.episode })
+              setEpisode(v)
             }}><span className="episode-number">E{v.episode}</span><span className="episode-name">{v.name || v.title || 'Episodio ' + v.episode}</span>{state && <small className={p.finished ? 'seen' : ''}>{state}</small>}</Button></li>
           })}</ol>
         </div>}

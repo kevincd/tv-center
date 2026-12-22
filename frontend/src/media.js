@@ -1,3 +1,26 @@
+import { parseReleaseName } from './releases.js'
+
+export function seriesEpisodes (videos) {
+  return (Array.isArray(videos) ? videos : []).filter(function (v) {
+    return v && Number.isInteger(v.season) && v.season > 0 && Number.isInteger(v.episode) && v.episode > 0 && !(Date.parse(v.released) > Date.now())
+  }).sort(function (a, b) { return a.season - b.season || a.episode - b.episode })
+}
+
+export function nextEpisode (videos, episode) {
+  if (!episode || !videos.some(function (v) { return v.season === episode.season && v.episode === episode.episode })) return null
+  return videos.filter(function (v) { return v.season > episode.season || (v.season === episode.season && v.episode > episode.episode) })[0] || null
+}
+
+// Progress is newest first and already restricted to this title's torrent hashes.
+export function seriesStart (videos, progress) {
+  for (var i = 0; i < progress.length; i++) {
+    var release = parseReleaseName(progress[i].path)
+    var episode = videos.filter(function (v) { return v.season === release.season && v.episode === release.episode })[0]
+    if (episode) return progress[i].finished ? nextEpisode(videos, episode) : episode
+  }
+  return videos[0] || null
+}
+
 export function mediaUrl (value, pageUrl) {
   var url, page = new URL(pageUrl)
   try { url = new URL(value.trim(), page) } catch (_) {

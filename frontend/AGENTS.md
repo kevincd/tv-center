@@ -233,6 +233,11 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   are not tracked, and typing another URL in the dialog stops tracking.
 - Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 15 s
   of `timeupdate` (redesign phase 5). The 15 s timer starts when playback starts, so position 0 is never saved before the resume seek.
+- Series started from TitleDrawer carry their catalog episodes and chosen language/quality in memory through
+  DownloadDialog. After `ended`, `#vnext` offers the next catalog episode, including season boundaries, with
+  focus on that action; it never autoplays. Missing sources retain the player and a retryable explanation.
+  Closing ignores late preparation responses. A manual file mismatch discards this context. Home resume and
+  direct torrent/URL entry do not yet reconstruct it. Player instances are keyed by URL to reset per-file state.
 - `mediaUrl`: HTTP/HTTPS only (no magnet, data or script URLs); relative URLs resolve against the page
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
@@ -365,6 +370,10 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   (background, synopsis, genres); `/api/media/:imdb/torrents` with skeleton, error + Reintentar and empty states.
   Rating and genres stay visible; extra metadata is in a native "Información del título" disclosure.
   Drawer spacing uses margins rather than flex gap for Chrome 55. Episodes have separate number/name columns.
+  `seriesEpisodes` / `seriesStart` / `nextEpisode` in `media.js` use ordered positive catalog episodes, excluding
+  specials and dated future releases. The drawer initially offers Empezar, Continuar or Volver a empezar from
+  existing title progress; explicit episode choices take priority. Changing season selects its first episode.
+  Reopening a series resumes the same eligible source when available; switching releases does not transfer position.
   Lists/downloads still receive infohash items.
 - Attribution (`components/Credits.jsx`, catalog footer with the IMDb source): official TMDB logo (inline SVG) plus the
   required TMDB notice, IMDb and OMDb credit. Keep it when touching the footer (TMDB/OMDb terms).
@@ -385,7 +394,8 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   quality (4K, 1080p, 720p, SD, unknown, Cine), seeds. `Cine` = CAM/TS/telecine names (`parseReleaseName`).
   `bestSource(rows, key, quality, minSeeds, switchable)` is the first with level ≥ 2, else null. The main **Reproducir** plays it directly; a summary line says the language, quality and a short note
   (audio comprobado / según el nombre del archivo / otro audio con subtítulos / pista secundaria / pocas seeds / pocas seeds para su tamaño). Audio (`#maudio`) and Calidad (`#mquality`)
-  use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. "Audio disponible" lists the options; all
+  use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. Resuming an unfinished episode prefers
+  its original source when it still satisfies language, quality and device checks. "Audio disponible" lists the options; all
   sources stay in a closed "Ver todas las fuentes" list. A single untagged probed track whose name shows no dubbing reads
   "V.O. probable" (`likelyOriginal`): a label only, never language evidence. Series without an episode have
   no options. Aggregate title badges never combine releases.

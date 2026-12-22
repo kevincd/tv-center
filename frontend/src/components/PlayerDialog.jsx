@@ -11,7 +11,7 @@ import { AudioControls } from './AudioControls.jsx'
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 // audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
 // by AudioControls once the video lists its tracks (audioTracks: the probed ones).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, nextEpisode, onNext, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(false)
@@ -22,6 +22,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [usingHls, setUsingHls] = useState(false), [selectedAudio, setSelectedAudio] = useState(audio || 0)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
+  var [ended, setEnded] = useState(false), [nextBusy, setNextBusy] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0), hls = useRef('')
   function report () {
     var video = videoRef.current
@@ -29,6 +30,12 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     lastReport.current = Date.now()
     onProgress(Math.min(video.currentTime, video.duration), video.duration)
   }
+  useEffect(function () {
+    if (!ended || playingUrl !== initialUrl || !nextEpisode || nextBusy) return
+    clearTimeout(controlsTimer.current)
+    setControlsHidden(false)
+    document.querySelector('#vnext').focus()
+  }, [ended, playingUrl, nextEpisode, nextBusy])
   useDialogFocus(initialUrl ? (tv ? '#vpause' : '#player') : '#vurl', '#vopen')
   function togglePlayback () {
     var video = videoRef.current
@@ -150,6 +157,11 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
         <Button id="vrestart" disabled={!playingUrl || adding} onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Reiniciar</Button>
         <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
+        {ended && playingUrl === initialUrl && nextEpisode && <Button id="vnext" variant="primary" disabled={nextBusy} onClick={function () {
+          setNextBusy(true)
+          setStatus('Buscando el siguiente episodio…')
+          onNext().catch(function (error) { setNextBusy(false); setStatus(error.message) })
+        }}>{nextBusy ? 'Preparando…' : 'Siguiente · T' + nextEpisode.season + ' · E' + nextEpisode.episode}</Button>}
         {android && <Button id="vvlc" disabled={!playingUrl || adding} onClick={function () {
           videoRef.current.pause()
           location.href = vlcIntent(mediaUrl(playingUrl, location.href))
@@ -157,8 +169,8 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       </div>
       <video id="player" ref={videoRef} controls={!tv && !fullscreen} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
-        onPlay={function () { setPaused(false) }} onPlaying={function () { setStatus('') }}
-        onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); report() }}
+        onPlay={function () { setPaused(false); setEnded(false) }} onPlaying={function () { setStatus('') }}
+        onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); setEnded(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
           if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl, true); return } // HLS refused (e.g. AVI): direct stream
           if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')

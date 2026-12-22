@@ -6,8 +6,8 @@ import { FilterBar } from './components/FilterBar.jsx'
 import { FilterSheet } from './components/FilterSheet.jsx'
 import { BottomNav } from './components/BottomNav.jsx'
 import { Toast } from './components/Toast.jsx'
-import { audioTrack, evaluateSource } from './releases.js'
-import { releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
+import { audioPlayable, audioTrack, evaluateSource, videoPlayable } from './releases.js'
+import { bestSource, rankSources, releaseBadges, catalogMetadata, catalogPage, filterUrl, parseReleaseName, readFilters } from './filters.js'
 import { AppHeader } from './components/AppHeader.jsx'
 import { HeaderPanel } from './components/HeaderPanel.jsx'
 import { Button } from './components/Button.jsx'
@@ -15,11 +15,11 @@ import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
-import { canPlay, featuredPath, mediaPath, switchesAudio } from './media.js'
+import { canPlay, featuredPath, mediaPath, nextEpisode, switchesAudio } from './media.js'
 import { remember } from './cache.js'
 import { remoteKey, validateInputs } from './remote.js'
 import { rememberedServer } from './config.js'
-import { torrRequest, torrentStream } from './torrserver.js'
+import { convertsAudio, pickVideo, torrRequest, torrentStream } from './torrserver.js'
 import { DownloadDialog, Downloads } from './components/Downloads.jsx'
 import { PlayerDialog } from './components/PlayerDialog.jsx'
 import { ProfileDialog } from './components/ProfileDialog.jsx'
@@ -75,6 +75,8 @@ function App () {
     var url = new URL(location.href).searchParams.get('play')
     return url ? { url: url } : null
   })
+  var playerRef = useRef(null)
+  playerRef.current = player
 
   var lang = filters.lang === 'all' || filters.lang === 'vose' || Object.keys(languages).includes(filters.lang)
     ? filters.lang : Object.keys(languages)[0] || 'all'
@@ -312,9 +314,29 @@ function App () {
     var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
     if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
   }
-  function playSource (source, episode, single, key) { // rejects with a Spanish message for the caller to show; key: audio language
+  function playSource (source, episode, single, key, series) { // rejects with a Spanish message for the caller to show; key: audio language
     return torrRequest(server, 'add', source).then(function (result) {
-      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang, switchesAudio() ? canPlay : null) } }))
+      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang, switchesAudio() ? canPlay : null), series: series } }))
+    })
+  }
+  function playNext () {
+    var current = player, series = current.series, episode = nextEpisode(series.videos, series.episode), base = server
+    return Promise.all([
+      remember('sources|' + series.item.id, function () { return api('/api/media/' + enc(series.item.id) + '/torrents') }),
+      convertsAudio(base)
+    ]).then(function (results) {
+      if (playerRef.current !== current) return
+      var switches = switchesAudio(), converts = results[1]
+      var playable = results[0].items.filter(function (it) { return videoPlayable(it, canPlay) && (converts || audioPlayable(it, canPlay, switches)) })
+      var rows = rankSources(playable, { lang: 'all', canPlay: switches && !converts ? canPlay : null, languages: languages, quality: '', minSeeds: minSeeds, type: 'series', files: inspectedFiles, season: episode.season, episode: episode.episode }).rows
+      var best = bestSource(rows, series.lang, series.quality, minSeeds, converts || switches)
+      if (!best) throw new Error('No hay una fuente adecuada para T' + episode.season + ' · E' + episode.episode + ' con el idioma y la calidad elegidos. Puedes elegir otro episodio desde la ficha.')
+      return torrRequest(base, 'add', best.item).then(function (result) {
+        if (playerRef.current !== current) return
+        setPlayer(null)
+        setDownload(Object.assign({}, result, { autoplay: { episode: episode, item: best.item, single: true,
+          audio: audioTrack(best.item, series.lang, switches ? canPlay : null), series: Object.assign({}, series, { episode: episode }) } }))
+      })
     })
   }
   function resumeProgress (entry) {
@@ -506,9 +528,9 @@ function App () {
     {view === 'catalog' && source === 'imdb' && <Credits />}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
-      server={server} onPlay={function (item, episode, key) {
+      server={server} onPlay={function (item, episode, key, series) {
         var release = parseReleaseName(item.title) // plays directly: the drawer already chose the source by language evidence
-        return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true, key)
+        return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true, key, series)
       }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} server={server} lang={lang} episode={torrent.selectionEpisode} files={inspectedFiles[torrent.id]} lists={lists} busy={listBusy} onInspected={function (data) {
       setInspections(function (current) {
@@ -523,7 +545,9 @@ function App () {
     }} onClose={function () { setTorrent(null) }} />}
     {download && <DownloadDialog key={server + download.hash} base={server} item={download} progress={function (file) { return progressOf(download.hash, file) }} onPlay={function (url, file) {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
-      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id }, audio: download.autoplay && download.autoplay.audio })
+      var series = download.autoplay && download.autoplay.series
+      if (series && !pickVideo([file], series.episode, true)) series = null // a manually chosen different file must not offer the requested episode's successor
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id }, audio: download.autoplay && download.autoplay.audio, series: series })
       if (download.autoplay) setDownload(null) // autoplay found the file: the picker is not needed behind the player
     }} onRemove={function () {
       setDownload(null)
@@ -540,7 +564,9 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio} onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+    {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
+      nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
+      onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

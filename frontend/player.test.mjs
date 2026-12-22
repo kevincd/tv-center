@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { featuredPath, mediaPath, mediaUrl, vlcIntent } from './src/media.js'
+import { featuredPath, mediaPath, mediaUrl, nextEpisode, seriesEpisodes, seriesStart, vlcIntent } from './src/media.js'
 import { remoteKey, validateInputs } from './src/remote.js'
 
 function setup() {
@@ -34,6 +34,38 @@ function setup() {
 }
 
 test.afterEach(() => { delete globalThis.document; delete globalThis.getComputedStyle })
+
+test('series episodes exclude specials, invalid numbers and future releases without changing metadata', () => {
+  const first = { season: 1, episode: 1 }, last = { season: 2, episode: 1 }
+  const videos = [last, null, { season: 0, episode: 1 }, { season: 1, episode: 0 },
+    { season: '1', episode: 2 }, { season: 1, episode: 1.5 },
+    { season: 2, episode: 2, released: '2999-01-01' }, first]
+  assert.deepEqual(seriesEpisodes(videos), [first, last])
+  assert.equal(videos[0], last)
+  assert.deepEqual(seriesEpisodes(null), [])
+})
+
+test('next episode follows catalog gaps and season boundaries, never invents an episode after the finale', () => {
+  const videos = seriesEpisodes([{ season: 2, episode: 1 }, { season: 1, episode: 3 },
+    { season: 1, episode: 1 }, { season: 1, episode: 1 }])
+  assert.equal(nextEpisode(videos, { season: 1, episode: 1 }), videos[2])
+  assert.equal(nextEpisode(videos, { season: 1, episode: 3 }), videos[3])
+  assert.equal(nextEpisode(videos, { season: 2, episode: 1 }), null)
+  assert.equal(nextEpisode(videos, { season: 9, episode: 1 }), null)
+  assert.equal(nextEpisode([], null), null)
+})
+
+test('series start resumes the newest recognized episode or advances only when finished', () => {
+  const videos = seriesEpisodes([{ season: 1, episode: 1 }, { season: 1, episode: 2 }, { season: 2, episode: 1 }])
+  assert.equal(seriesStart(videos, []), videos[0])
+  const progress = [{ path: 'Movie.mp4', finished: false }, { path: 'Show.S01E02.mp4', finished: false },
+    { path: 'Show.S01E01.mp4', finished: true }]
+  assert.equal(seriesStart(videos, progress), videos[1])
+  progress[1].finished = true
+  assert.equal(seriesStart(videos, progress), videos[2])
+  assert.equal(seriesStart(videos, [{ path: 'Show.2x01.mp4', finished: true }]), null)
+  assert.equal(seriesStart([], progress), null)
+})
 
 test('the production bundle parses and the entry loads relative, self-hosted assets', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
