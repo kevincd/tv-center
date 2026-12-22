@@ -104,7 +104,7 @@ export function releaseBadges (items) {
 export function rankSources (items, options) {
   var rows = items.map(function (item, index) {
     var release = parseReleaseName(item.title)
-    var evaluation = evaluateSource(item, { lang: options.lang, type: options.type, files: options.files && options.files[item.id], episode: options.season ? { season: options.season, episode: options.episode } : null })
+    var evaluation = evaluateSource(item, { lang: options.lang, canPlay: options.canPlay, type: options.type, files: options.files && options.files[item.id], episode: options.season ? { season: options.season, episode: options.episode } : null })
     return { item: item, release: release, evaluation: evaluation, index: index,
       evidence: evaluation.audio.concat(evaluation.subtitles).filter(function (entry) { return entry.origin === 'metadata' && (options.lang === 'all' || entry.language === options.lang)
         && (options.lang !== 'Spanish' || entry.variant === 'Spain') }).length,
@@ -128,7 +128,7 @@ function spain (row, key) { return key === 'Spanish' && row.evaluation.audio.som
 
 // 2 = enough seeds to stream its size (at least 20, 2 per GB), 1 = over the user's minimum, 0 = under it.
 // shortcut: the 2 per GB is an estimate; calibrate it with measured download speeds. A pack's size says nothing of one episode.
-function supply (row, minSeeds) {
+export function supply (row, minSeeds) {
   var pack = row.release.season && !row.release.episode, gigabytes = pack ? 0 : (row.item.size || 0) / 1073741824
   return row.item.seeds >= Math.max(20, 2 * gigabytes, minSeeds) ? 2 : row.item.seeds >= minSeeds ? 1 : 0
 }

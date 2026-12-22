@@ -328,3 +328,13 @@ through `video.audioTracks`, untested on the Q70A: until a device check it stays
 first track is DTS/TrueHD stay hidden (1,818 of 2,511 such probes have another decodable track).
 Kept: explicit Spain before unknown Spanish variants; Reproducir never picks an unknown language for a chosen one.
 Rollback: revert this commit.
+
+## The TV starts on any decodable audio track (2026-12-22)
+
+Closes the device check above. On the Q70A, `video.audioTracks` switching works at start and by hand: a Russian-first release
+started on its fourth track (English) and a DTS-first one (La Odisea 4K) played its Spanish AC3. With TrueHD first
+(Toy Story 1995) the TV lists only the decodable tracks and names Spanish `es`, so probed tracks are matched by position among
+the decodable ones, else by language. Decided (user): secondary tracks now count as first ones on the TV, and a probed
+source is hidden only when no track is decodable. Unprobed DTS/TrueHD names stay hidden: their other tracks are unknown.
+Seen too: a 33 GB REMUX with 20 seeds got ~11 of the ~34 Mbps it needs; the drawer now says "pocas seeds para su tamaño".
+Rollback: revert this commit and reinstall the WGT.

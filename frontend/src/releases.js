@@ -90,10 +90,12 @@ function associatedSubtitle (path, videos, episode) {
   })
 }
 
-// ISO 639-2 codes of probed tracks (TorrServer /ffp) → the language names used by name evidence.
+// Codes of probed tracks (ISO 639-2, TorrServer /ffp) and device tracks (the TV mixes in ISO 639-1) → the names used by name evidence.
 var codes = { spa: 'Spanish', eng: 'English', rus: 'Russian', fre: 'French', fra: 'French', ger: 'German', deu: 'German',
   ita: 'Italian', por: 'Portuguese', jpn: 'Japanese', kor: 'Korean', chi: 'Chinese', zho: 'Chinese', hin: 'Hindi',
-  cat: 'Catalan', pol: 'Polish', ukr: 'Ukrainian', tur: 'Turkish', ara: 'Arabic', dut: 'Dutch', nld: 'Dutch' }
+  cat: 'Catalan', pol: 'Polish', ukr: 'Ukrainian', tur: 'Turkish', ara: 'Arabic', dut: 'Dutch', nld: 'Dutch',
+  es: 'Spanish', en: 'English', ru: 'Russian', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', ja: 'Japanese',
+  ko: 'Korean', zh: 'Chinese', hi: 'Hindi', ca: 'Catalan', pl: 'Polish', uk: 'Ukrainian', tr: 'Turkish', ar: 'Arabic', nl: 'Dutch' }
 export var languageLabels = { Spanish: 'Español', Latino: 'Español (Latinoamérica)', vose: 'VOSE (subtítulos en español)',
   English: 'Inglés', Russian: 'Ruso', French: 'Francés', German: 'Alemán', Italian: 'Italiano', Portuguese: 'Portugués',
   Japanese: 'Japonés', Korean: 'Coreano', Chinese: 'Chino', Hindi: 'Hindi', Catalan: 'Catalán', Polish: 'Polaco',
@@ -165,8 +167,16 @@ export function mainAudio (item) {
   return /truehd/i.test(item.title) ? 'truehd' : /\bdts/i.test(item.title) ? 'dts' : ''
 }
 
+function decodes (track, canPlay) {
+  var type = audioTypes[String(track && track.codec || '').toLowerCase()]
+  return !type || canPlay(type) !== ''
+}
+
 // False only when the device answers canPlayType('') for the default audio track: the player would fail to start.
-export function audioPlayable (item, canPlay) {
+// `switchable` (the player can start on another track): only when it says so for every probed track.
+export function audioPlayable (item, canPlay, switchable) {
+  var probed = item.probe && item.probe.audio || []
+  if (switchable && probed.length) return probed.some(function (track) { return decodes(track, canPlay) })
   var type = audioTypes[mainAudio(item)]
   return !type || canPlay(type) !== ''
 }
@@ -179,9 +189,23 @@ export function videoPlayable (item, canPlay) {
   return !type || canPlay(type) !== ''
 }
 
-// 0-based index of the first probed audio track in the chosen language (TorrServer HLS `audio`), else 0 (first track).
-export function audioTrack (item, key) {
-  return key && key !== 'all' ? Math.max(0, evaluateSource(item).tracks.findIndex(matcher(key))) : 0
+// 0-based index of the first probed audio track in the chosen language, else of the first one.
+// `canPlay`: skip the tracks this device cannot decode (direct playback; the HLS converts them all).
+export function audioTrack (item, key, canPlay) {
+  var tracks = evaluateSource(item, { canPlay: canPlay }).tracks
+  var track = key && key !== 'all' && tracks.filter(matcher(key))[0] || tracks[0]
+  return track ? track.index : 0
+}
+
+// Position in the device's `audioTracks` of the probed track `index`, or -1. The Q70A leaves out the tracks it cannot decode:
+// by position when the counts match (all tracks, or only the decodable ones), else the first in its language.
+export function deviceTrack (list, probed, index, canPlay) {
+  if (list.length === probed.length) return index
+  var kept = probed.filter(function (track) { return decodes(track, canPlay) })
+  if (list.length === kept.length) return kept.indexOf(probed[index])
+  function name (code) { return codes[code] || code }
+  for (var i = 0; i < list.length; i++) if (probed[index].lang && name(list[i].language) === name(probed[index].lang)) return i
+  return -1
 }
 
 // A probed audio track proves the language (as first or secondary track).
@@ -205,7 +229,8 @@ export function evaluateSource (item, options) {
     evidence.subtitles = evidence.subtitles.concat(found.subtitles)
   })
   var probe = item.probe || {}
-  var tracks = (probe.audio || []).map(function (track, i) { return trackEntry(track, i === 0) })
+  var tracks = (probe.audio || []).map(function (track, i) { return Object.assign(trackEntry(track, i === 0), { index: i, decodes: !options.canPlay || decodes(track, options.canPlay) }) })
+    .filter(function (track) { return track.decodes }) // a language the device cannot play is not offered
   var spanish = tracks.filter(function (t) { return t.language === 'Spanish' })
   var named = evidence.audio.filter(function (e) { return e.language === 'Spanish' && e.variant }).map(function (e) { return e.variant })
   // shortcut: one untitled Spanish track takes the name's only variant; packs with mixed variants keep it unknown.

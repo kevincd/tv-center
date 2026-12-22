@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { canPlay } from '../media.js'
+import { deviceTrack } from '../releases.js'
 import { Select } from './Select.jsx'
 
 // Enables the new track first so a rejected switch leaves the current audio playing.
@@ -9,13 +11,6 @@ function enable (list, index) {
     for (var i = 0; i < list.length; i++) if (i !== index) list[i].enabled = false
     return true
   } catch (_) { return false }
-}
-
-// The device's track for a probed one: same position when it lists them all, else the first in its language.
-function deviceTrack (list, probed, index) {
-  if (list.length === probed.length) return index
-  for (var i = 0; i < list.length; i++) if (probed[index].lang && list[i].language === probed[index].lang) return i
-  return -1
 }
 
 // probed: the file's probed tracks; direct playback starts on `selected` of them (HLS already does through its URL).
@@ -29,7 +24,7 @@ export function AudioControls ({ videoRef, hlsTracks, probed, selected, onSelect
     function start () { // once per video, when its tracks are known; a user's choice also settles it
       var want = latest.current
       if (settled.current || want.hls || !(want.selected > 0) || !want.probed || !want.probed[want.selected] || !(video.readyState > 0)) return
-      var index = list && list.length ? deviceTrack(list, want.probed, want.selected) : -1
+      var index = list && list.length ? deviceTrack(list, want.probed, want.selected, canPlay) : -1
       warning.current = 'No se pudo iniciar en el audio elegido: suena otra pista.'
       if (index < 0) return // the device may still add tracks
       settled.current = true

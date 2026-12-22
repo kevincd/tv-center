@@ -48,3 +48,8 @@ export function saveLogin (user, password) {
     else localStorage.removeItem(loginKey())
   } catch (_) {}
 }
+
+var decoder = typeof document === 'object' ? document.createElement('video') : null
+export function canPlay (type) { return decoder ? decoder.canPlayType(type) : 'maybe' }
+// The TV starts direct playback on any audio track (checked on the Q70A); other browsers do it through the server's HLS.
+export function switchesAudio () { return !!(decoder && decoder.audioTracks) && document.documentElement.classList.contains('tv') }

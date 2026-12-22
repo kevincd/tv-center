@@ -252,15 +252,16 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   (`GET <base>/gst/echo` → `gstreamer.works`, once per base, failures = false). `audio` is the 0-based probed track of the
   drawer's audio key (`audioTrack(item, key)` in `releases.js`, `#lang` from TorrentDialog, 0 when unknown or resumed from
   Continuar viendo). An HLS error falls back once to the direct stream. Progress, resume, external subtitles and the VLC
-  button keep using the direct stream's identity. The TV keeps direct playback (it decodes Dolby; DTS stays hidden there).
+  button keep using the direct stream's identity. The TV keeps direct playback (it decodes Dolby and skips DTS/TrueHD tracks).
 - `AudioControls` (`#vaudio`) uses the shared `Select` (TV modal included). Direct playback lists the live
   `video.audioTracks`, follows metadata/add/remove/change events and enables only the selected track without
   reloading. Unsupported devices get a disabled selector and a Spanish explanation. HLS lists the source's
   existing `probe.audio` in stream order (passed by App); switching reloads HLS with `audio=<index>` while
   preserving position, pause and progress identity. Without a source probe only native tracks can be listed;
   downloads/resume/typed URLs do not invent tracks. HLS failure restores direct playback and native options.
-  Direct playback starts on the drawer's probed track (`probed` + `selected`) once the device lists its tracks: same position
-  when the counts match, else first of its language; failing that it says another track plays. Continuar viendo has no
+  Direct playback starts on the drawer's probed track (`probed` + `selected`) once the device lists its tracks (`deviceTrack`:
+  same position when the counts match, all or only the decodable ones, else first of its language; the Q70A drops undecodable
+  tracks and reports `es` for `spa`); failing that it says another track plays. Continuar viendo has no
   probe, so it starts on the default track. The selector remains available in fullscreen and follows its control visibility. No preference is persisted.
   Optional browser check: `node audio-check.cjs /path/to/playwright-core` (mock tracks/streams, no audio decoding).
 - Direct playback: the browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
@@ -378,10 +379,10 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   `audioOptions(rows)` (each audio language once: Español, Español (Latinoamérica), VOSE, Inglés, …; ✓ when a probe proves it)
   → `sortSources(rows, key, minSeeds, switchable)`, the one order of Reproducir and the full list: `languageLevel` (5 verified
   audio, 4 declared by the name, 3 other audio with subtitles in the language, 2 secondary track, 1 unknown, 0 another language;
-  `switchable`, i.e. HLS, lifts secondary tracks to 5), explicit Spain, enough seeds (≥ 20 and ≥ 2 per GB; packs only ≥ 20),
+  `switchable`, i.e. HLS or the TV's `switchesAudio()`, lifts secondary tracks to 5), explicit Spain, enough seeds (≥ 20 and ≥ 2 per GB; packs only ≥ 20),
   quality (4K, 1080p, 720p, SD, unknown, Cine), seeds. `Cine` = CAM/TS/telecine names (`parseReleaseName`).
   `bestSource(rows, key, quality, minSeeds, switchable)` is the first with level ≥ 2, else null. The main **Reproducir** plays it directly; a summary line says the language, quality and a short note
-  (audio comprobado / según el nombre del archivo / otro audio con subtítulos / pista secundaria / pocas seeds). Audio (`#maudio`) and Calidad (`#mquality`)
+  (audio comprobado / según el nombre del archivo / otro audio con subtítulos / pista secundaria / pocas seeds / pocas seeds para su tamaño). Audio (`#maudio`) and Calidad (`#mquality`)
   use `Select` (TV modal `#selectdlg`); the audio default is the `#lang` filter. "Audio disponible" lists the options; all
   sources stay in a closed "Ver todas las fuentes" list. A single untagged probed track whose name shows no dubbing reads
   "V.O. probable" (`likelyOriginal`): a label only, never language evidence. Series without an episode have
@@ -389,7 +390,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Device playability: before ranking, the drawer drops sources whose default (first) audio track the device cannot decode
   (`audioPlayable(item, canPlay)` in `releases.js`: probe `codec`, else DTS/TrueHD declared by the name; `canPlayType('')`
   means no; unknown codecs are kept) or whose video, declared by the name, it cannot decode (`videoPlayable`: HEVC, Main10
-  when 10-bit/HDR, and AV1), and says "N fuentes ocultas: formato no compatible con este dispositivo". The audio check is
+  when 10-bit/HDR, and AV1), and says "N fuentes ocultas: formato no compatible con este dispositivo". On the TV (`switchesAudio()` in
+  `media.js`) a probed source stays when any track is decodable, and `rankSources` `canPlay` drops the tracks that are not from its
+  languages; `audioTrack(item, key, canPlay)` starts on a decodable one. The audio check is
   skipped when `convertsAudio(server)` (the drawer's `server` prop) is true; the video check never is (HLS copies video).
 - Play/download: Reproducir, a row's play button and TorrentDialog start without a confirmation step; TorrentDialog shows
   "Audio: … · Subtítulos: …" (✓ for probed tracks) and, with a language filter, one plain reason line. Resuming an existing

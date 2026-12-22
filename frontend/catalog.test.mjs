@@ -784,6 +784,36 @@ test('HLS asks for the probed audio track of the chosen language', async () => {
   assert.equal(audioTrack({ title: 'Movie [Esp]' }, 'Spanish'), 0) // not probed
 })
 
+test('a probed track is found among the ones the device lists', async () => {
+  const { deviceTrack } = await import('./src/releases.js')
+  const canPlay = type => /dtsc|mlpa/.test(type) ? '' : 'probably'
+  const list = (...codes) => codes.map(language => ({ language }))
+  // Toy Story (1995) on the Q70A: TrueHD left out, Spanish reported as `es`.
+  const probed = [{ lang: 'eng', codec: 'truehd' }, { lang: 'eng', codec: 'ac3' }, { lang: 'fre', codec: 'ac3' }, { lang: 'spa', codec: 'ac3' }]
+  assert.equal(deviceTrack(list('eng', 'fre', 'es'), probed, 3, canPlay), 2)
+  assert.equal(deviceTrack(list('eng', 'eng', 'fre', 'es'), probed, 3, canPlay), 3)
+  assert.equal(deviceTrack(list('eng', 'es'), probed, 3, canPlay), 1) // counts differ: by language, whatever the code
+  assert.equal(deviceTrack(list('eng', 'fr'), probed, 3, canPlay), -1)
+})
+
+test('a player that switches tracks only counts the ones it decodes', async () => {
+  const { audioTrack, audioPlayable } = await import('./src/releases.js')
+  const canPlay = type => /dtsc|mlpa/.test(type) ? '' : 'probably'
+  const source = (...audio) => ({ id: 'x', title: 'Movie 2026 4K', seeds: 90, probe: { audio: audio.map(t => ({ lang: t.split('/')[0], codec: t.split('/')[1] })), subs: [] } })
+  const odyssey = source('spa/dts', 'spa/ac3', 'eng/eac3'), english = source('spa/dts', 'eng/ac3')
+  assert.equal(audioPlayable(odyssey, canPlay), false)
+  assert.equal(audioPlayable(odyssey, canPlay, true), true)
+  assert.equal(audioPlayable(source('spa/dts', 'eng/truehd'), canPlay, true), false)
+  assert.equal(audioPlayable({ title: 'Movie DTS' }, canPlay, true), false) // not probed: the name decides
+  assert.equal(audioTrack(odyssey, 'Spanish', canPlay), 1)
+  assert.equal(audioTrack(odyssey, 'Spanish'), 0) // the HLS converts DTS
+  assert.equal(audioTrack(odyssey, 'all', canPlay), 1)
+  assert.equal(audioTrack(english, 'English', canPlay), 1)
+  const rows = rankSources([english], { lang: 'all', quality: '', minSeeds: 5, canPlay }).rows
+  assert.deepEqual(audioOptions(rows).map(o => o.key), ['English']) // its Spanish cannot be heard
+  assert.equal(bestSource(rows, 'Spanish', '', 5, true), null)
+})
+
 test('sources whose declared video the device cannot decode are not playable', async () => {
   const { videoPlayable } = await import('./src/releases.js')
   const linuxChrome = type => /hvc1/.test(type) ? '' : 'probably'

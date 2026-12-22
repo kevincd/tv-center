@@ -15,7 +15,7 @@ import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
 import { continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
-import { featuredPath, mediaPath } from './media.js'
+import { canPlay, featuredPath, mediaPath, switchesAudio } from './media.js'
 import { remember } from './cache.js'
 import { remoteKey, validateInputs } from './remote.js'
 import { rememberedServer } from './config.js'
@@ -314,7 +314,7 @@ function App () {
   }
   function playSource (source, episode, single, key) { // rejects with a Spanish message for the caller to show; key: audio language
     return torrRequest(server, 'add', source).then(function (result) {
-      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang) } }))
+      setDownload(Object.assign({}, result, { autoplay: { episode: episode || null, item: source, single: !!single, audio: audioTrack(source, key || lang, switchesAudio() ? canPlay : null) } }))
     })
   }
   function resumeProgress (entry) {
