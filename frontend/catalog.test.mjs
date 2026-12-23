@@ -2,6 +2,7 @@ import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl,
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { spanishSubtitle } from './src/releases.js'
 import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
@@ -852,4 +853,10 @@ test('sources whose declared video the device cannot decode are not playable', a
   videoPlayable({ title: 'Movie.2160p.x265.10bit' }, t => { types.push(t); return 'probably' })
   videoPlayable({ title: 'Movie.1080p.x265' }, t => { types.push(t); return 'probably' })
   assert.deepEqual(types, ['video/mp4; codecs="hvc1.2.4.L150.90"', 'video/mp4; codecs="hvc1.1.6.L120.90"'])
+})
+
+test('companion subtitles: Spanish is read from the file name because TorrServer reports und', function () {
+  for (var [name, expected] of [['3_Spanish.srt', 2], ['Movie.2019.1080p.spa.srt', 2], ['Movie.2019.Castellano.srt', 2], ['Movie.2019.Latino.srt', 1],
+    ['Movie.2019.spa.forced.srt', 0], ['Movie.2019.eng.srt', 0], ['Movie.2019.srt', 0]]) assert.equal(spanishSubtitle({ name: name, lang: 'und' }), expected, name)
+  assert.equal(spanishSubtitle({ name: 'track.srt', lang: 'es' }), 2)
 })

@@ -19,7 +19,26 @@ test('SRT and VTT become plain WebVTT with validated cues and safe formatting', 
   assert.equal(subtitleVtt(srt), 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<i>Español</i>\n')
   assert.equal(subtitleVtt(subtitleVtt(srt)), subtitleVtt(srt))
   assert.match(subtitleVtt(srt.replace('<i>Español</i>', '<script>alert(1)</script><b class="x">Hola</b>')), /alert\(1\)<b>Hola<\/b>/)
-  for (var value of ['not subtitles', '1\n00:00:99,000 --> 00:00:01,000\nBad', srt.replace('03,000', '00,000')]) assert.throws(function () { subtitleVtt(value) }, { status: 502 })
+  for (var value of ['not subtitles', '1\n00:00:99,000 --> 00:00:01,000\nBad', '1\n00:00:01,000 --> 00:00:02,000\n', srt.replace('03,000', '00,000')]) assert.throws(function () { subtitleVtt(value) }, { status: 502 })
+})
+
+test('one malformed cue never rejects the file', function () {
+  var next = '\n3\n00:00:07,000 --> 00:00:08,000\nFin\n'
+  for (var [bad, kept] of [['2\n00:00:04,000 --> 00:00:05,000\n', ''], ['2\n00:00:04,000 --> 00:00:04,000\nBad\n', ''],
+    ['2\n0:00:04,5 --> 0:00:05,50\nCorto\n', '00:00:04.500 --> 00:00:05.500\nCorto\n\n'],
+    ['2\n00:00:04,000 --> 00:00:05,000\n\nUno\n\nDos\n', '00:00:04.000 --> 00:00:05.000\nUno\nDos\n\n']]) {
+    assert.equal(subtitleVtt(srt + '\n' + bad + next), subtitleVtt(srt) + '\n' + kept + '00:00:07.000 --> 00:00:08.000\nFin\n')
+  }
+})
+
+test('the release of the video goes first, packs name theirs and extras are left out', async function () {
+  var service = subtitles({ key: 'key', fetcher: async function () {
+    return new Response(JSON.stringify({ status: true, results: [{ imdb_id: 'tt1234567', type: 'movie' }], subtitles: [
+      { unpack_files: [file({ name: 'Movie.Commentary.BluRay.srt', url: '/subtitle/a/1' }), file({ name: 'Movie.WEB-DL.srt', url: '/subtitle/a/2' })] },
+      { full_season: true, release_name: 'Movie.BDRip.GRP', unpack_files: [file({ name: '01 - Title.srt', url: '/subtitle/a/3' })] }] }))
+  } })
+  assert.deepEqual((await service(request(movie.replace('Movie.mkv', 'Movie.1080p.BluRay.GRP.mkv')))).tracks.map(function (track) { return track.name }),
+    ['Movie.BDRip.GRP · 01 - Title.srt', 'Movie.WEB-DL.srt'])
 })
 
 test('search is lazy, caches requests and only offers the selected language and exact episode raw files', async function () {
@@ -41,6 +60,16 @@ test('search is lazy, caches requests and only offers the selected language and 
   assert.equal(calls.length, 1)
   await assert.rejects(service(request(path + '&track=abc/not-returned')), { status: 404 })
   assert.equal(calls.length, 1)
+})
+
+test('season pack files without their own season use the pack season', async function () {
+  for (var [season, count] of [[2, 1], [1, 0], [null, 0]]) {
+    var service = subtitles({ key: 'key', fetcher: async function () {
+      return new Response(JSON.stringify({ status: true, results: [{ imdb_id: 'tt1234567', type: 'tv' }], subtitles: [{ season: season, full_season: true,
+        unpack_files: [file({ season: 0, episode: 3 }), file({ season: 0, episode: 4, url: '/subtitle/abc/other' })] }] }))
+    } })
+    assert.equal((await service(request(movie.replace('Movie.mkv', 'Show.S02E03.mkv')))).tracks.length, count)
+  }
 })
 
 test('validation, missing configuration, wrong-title fallbacks and provider failures stay explicit', async function () {

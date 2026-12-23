@@ -1,11 +1,15 @@
 import { providers } from './catalog-sync.mjs'
 
 // Plan, measurements and the blind test behind the prompt and models: SUBTITLE-TRANSLATION-PLAN.md
-var config = providers.cloudflare, prompt = `Eres un traductor profesional de subtítulos de inglés a castellano de España. Traduce el sentido, no las palabras:
+var config = providers.cloudflare, prompt = `Eres un traductor profesional de subtítulos de {language} a castellano de España. Traduce el sentido, no las palabras:
 adapta frases hechas, jerga e insultos a su equivalente natural en España, con el registro del personaje.
 Mantén nombres propios. Cada línea de entrada es "N|texto"; " / " separa las dos líneas de un subtítulo.
 Devuelve exactamente una línea "N|traducción" por cada línea de entrada, en el mismo orden, sin nada más.
 Máximo 42 caracteres por línea de subtítulo; usa " / " para partir en dos líneas si hace falta.`
+// The blind test covered English only; from Russian the model spreads a sentence over other cues, which breaks the timing.
+var aligned = `
+Muy importante: cada número tiene su propio tiempo en pantalla. Traduce en cada línea solo el texto de ese número, aunque la frase quede a medias
+y continúe en el siguiente. Nunca pases palabras a otro número, ni unas dos números. No termines una línea con "/".`
 
 function fail(message) { throw Object.assign(new Error(message), { shown: true }) }
 function plain(value) { return value.replace(/<[^>]*>/g, '').replace(/-->/g, '').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ' ') }
@@ -24,7 +28,7 @@ function translations(reply) {
   var found = new Map()
   for (var line of String(reply).replace(/<think>[\s\S]*?<\/think>/g, '').split('\n')) {
     var match = line.match(/^\s*(\d+)\s*\|\s*(.*)$/)
-    var lines = match && plain(match[2]).split(' / ').map(function (part) { return part.trim() }).filter(Boolean)
+    var lines = match && plain(match[2]).split(/ \/(?: |$)/).map(function (part) { return part.trim() }).filter(Boolean)
     if (lines && lines.length) found.set(+match[1], lines)
   }
   return found
@@ -63,11 +67,11 @@ export function translator(options) {
       if (retired && model === first) continue
       if (await options.used() >= config.dailyNeurons) {
         if (!cues.some(missing)) break
-        fail('Límite diario de traducción alcanzado. Se muestran los subtítulos en inglés.')
+        fail('Límite diario de traducción alcanzado. El resto se muestra en el idioma original.')
       }
       var from = todo[0].number - 1
       var before = job.cues.slice(Math.max(0, from - config.context), from).map(function (cue) { return cue.source }).filter(Boolean)
-      var result = await ask(model, [{ role: 'system', content: prompt }, { role: 'user', content: 'Obra: ' + job.synopsis +
+      var result = await ask(model, [{ role: 'system', content: prompt.replace('{language}', job.language) + (job.language === 'inglés' ? '' : aligned) }, { role: 'user', content: 'Obra: ' + job.synopsis +
         '\nContexto previo (no traducir):\n' + (before.join('\n') || '(inicio)') +
         '\nTraduce:\n' + todo.map(function (cue) { return cue.number + '|' + cue.source }).join('\n') }])
       status = result.status
@@ -112,8 +116,9 @@ export function translator(options) {
     }
   }
 
-  // Never waits for the model: answers with what is translated so far, English for the rest.
-  // load() -> { text: English VTT, synopsis }
+  // Never waits for the model: answers with what is translated so far, the original for the rest.
+  // load() -> { text: original VTT, synopsis, language: its Spanish name }
+  // `queued`: no free slot yet; it starts on a later poll.
   return async function (id, at, load) {
     var job = jobs.get(id)
     if (!job) {
@@ -128,6 +133,7 @@ export function translator(options) {
       jobs.set(id, job)
       job.ready = load().then(function (source) {
         job.synopsis = source.synopsis
+        job.language = source.language
         job.cues = parse(source.text)
         job.cues.forEach(function (cue, index) { cue.number = index + 1 })
         // SubDL serves some files already mangled; translating them only burns the daily quota.
@@ -145,11 +151,11 @@ export function translator(options) {
     await job.ready
     job.at = at
     if (job.pending.length && !job.running && !job.error) {
-      if (running >= config.jobs) job.error = 'Hay otras traducciones en curso. Inténtalo en unos minutos.'
+      if (running >= config.jobs) var queued = true
       else run(id, job)
     }
     var error = job.error
     if (!job.running) job.error = '' // reported once; the next request retries the missing chunks
-    return { text: render(job), pending: job.pending.length, total: job.total, ...(error ? { error: error } : {}) }
+    return { text: render(job), pending: job.pending.length, total: job.total, ...(queued ? { queued: true } : {}), ...(error ? { error: error } : {}) }
   }
 }

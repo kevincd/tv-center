@@ -74,6 +74,14 @@ export function languageEvidence (name, origin, subtitle) {
   return { audio: audio, subtitles: subtitles, vose: vose }
 }
 
+// How well a companion subtitle listed by TorrServer serves Spanish: 2 = Spanish, 1 = Latin American, 0 = another language or forced.
+// Read from its name: TorrServer only recognises Russian, English and Japanese (`und` otherwise).
+export function spanishSubtitle (track) {
+  if (/forced|forzad/i.test(track.name)) return 0
+  var found = languageEvidence(track.name, 'metadata', true).subtitles.filter(function (e) { return e.language === 'Spanish' })[0]
+  return found ? found.variant === 'Latin America' ? 1 : 2 : /^(es|spa)\b/.test(track.lang) ? 2 : 0
+}
+
 function associatedSubtitle (path, videos, episode) {
   var release = parseReleaseName(path)
   if (episode && (release.season !== episode.season || release.episode !== episode.episode)) return false

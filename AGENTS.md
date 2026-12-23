@@ -28,7 +28,7 @@ the files your change affects (table below); open source files only for the deta
 | IMDb catalog, Destacados, paging, OMDb details | `frontend/AGENTS.md` → IMDb media catalog; `backend/AGENTS.md` → Media |
 | Catalog sync jobs (TMDB, IMDb, Russian titles) | `backend/AGENTS.md` → Media; plan `backend/CATALOG-SYNC-PLAN.md`; `infra/AGENTS.md` → `sync` |
 | Verified torrent audio/subtitle languages | `backend/AGENTS.md` → Torrent probes; plan `backend/TORRENT-PROBE-PLAN.md` |
-| Subtitle translation (EN→ES, Cloudflare Workers AI) | plan `backend/SUBTITLE-TRANSLATION-PLAN.md`; `backend/AGENTS.md` → HTTP layer (`/api/subtitles`) |
+| Subtitle translation (EN→ES, Cloudflare Workers AI) | flow and open points `backend/SUBTITLE-FLOW.md`; plan `backend/SUBTITLE-TRANSLATION-PLAN.md`; `backend/AGENTS.md` → HTTP layer (`/api/subtitles`) |
 | Samsung Tizen app packaging/install | `tizen/README.md`; `frontend/AGENTS.md` → Remote navigation and dialogs, Player |
 
 Human guides (setup steps) are each folder's `README.md`; decisions and rollbacks are in each `ADR.md`.

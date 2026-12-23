@@ -32,25 +32,26 @@ const assert = require('node:assert/strict')
       const page = await browser.newPage({ viewport: { width, height: 1080 }, ...(tv ? { userAgent: 'SMART-TV Tizen' } : {}) })
       page.setDefaultTimeout(5000)
       const errors = [], calls = [], polls = []
-      let mode = ''
+      let mode = '', companions = []
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(tv => {
         window.testTv = tv
         const timeout = window.setTimeout
-        window.setTimeout = (run, ms, ...args) => timeout(run, ms === 10000 ? 300 : ms, ...args) // translation polls
+        window.setTimeout = (run, ms, ...args) => timeout(run, ms === 10000 || ms === 30000 ? 300 : ms, ...args) // translation polls
         window.tvCenterConfig = { apiBase: 'http://localhost:8787' }
         HTMLMediaElement.prototype.play = function () { return Promise.resolve() }
         HTMLMediaElement.prototype.pause = function () {}
       }, tv)
-      await page.route('**/torrent/subs/**', route => route.fulfill({ json: [] }))
+      await page.route('**/torrent/subs/**', route => route.request().url().includes('track=') ? route.fulfill({ status: 500 }) : route.fulfill({ json: companions }))
       await page.route('**/api/subtitles?**', async route => {
         const url = new URL(route.request().url())
         calls.push(url)
         if (mode === 'missing') return route.fulfill({ status: 503, json: { error: 'SubDL está pendiente de configurar en el servidor.' } })
         if (mode === 'translate') {
-          if (!url.searchParams.has('track')) return route.fulfill({ json: { tracks: [{ id: 'abc/file2', name: 'Show.S02E03.EN.srt', lang: 'es', translated: true }] } })
+          if (!url.searchParams.has('track')) return route.fulfill({ json: { tracks: [{ id: 'abc/file2', name: 'Show.S02E03.EN.srt', lang: 'es', translated: true, from: 'ru' }] } })
           polls.push(url)
-          const pending = Math.max(0, 3 - polls.length)
+          if (polls.length === 2) return route.abort() // one failed poll must not stop the updates
+          const pending = polls.length === 1 ? 2 : Math.max(0, 4 - polls.length)
           return route.fulfill({ json: { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n' + (pending === 2 ? 'Hello' : 'Hola ' + pending) + '\n', pending, total: 2 } })
         }
         if (mode === 'capped') return route.fulfill({ json: { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n', pending: 2, total: 2, error: 'Límite diario de traducción alcanzado.' } })
@@ -104,19 +105,19 @@ const assert = require('node:assert/strict')
       mode = 'translate'
       await choose('#subtitle-language', 'ArrowUp')
       await page.locator('#subtitle-search').click()
-      await page.getByText('Sin subtítulos en español', { exact: false }).waitFor()
+      await page.getByText('SubDL no tiene subtítulos en español. Elige uno en ruso', { exact: false }).waitFor()
       await choose('#subtitles', 'ArrowDown')
-      assert.match(await page.locator('#subtitles').textContent(), /Castellano \(traducido\) · SubDL · Show/)
+      assert.match(await page.locator('#subtitles').textContent(), /Castellano \(traducido del ruso\) · SubDL · Show/)
       await page.getByText('Traduciendo al castellano… 0 %', { exact: false }).waitFor()
       await page.getByText('Traduciendo al castellano… 50 %', { exact: false }).waitFor()
       await page.waitForFunction(() => document.querySelector('#substatus').textContent === '')
       assert.equal(await page.evaluate(() => document.querySelector('#player track').track.cues[0].text), 'Hola 0')
       assert.equal(await page.locator('#player track').count(), 1)
-      assert.equal(polls[0].searchParams.get('translated'), '1')
+      assert.equal(polls[0].searchParams.get('translated'), 'ru')
       assert.equal(polls[0].searchParams.get('lang'), 'es')
       assert.match(polls[0].searchParams.get('at'), /^\d+$/)
       await page.waitForTimeout(500)
-      assert.equal(polls.length, 3)
+      assert.equal(polls.length, 4)
       await page.screenshot({ path: '/tmp/tv-subtitles-translated-' + width + '.png' })
       await choose('#subtitles', 'ArrowUp')
       await page.waitForFunction(() => document.querySelectorAll('#player track').length === 0)
@@ -124,6 +125,16 @@ const assert = require('node:assert/strict')
       await choose('#subtitles', 'ArrowDown')
       await page.getByText('Límite diario de traducción alcanzado.', { exact: true }).waitFor()
       assert.equal(await page.locator('#player track').count(), 1)
+      const before = calls.length
+      await page.waitForTimeout(1200)
+      assert.ok(calls.length - before <= 2) // a persistent error stops after three attempts
+      companions = [{ index: 4, name: 'Movie.eng.srt', lang: 'en' }, { index: 5, name: '3_Spanish.srt', lang: 'und' }]
+      await page.getByRole('button', { name: 'Actualizar subtítulos' }).click()
+      await page.getByText('El torrent ya trae subtítulos en español', { exact: false }).waitFor()
+      assert.equal(await page.locator('#subtitle-search').count(), 0)
+      await choose('#subtitles', 'ArrowDown')
+      assert.match(await page.locator('#subtitles').evaluate(node => node.selectedOptions ? node.selectedOptions[0].textContent : node.textContent), /es · 3_Spanish/)
+      await page.locator('#subtitle-search').waitFor() // it failed to load, so SubDL is offered again
       mode = 'missing'
       await page.locator('#subtitle-search').click()
       await page.getByText('SubDL está pendiente de configurar en el servidor.', { exact: true }).waitFor()

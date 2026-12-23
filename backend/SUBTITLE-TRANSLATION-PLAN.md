@@ -1,7 +1,10 @@
 # Subtitle translation (English → Castilian Spanish)
 
 Living plan and decision log (approved 2026-12-23). Same process rules as `CATALOG-SYNC-PLAN.md`.
-Status: phases 1–3 are implemented (phase 1 committed in `388cc00`; 2–3 built 2026-12-23). Phase 4 (Pi deploy, player sync) is pending.
+Status: phases 1–3 are implemented (`388cc00`, `bd9f3c3`). Phase 4: deployed on the Pi
+2026-12-23 and measured there (Friends 1x01: 126 s, 235 neurons, first chunk 46 s). Pending: sync check in the player and the TV app reinstall.
+The current flow, the later user decisions (Spanish from the torrent first, translations listed below Spanish, Russian as last source)
+and the known gaps are in `SUBTITLE-FLOW.md`; where they differ from this plan, they win.
 
 ## Context
 - `backend/subtitles.mjs` (SubDL search + download, `GET /api/subtitles`) and its UI

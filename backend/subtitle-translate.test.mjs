@@ -15,14 +15,14 @@ function vtt(count) {
 }
 function numbers(options) { return JSON.parse(options.body).messages[1].content.split('Traduce:\n')[1].split('\n').map(function (line) { return +line.split('|')[0] }) }
 function reply(options, line, neurons = 10) {
-  return new Response(JSON.stringify({ usage: { neurons: neurons }, choices: [{ message: { content: numbers(options).map(line || function (n) { return n + '|Línea ' + n + ' / más' }).join('\n') } }] }))
+  return new Response(JSON.stringify({ usage: { neurons: neurons }, choices: [{ message: { content: numbers(options).map(line || function (n) { return n + '|Línea ' + n + ' / más /' }).join('\n') } }] }))
 }
 function setup(fetcher) {
   var state = { used: 0, files: new Map(), calls: [] }
   state.ask = translator({ account: 'acc', token: 'secret', fetcher: async function (url, options) { state.calls.push(JSON.parse(options.body)); return fetcher(url, options, state.calls.length) },
     async read(id) { return state.files.get(id) }, async write(id, text) { state.files.set(id, text) },
     async used() { return state.used }, async spend(neurons) { state.used += neurons } })
-  state.get = function (count = 2, at = 0, id = 'a/b') { return state.ask(id, at, async function () { return { text: vtt(count), synopsis: 'Obra' } }) }
+  state.get = function (count = 2, at = 0, id = 'a/b') { return state.ask(id, at, async function () { return { text: vtt(count), synopsis: 'Obra', language: 'ruso' } }) }
   // Polls like the player until the job stops.
   state.finish = async function (count, at, id) {
     for (var tries = 0; tries < 200; tries++) {
@@ -51,6 +51,8 @@ test('answers in English at once, translates from the viewed position and caches
   assert.deepEqual(users.map(function (user) { return user.match(/Traduce:\n(\d+)/)[1] }), ['151', '301', '1'])
   assert.match(users[0], /^Obra: Obra\nContexto previo \(no traducir\):\nLine 141 \/ more\n/)
   assert.match(users[2], /\(inicio\)/)
+  assert.match(state.calls[0].messages[0].content, /subtítulos de ruso a castellano/)
+  assert.match(state.calls[0].messages[0].content, /Nunca pases palabras a otro número/)
   assert.deepEqual(state.calls[0].chat_template_kwargs, { enable_thinking: false })
   assert.equal(state.used, 30)
   await state.get(310)
@@ -121,20 +123,22 @@ test('the daily cap stops before calling, counts unreported usage and at most tw
   var release, gate = new Promise(function (resolve) { release = resolve })
   state = setup(async function (_, options) { await gate; return reply(options) })
   for (var id of ['a/1', 'a/2']) assert.equal((await state.get(2, 0, id)).error, undefined)
-  assert.match((await state.get(2, 0, 'a/3')).error, /otras traducciones/)
+  var waiting = await state.get(2, 0, 'a/3')
+  assert.deepEqual([waiting.queued, waiting.error, waiting.pending], [true, undefined, 1])
   release()
   for (id of ['a/1', 'a/2', 'a/3']) assert.match((await state.finish(2, 0, id)).text, /Línea 1/)
 })
 
-test('real HTTP offers English files as translated only without Spanish, stores usage and survives a restart', async function (t) {
-  var directory = mkdtempSync(join(tmpdir(), 'tv-translate-')), app, base, asked = 0, spanish = false
+test('real HTTP offers English files as translated below Spanish, Russian only without both, stores usage and survives a restart', async function (t) {
+  var directory = mkdtempSync(join(tmpdir(), 'tv-translate-')), app, base, asked = 0, available = ['en', 'ru'], down = false
   async function fetcher(url, options) {
     url = String(url)
+    if (down) throw new TypeError('network')
     if (url.startsWith('https://api.cloudflare.com/')) { asked++; return reply(options, null, 12.4) }
     if (url.startsWith('https://dl.subdl.com/')) return new Response(vtt(2))
     var lang = new URL(url).searchParams.get('languages')
     return new Response(JSON.stringify({ status: true, results: [{ imdb_id: new URL(url).searchParams.get('imdb_id'), type: 'movie' }],
-      subtitles: lang === 'en' || spanish ? [{ unpack_files: [{ format: 'srt', language: lang, url: '/subtitle/abc/' + lang, name: 'Movie.srt' }] }] : [] }))
+      subtitles: available.includes(lang) ? [{ unpack_files: [{ format: 'srt', language: lang, url: '/subtitle/abc/' + lang, name: 'Movie.srt' }] }] : [] }))
   }
   async function start(extra) {
     app = startServer({ path: join(directory, 'db.sqlite'), port: 0, host: '127.0.0.1', subdlKey: 'key', cfAccount: 'acc', cfToken: 'secret', fetcher: fetcher, ...extra })
@@ -144,20 +148,26 @@ test('real HTTP offers English files as translated only without Spanish, stores 
   async function get(query) { var response = await fetch(base + query); return { status: response.status, body: await response.json() } }
   t.after(async function () { await app.close(); rmSync(directory, { recursive: true }) })
   await start()
-  assert.deepEqual((await get('tt1234567&lang=es')).body, { tracks: [{ id: 'abc/en', name: 'Movie.srt', lang: 'es', translated: true }] })
+  assert.deepEqual((await get('tt1234567&lang=es')).body, { tracks: [{ id: 'abc/en', name: 'Movie.srt', lang: 'es', translated: true, from: 'en' }] })
   assert.equal(asked, 0)
-  for (var query of ['&lang=en&track=abc/en&translated=1', '&lang=es&translated=1', '&lang=es&track=abc/en&translated=2', '&lang=es&track=abc/en&translated=1&at=-1', '&lang=es&track=abc/en&at=5']) assert.equal((await get('tt1234567' + query)).status, 400)
+  for (var query of ['&lang=en&track=abc/en&translated=1', '&lang=es&translated=1', '&lang=es&track=abc/en&translated=2', '&lang=es&track=abc/en&translated=en', '&lang=es&track=abc/en&translated=1&at=-1', '&lang=es&track=abc/en&at=5']) assert.equal((await get('tt1234567' + query)).status, 400)
   var track = 'tt1234567&lang=es&track=abc/en&translated=1&at=5', data
   do { data = (await get(track)).body } while (data.pending)
   assert.match(data.text, /Línea 1\nmás/)
   assert.equal(app.database.sqlite.prepare("SELECT used FROM quota WHERE provider = 'cloudflare'").get().used, 13)
-  spanish = true
-  assert.deepEqual((await get('tt7654321&lang=es')).body, { tracks: [{ id: 'abc/es', name: 'Movie.srt', lang: 'es' }] })
-  spanish = false
+  available = ['es', 'en', 'ru']
+  assert.deepEqual((await get('tt7654321&lang=es')).body.tracks.map(function (track) { return track.id }), ['abc/es', 'abc/en'])
+  available = ['ru']
+  assert.deepEqual((await get('tt7654322&lang=es')).body, { tracks: [{ id: 'abc/ru', name: 'Movie.srt', lang: 'es', translated: true, from: 'ru' }] })
+  assert.match((await get('tt7654322&lang=es&track=abc/ru&translated=ru')).body.text, /Line 1/)
   await app.close()
   await start()
+  var before = asked
+  down = true // a stored translation needs neither SubDL nor Cloudflare
   assert.match((await get(track)).body.text, /Línea 1\nmás/)
-  assert.equal(asked, 1)
+  assert.equal(asked, before)
+  down = false
+  available = ['en']
   await app.close()
   await start({ cfToken: '' })
   assert.deepEqual((await get('tt1234567&lang=es')).body, { tracks: [] })

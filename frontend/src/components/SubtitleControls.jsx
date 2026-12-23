@@ -4,12 +4,15 @@ import { icons } from './AppHeader.jsx'
 import { Select } from './Select.jsx'
 import { torrRequest } from '../torrserver.js'
 import { api, apiBase } from '../api.js'
+import { spanishSubtitle } from '../releases.js'
 
 export function SubtitleControls ({ source, title, videoRef }) {
   var [tracks, setTracks] = useState(null), [selected, setSelected] = useState('')
   var [status, setStatus] = useState('Buscando subtítulos…'), [refresh, setRefresh] = useState(0)
   var [language, setLanguage] = useState('es'), [external, setExternal] = useState([]), [searching, setSearching] = useState(false)
-  var [searchStatus, setSearchStatus] = useState(''), searchRequest = useRef(0)
+  var [searchStatus, setSearchStatus] = useState(''), searchRequest = useRef(0), [failed, setFailed] = useState(false)
+  // Spanish inside the torrent is made for this video: nothing else is searched, downloaded or translated unless it fails to load.
+  var own = language === 'es' && !failed && (tracks || []).some(spanishSubtitle)
   var imdb = title && title.imdb, file = title && title.path
   var query = '/api/subtitles?imdb=' + encodeURIComponent(imdb || '') + '&file=' + encodeURIComponent(file || '') + '&lang=' + language
   useEffect(function () {
@@ -31,18 +34,19 @@ export function SubtitleControls ({ source, title, videoRef }) {
       }) : []
       setExternal(list)
       setSelected(function (current) { return current.indexOf('subdl:') === 0 && !list.some(function (track) { return 'subdl:' + track.id === current }) ? '' : current })
-      setSearchStatus(list.length && list[0].translated ? 'Sin subtítulos en español. Elige uno en inglés para traducirlo; comprueba la sincronización.' : list.length ? 'SubDL · Coincidencias por título y versión; comprueba la sincronización.' : 'No hay subtítulos SRT o VTT disponibles en este idioma.')
+      setSearchStatus(list.length && list[0].translated ? 'SubDL no tiene subtítulos en español. Elige uno en ' + (list[0].from === 'ru' ? 'ruso' : 'inglés') + ' para traducirlo; comprueba la sincronización.' : list.length ? 'SubDL · Coincidencias por título y versión; comprueba la sincronización.' : 'No hay subtítulos SRT o VTT disponibles en este idioma.')
     }).catch(function (error) { if (version === searchRequest.current) setSearchStatus(error.message) })
       .then(function () { if (version === searchRequest.current) setSearching(false) })
   }
   useEffect(function () {
     var active = true
     setTracks(null)
+    setFailed(false)
     setSelected('')
     setStatus('Buscando subtítulos…')
     torrRequest(source.base, 'subs', { hash: source.hash, file: source.file }).then(function (list) {
       if (!active) return
-      setTracks(list)
+      setTracks(list.sort(function (a, b) { return spanishSubtitle(b) - spanishSubtitle(a) }))
       setStatus(list.length ? '' : 'No hay subtítulos externos para este vídeo.')
     }).catch(function (error) {
       if (active) { setTracks([]); setStatus(error.message) }
@@ -51,24 +55,32 @@ export function SubtitleControls ({ source, title, videoRef }) {
   }, [source.base, source.hash, source.file, refresh])
   useEffect(function () {
     if (!selected) return
-    var active = true, video = videoRef.current, track, url, shown, timer, message = ''
+    var active = true, video = videoRef.current, track, url, shown, timer, failures = 0, message = ''
     setStatus('Cargando subtítulos…')
     var info = selected.indexOf('subdl:') === 0 ? external.find(function (entry) { return 'subdl:' + entry.id === selected }) : (tracks || []).find(function (entry) { return String(entry.index) === selected })
     if (!info || selected.indexOf('subdl:') === 0 && info.lang !== language) return
+    var original = info.from === 'ru' ? 'ruso' : 'inglés'
     function remove () {
       if (track) { track.track.mode = 'disabled'; track.remove() }
       if (url) URL.revokeObjectURL(url)
     }
-    // A translation answers at once in English and is polled while the server fills in the Spanish chunks.
+    // A translation answers at once in its original language and is polled while the server fills in the Spanish chunks.
+    // Three failures in a row stop it: a retry may spend the daily quota.
+    function again (delay) {
+      timer = setTimeout(function () {
+        translate().then(show).catch(function (error) {
+          if (!active) return
+          setStatus(error.message)
+          if (++failures < 3) again(30000)
+        })
+      }, delay)
+    }
     function translate () {
-      return api(query + '&track=' + encodeURIComponent(info.id) + '&translated=1&at=' + Math.floor(video.currentTime || 0)).then(function (data) {
+      return api(query + '&track=' + encodeURIComponent(info.id) + '&translated=' + (info.from === 'ru' ? 'ru' : '1') + '&at=' + Math.floor(video.currentTime || 0)).then(function (data) {
         if (!active) return data.text
-        if (data.pending && !data.error) {
-          timer = setTimeout(function () {
-            translate().then(show).catch(function (error) { if (active) setStatus(error.message) })
-          }, 10000)
-        }
-        message = data.error || (data.pending ? 'Traduciendo al castellano… ' + Math.round(100 * (data.total - data.pending) / data.total) + ' %. Mientras tanto se ve en inglés.' : '')
+        failures = data.error ? failures + 1 : 0
+        if (data.pending && failures < 3) again(data.error ? 30000 : 10000)
+        message = data.error || (data.queued ? 'En cola: hay otras traducciones en curso. Mientras tanto se ve en ' + original + '.' : data.pending ? 'Traduciendo al castellano… ' + Math.round(100 * (data.total - data.pending) / data.total) + ' %. Mientras tanto se ve en ' + original + '.' : '')
         return check(data)
       })
     }
@@ -94,7 +106,11 @@ export function SubtitleControls ({ source, title, videoRef }) {
       video.appendChild(track)
       track.track.mode = 'showing'
     }
-    loading.then(show).catch(function (error) { if (active) setStatus(error.message) })
+    loading.then(show).catch(function (error) {
+      if (!active) return
+      setStatus(error.message)
+      if (spanishSubtitle(info) && selected.indexOf('subdl:') !== 0) setFailed(true)
+    })
     return function () {
       active = false
       clearTimeout(timer)
@@ -105,8 +121,8 @@ export function SubtitleControls ({ source, title, videoRef }) {
     <div className="row">
       <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!(tracks && tracks.length) && !external.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
         <option value="">Desactivados</option>
-        {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : '') + track.name}</option> })}
-        {external.map(function (track) { return <option key={track.id} value={'subdl:' + track.id}>{(track.translated ? 'Castellano (traducido)' : track.lang) + ' · SubDL · ' + track.name}</option> })}
+        {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : spanishSubtitle(track) ? 'es · ' : '') + track.name}</option> })}
+        {external.map(function (track) { return <option key={track.id} value={'subdl:' + track.id}>{(track.translated ? 'Castellano (traducido del ' + (track.from === 'ru' ? 'ruso' : 'inglés') + ')' : track.lang) + ' · SubDL · ' + track.name}</option> })}
       </Select></label>
       <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
     </div>
@@ -116,9 +132,9 @@ export function SubtitleControls ({ source, title, videoRef }) {
         <label>Idioma <Select id="subtitle-language" aria-label="Idioma de subtítulos" value={language} onChange={function (e) { setLanguage(e.target.value) }}>
           <option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option>
         </Select></label>
-        <Button id="subtitle-search" disabled={searching} onClick={search}>Buscar en SubDL</Button>
+        {!own && <Button id="subtitle-search" disabled={searching || !tracks} onClick={search}>Buscar en SubDL</Button>}
       </div>
-      <span role="status" aria-live="polite">{searchStatus}</span>
+      <span role="status" aria-live="polite">{own ? 'El torrent ya trae subtítulos en español: están los primeros de la lista.' : searchStatus}</span>
     </>}
   </div>
 }

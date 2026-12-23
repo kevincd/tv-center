@@ -292,9 +292,10 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   They are approximate release matches, never claimed synchronized. Language/file
   changes and close ignore late requests and clean up tracks. No key leaves local
   torrent subtitles available and displays the server's configuration message.
-  Results with `translated: true` (no Spanish on SubDL) are listed as `Castellano (traducido)`. Selecting one shows the
-  text at once (English where still untranslated), polls every 10 s with the current position (`at`) and swaps the track
-  when the text changes; progress and the daily-cap message go to `#substatus`. Closing or changing selection stops polling.
+  A Spanish, non-forced companion (`spanishSubtitle` in `releases.js`) goes first and hides the search, unless it fails to load.
+  Results with `translated: true` are listed as `Castellano (traducido del inglés|ruso)`. Selecting one shows the
+  text at once (the original where still untranslated), polls every 10 s with the current position (`at`) and swaps the track
+  when the text changes; progress and the daily-cap message go to `#substatus`. Failures retry after 30 s, three in a row stop. Closing or changing selection stops polling.
   Optional mocked browser check: `node subtitle-check.cjs /path/to/playwright-core`.
 - Subtitles default to Desactivados. The selected UTF-8 WebVTT is attached as a Blob-backed `<track>` so
   cross-origin subtitle fetching uses CORS independently of the video's own request. Selection/off never
