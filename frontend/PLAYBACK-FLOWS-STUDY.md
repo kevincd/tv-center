@@ -371,3 +371,34 @@ rollback, pruning and export/import parity/timestamps. External requests are
 blocked in browser tests. No production data was read or modified.
 The entry/paging and series playback browser regressions also passed at all four
 widths, including resume, next episode, Back and profile/request races.
+
+## Local follow-up: playback failure recovery
+
+Context: the player reports a generic failure and offers no reload action for a
+tracked file; controls may hide while the video is waiting for data or has failed.
+Objective: distinguish waiting, network/format failures and blocked autoplay;
+retry the same stream at its current position with remote-accessible controls.
+Closing during a retry must still discard pending callbacks.
+
+Approach/budget (tier 1): `components/PlayerDialog.jsx`, the existing entry/series
+browser checks, frontend contracts/README, this log and rebuilt web assets. Reuse
+the existing play/resume path and HLS-to-direct fallback. No new dependency,
+backend, API, schema, storage, automatic retry or alternative-source selection.
+Persistent language preferences remain deferred until subtitle work is reconciled;
+cross-release continuity still requires its own identity/compatibility ADR.
+
+Verification: simulate waiting/recovery, media errors, autoplay rejection, retry
+with position and pending resume, HLS fallback and close races; run frontend tests,
+build and four-width browser regressions with all services intercepted. Actual
+TV decoding and live services remain outside this local-only phase.
+
+Results: 127 frontend tests and the Chrome 55-targeted build passed. Entry and
+series browser checks passed at 390/768/1366/1920 pixels (TV UA at 1920), covering
+waiting status/visible controls, network/format/generic failures, blocked autoplay,
+remote retry focus/Enter, same-file position/progress/next-episode context, manual
+URL retry versus unsubmitted/new URL, HLS fallback only once, repeated failures
+before metadata and late metadata/play rejection after close. The manual URL
+test first exposed a lost position when its source reload reset currentTime;
+the shared seek path now restores it and clears it for a different URL.
+Phone and TV-browser screenshots were inspected. No backend code, production
+data, running service, installed TV package or original checkout was changed.

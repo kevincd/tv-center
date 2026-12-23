@@ -133,6 +133,14 @@ releases. Older APIs keep legacy lists available and disable title saving until
 support is available. The installed TV app needs its own future update to see
 title-only favorites. No deployment happens as part of local development.
 
+During playback, waiting for data keeps the controls visible and shows a status.
+A playback failure offers Reintentar vídeo, which reloads the same stream at the
+current position while keeping its episode and subtitles. Errors distinguish a
+connection interruption, unsupported format and blocked autoplay. A different
+video URL starts at zero; retrying does not submit unfinished URL edits. Retrying
+cannot make an unsupported codec playable; choose another source or use VLC on a
+supported device when needed.
+
 Optional real-API browser check: `node frontend/favorites-check.cjs /path/to/puppeteer-core`
 from the repository root. It uses disposable loopback HTTP/SQLite services and
 blocks external requests; it does not use a production API or TorrServer.

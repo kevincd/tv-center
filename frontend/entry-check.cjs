@@ -21,8 +21,10 @@ const second = { id: 'tt1000002', title: 'Comedia', type: 'movie', year: 2021, r
         const proto = HTMLMediaElement.prototype
         Object.defineProperties(proto, {
           duration: { get() { return 600 } },
+          currentTime: { get() { return this._position || 0 }, set(v) { this._position = v } },
+          error: { get() { return this._error || null } },
           paused: { get() { return this._paused !== false } },
-          src: { get() { return this._src || '' }, set(v) { this._src = v; queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata'))) } }
+          src: { get() { return this._src || '' }, set(v) { this._src = v; this._position = 0; this._error = null; queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata'))) } }
         })
         const get = Element.prototype.getAttribute
         proto.getAttribute = function (name) { return name === 'src' ? this._src || null : get.call(this, name) }
@@ -78,11 +80,30 @@ const second = { id: 'tt1000002', title: 'Comedia', type: 'movie', year: 2021, r
       await page.click('.video-submit')
       await page.waitForFunction(() => document.querySelector('#player').src.includes('media.test/movie.mp4'))
       assert(await page.$('#vurl'))
+      await page.$eval('#player', v => { v.currentTime = 90; v._error = { code: 2 }; v.dispatchEvent(new Event('error')) })
+      await page.waitForFunction(() => document.activeElement.id === 'vretry')
+      await page.$eval('#vurl', e => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'https://media.test/unsent.mp4')
+        e.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await page.click('#vretry')
+      await page.waitForFunction(() => !document.querySelector('#vretry'))
+      assert.equal(await page.$eval('#player', v => v.src), 'https://media.test/movie.mp4')
+      assert.equal(await page.$eval('#player', v => v.currentTime), 90)
+      assert.equal(await page.$eval('#vurl', e => e.value), 'https://media.test/unsent.mp4')
+      await page.click('.video-submit')
+      await page.waitForFunction(() => document.querySelector('#player').src.includes('unsent.mp4'))
+      assert.equal(await page.$eval('#player', v => v.currentTime), 0)
+      await page.click('#vpause')
+      await page.$eval('#player', v => { v.play = () => new Promise((resolve, reject) => { window.rejectPlay = reject }) })
+      await page.click('#vpause')
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !document.querySelector('#vdlg'))
+      await page.evaluate(() => window.rejectPlay(Object.assign(new Error('Closed'), { name: 'NotAllowedError' })))
+      assert.equal(await page.$('#vdlg'), null)
       assert.deepEqual(errors, [])
       await page.close()
-      console.log('PASS empty genre paging, retry, focus, filter scope and manual URL: ' + width)
+      console.log('PASS empty genre paging, retry, focus, filter scope and manual URL recovery: ' + width)
     }
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

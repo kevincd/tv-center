@@ -259,6 +259,12 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
+  Waiting for data shows an explicit status; waiting/failure keeps controls visible. A media/play failure
+  focuses `#vretry`, which reloads the same stream and resumes its position (including pending seeks),
+  retaining tracking, subtitles and series context. Manual URL retry ignores unsent input; submitting
+  a different URL starts at zero and remains untracked. Network/format/autoplay errors have distinct
+  messages. Late metadata/play rejections after close are ignored. No automatic retry or source switch.
+  `entry-check.cjs` and `series-check.cjs` simulate these flows, including HLS-to-direct fallback.
 - `#vfullscreen` expands the player to the app viewport with controls/subtitles overlaid; Back first
   restores the compact view (an open subtitle selector keeps priority). No native Fullscreen API required.
   `#vrestart` seeks to zero, cancels any pending resume seek, reports progress and resumes playback;
