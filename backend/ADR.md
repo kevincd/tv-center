@@ -188,7 +188,8 @@ D1's bound-parameter limit.
 Rollback: revert the code; clients without probes fall back to names.
 # Proposed: title-based Mi lista
 
-Status: proposed, awaiting approval. Design only; no API/schema code or deployment.
+Status: approved for local development on 2026-12-23. Implemented locally;
+no deployment authorized.
 
 ## Context and outcome
 
@@ -230,6 +231,12 @@ numbered migration, migration coverage and catalog pruning/tests. Frontend:
 profile/list wiring, TitleDrawer/TitleCard and existing list tests/browser fixtures.
 Update root and stack contracts and rebuild web assets. No dependency or production
 configuration changes. Reconcile with ongoing subtitle integration before merging.
+
+Necessary compatibility footprint: SQLite's D1 adapter gains transactional batch
+support for removal; import/export includes title favorites when present and still
+accepts older exports without that table. Update adapter/server/migration tests.
+PUT returns `{ ok: true, item }` with the stored canonical snapshot and savedAt,
+avoiding a second request to recover the result of a successful save.
 
 Test saving without sources/episode, reopening, idempotency, invalid input,
 READ_ONLY, legacy-only profiles, matched/unmatched favorites, explicit removal

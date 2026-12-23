@@ -56,6 +56,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         const json = data => request.respond({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(data) })
         if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' } })
         if (path === '/api/profiles') return json({ profiles: [{ id: 'test', name: 'Pruebas' }, { id: 'second', name: 'Segundo' }] })
+        if (path.endsWith('/titles')) return json({ items: [] })
         if (path.endsWith('/lists')) return json({ lists: { favorites: path.includes('/second/') ? [] : saved, downloaded: [], wishlist: [] } })
         if (path.endsWith('/progress')) return json({ progress: path.includes('/second/') ? [] : home ? progress : mode === 'resume' || mode === 'alternate' || mode === 'finale' ? [{ id: sources[1].id, file: 7, path: 'Serie.S01E02.mp4', position: 120, duration: 600, finished: mode === 'finale' }] : [] })
         if (path.startsWith('/api/profiles/') && request.method() !== 'GET') { requests.push({ path, method: request.method(), data: request.postData() ? JSON.parse(request.postData()) : null }); return json({}) }

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync, linkSync, chmodSync }
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-var tables = ['profiles', 'sources', 'media', 'list_items', 'progress']
+var tables = ['profiles', 'sources', 'media', 'list_items', 'progress', 'title_favorites']
 
 function check(db) {
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' || db.prepare('PRAGMA foreign_key_check').all().length) {
@@ -34,6 +34,7 @@ export async function importDatabase(input, output) {
     target = openDatabase(candidate)
     target.sqlite.exec('BEGIN IMMEDIATE')
     for (var table of tables) {
+      if (table === 'title_favorites' && !source.prepare("SELECT name FROM sqlite_master WHERE name = 'title_favorites'").get()) continue
       // An older additive schema (e.g. D1 before 0005) has a prefix of the current columns; new ones stay NULL.
       var names = columns(source, table)
       if (JSON.stringify(names) !== JSON.stringify(columns(target.sqlite, table).slice(0, names.length))) throw new Error('Schema mismatch: ' + table)
@@ -69,8 +70,9 @@ export function exportDatabase(input, output) {
     check(db)
     // D1 executes SQL files in its own transaction; explicit BEGIN/COMMIT are not portable.
     var sql = ['PRAGMA defer_foreign_keys = ON;']
-    for (var table of [...tables].reverse()) sql.push('DELETE FROM ' + table + ';')
-    for (var table of tables) {
+    var present = tables.filter(function (table) { return table !== 'title_favorites' || db.prepare("SELECT name FROM sqlite_master WHERE name = 'title_favorites'").get() })
+    for (var table of [...present].reverse()) sql.push('DELETE FROM ' + table + ';')
+    for (var table of present) {
       var names = columns(db, table)
       for (var row of rows(db, table)) {
         sql.push('INSERT INTO ' + table + ' (' + names.join(',') + ') VALUES (' + names.map(function (name) { return literal(row[name]) }).join(',') + ');')

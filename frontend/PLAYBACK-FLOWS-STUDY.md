@@ -340,3 +340,34 @@ title-based Mi lista". Its budget is that ADR; no backend runtime or migration
 files are edited before approval. Cross-release progress, recovery at an approximate
 position and persistent playback preferences remain separate follow-ups. Preference
 work must be reconciled with the subtitle integration currently in progress.
+
+## Local implementation: title favorites
+
+Status: approved and implemented locally on `local/ux-player-catalog`. No deployment.
+
+Context/objective: save a catalog movie or series in Mi lista without requiring a
+torrent or episode, reopen its snapshot, and retain every legacy saved magnet.
+The contract decision is recorded in backend/ADR.md, "Proposed: title-based Mi lista".
+
+Budget: root/stack contracts and relevant README/ADR; backend data/Worker, media
+card export, migration 0007, SQLite batch adapter, catalog pruning, migration/export
+tools and tests; frontend API status, app list wiring, catalog merging, TitleDrawer,
+catalog tests, browser fixtures and rebuilt web assets. No dependency, service,
+platform configuration, installed package or original-checkout changes.
+
+Decisions: title snapshots come from stored server metadata, never client bodies
+or upstream lookups. Deleting a title and matching legacy favorites is atomic;
+Vistos/wishlist/progress and other profiles stay intact. Undo restores original
+release entries and is retryable after partial network failure. Older APIs keep
+legacy lists and disable title saving. New title-only entries need an updated client.
+Saved releases remain eligible in the drawer if the live index is unavailable.
+
+Verification: 51 backend tests and 127 frontend tests passed; the web build passed.
+Disposable real HTTP/SQLite browser checks passed at 390/768/1366/1920 pixels for
+save/reopen, source-less movies and episode-less series, detail snapshots, merging,
+removal, title-only/legacy-only/mixed Undo, partial Undo retry, old APIs and profile
+races. Unit/integration checks cover canonical validation, write freeze, atomic
+rollback, pruning and export/import parity/timestamps. External requests are
+blocked in browser tests. No production data was read or modified.
+The entry/paging and series playback browser regressions also passed at all four
+widths, including resume, next episode, Back and profile/request races.

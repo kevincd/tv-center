@@ -9,7 +9,7 @@ export var providers = JSON.parse(readFileSync(new URL('./providers.json', impor
 var day = 86400000, batchSize = 20
 var tmdbType = { movie: 'movie', series: 'tv' }
 // List entries are torrent items; their optional `imdb` marks a media row the family saved. Never pruned.
-var unsaved = "id NOT IN (SELECT json_extract(item_json, '$.imdb') FROM list_items WHERE json_valid(item_json) AND json_extract(item_json, '$.imdb') IS NOT NULL)"
+var unsaved = "id NOT IN (SELECT json_extract(item_json, '$.imdb') FROM list_items WHERE json_valid(item_json) AND json_extract(item_json, '$.imdb') IS NOT NULL) AND id NOT IN (SELECT imdb FROM title_favorites)"
 
 function field(obj, path) {
   return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k] }, obj)

@@ -1,7 +1,7 @@
 import { releaseBadges, catalogMetadata, catalogPage, filterReleases, filterUrl, parseReleaseName, evaluateSource, rankSources, readFilters, audioOptions, bestSource, sortSources } from './src/filters.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
+import { favoriteItems, continueItems, fmtSize, keep, libraryItem, magnetFor, metadataFor, posterFor, searchTorrents, titleOf } from './src/catalog.js'
 import languages from '../backend/languages.mjs'
 
 const realFetch = globalThis.fetch
@@ -434,6 +434,16 @@ test('card badges report the highest known resolution and explicit language tags
     assert.deepEqual(releaseBadges([{ title }]), { quality, language })
   })
   assert.deepEqual(releaseBadges([{ title: 'Film.720p' }, { title: 'Film.4k' }, { title: 'Film.1080p' }]), {})
+})
+
+test('favorites prefer title snapshots, deduplicate known IMDb identities and retain unmatched legacy magnets', () => {
+  const title = { id: 'tt1234567', title: 'Title', type: 'series', savedAt: '2026-01-01' }
+  const legacy = { id: 'a'.repeat(40), imdb: title.id, magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40), savedAt: '2026-02-01' }
+  const unknown = { id: 'b'.repeat(40), magnet: 'magnet:?xt=urn:btih:' + 'b'.repeat(40) }
+  assert.deepEqual(favoriteItems([title], [legacy, unknown]), [title, unknown])
+  assert.deepEqual(favoriteItems([], [legacy, { ...legacy, id: 'c'.repeat(40) }, unknown]), [legacy, unknown])
+  assert.equal(favoriteItems(null, [legacy])[0], legacy)
+  assert.equal(legacy.magnet, 'magnet:?xt=urn:btih:' + 'a'.repeat(40))
 })
 
 test('continueItems keeps the 6 newest unfinished entries and labels episodes from saved or file names', () => {

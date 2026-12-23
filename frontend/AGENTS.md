@@ -143,9 +143,17 @@ Business rules:
 - The selected profile is remembered per backend in `localStorage['tv-center-profile:' + apiBase]`;
   on load it is reselected if it still exists, otherwise the first profile.
 - The profile panel shows the first 8 ID characters for each alias. Mi lista opens Favoritos.
+- `titles` loads IMDb favorites independently from legacy `lists`. `favoriteItems` merges them for display/counts,
+  preferring snapshots and deduplicating known IMDb identities while retaining unmatched releases. Catalog
+  + Mi lista does not require sources or episodes; it uses bodyless PUT/DELETE on `/profiles/:id/titles/:imdb`.
+  New title cards reopen their snapshot if detail loading fails. Known legacy favorites open the title drawer
+  on supported APIs, falling back to their torrent dialog if details fail. Older APIs retain legacy lists,
+  disable title saving and offer Reintentar Mi lista. Undo restores removed title/release memberships via
+  their separate routes; partial failures are retryable. Profile versions guard late loads/mutations/Undo.
+  `favorites-check.cjs` runs disposable real-API browser QA without production access.
 - `#view` shows a list instead of the catalog; list options are disabled until `lists` loads and show counts.
 - Without `API_BASE` the status reads `Listas no disponibles…` and the catalog still works.
-- Library: adding a title stores the torrent plus its resolved poster, clean name and year, size, the source
+- Library: saving a release stores the torrent plus its resolved poster, clean name and year, size, the source
   and language it was found with, and the save date. List cards show the saved poster and name without
   resolving them again.
 - Watch progress is saved per profile and TorrServer file while playing from Descargas (needs a selected
@@ -386,7 +394,7 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   specials and dated future releases. The drawer initially offers Empezar, Continuar or Volver a empezar from
   existing title progress; explicit episode choices take priority. Changing season selects its first episode.
   Reopening a series resumes the same eligible source when available; switching releases does not transfer position.
-  Lists/downloads still receive infohash items.
+  Torrent list/download routes still receive infohash items; title favorites use the separate IMDb route.
 - Attribution (`components/Credits.jsx`, catalog footer with the IMDb source): official TMDB logo (inline SVG) plus the
   required TMDB notice, IMDb and OMDb credit. Keep it when touching the footer (TMDB/OMDb terms).
 - Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
@@ -427,7 +435,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   cache and shared pending queries. Closing cancels the waiter; errors retry.
   No add/save/preload/play/rem during inspection. MatriX.152 zero-piece gate and
   positive playback control passed (ADR); real TV acceptance remains pending.
-- + Mi lista / Marcar como visto toggle the saved entry with this IMDb id, else save the recommended release.
+- + Mi lista toggles the title independently of releases. Marcar como visto still toggles a saved release
+  with this IMDb id, else the recommendation. Stored releases are merged/deduplicated into the drawer's
+  sources so saved magnets remain usable if the live index fails or omits them.
   Episode states (✓ Visto / N %) come from progress on this title's torrents (sources or saved entries) by SxxEyy.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping (`closeMedia`).
 - Typing a search returns to the catalog. Escape clears it. The seed threshold applies to direct sources and to the

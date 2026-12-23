@@ -15,7 +15,7 @@ export function api (path, method, body) {
       throw Object.assign(new Error('Inicia sesión para usar perfiles y listas.'), { status: 401 })
     }
     return r.json().then(function (data) {
-      if (!r.ok) throw new Error(data.error || 'No se pudo completar la operación')
+      if (!r.ok) throw Object.assign(new Error(data.error || 'No se pudo completar la operación'), { status: r.status })
       return data
     })
   }).catch(function (error) {

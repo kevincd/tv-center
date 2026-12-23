@@ -23,6 +23,20 @@ export function repository(db) {
     async save(profile, list, item) {
       await db.prepare('INSERT INTO list_items (profile_id, list, item_id, item_json) VALUES (?, ?, ?, ?) ON CONFLICT (profile_id, list, item_id) DO UPDATE SET item_json = excluded.item_json').bind(profile, list, item.id, JSON.stringify(item)).run()
     },
+    async titles(profile) {
+      var result = await db.prepare('SELECT item_json, created_at FROM title_favorites WHERE profile_id = ? ORDER BY created_at DESC, imdb').bind(profile).all()
+      return result.results.map(function (row) { return Object.assign(JSON.parse(row.item_json), { savedAt: row.created_at }) })
+    },
+    async saveTitle(profile, item) {
+      var row = await db.prepare('INSERT INTO title_favorites (profile_id, imdb, item_json) VALUES (?, ?, ?) ON CONFLICT (profile_id, imdb) DO UPDATE SET item_json = excluded.item_json RETURNING item_json, created_at').bind(profile, item.id, JSON.stringify(item)).first()
+      return Object.assign(JSON.parse(row.item_json), { savedAt: row.created_at })
+    },
+    async removeTitle(profile, imdb) {
+      await db.batch([
+        db.prepare("DELETE FROM list_items WHERE profile_id = ? AND list = 'favorites' AND CASE WHEN json_valid(item_json) THEN json_extract(item_json, '$.imdb') END = ?").bind(profile, imdb),
+        db.prepare('DELETE FROM title_favorites WHERE profile_id = ? AND imdb = ?').bind(profile, imdb)
+      ])
+    },
     async remove(profile, list, id) {
       await db.prepare('DELETE FROM list_items WHERE profile_id = ? AND list = ? AND item_id = ?').bind(profile, list, id).run()
     },

@@ -6,23 +6,34 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql', '0006_torrents.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
 
 // Execute the production SQL against real SQLite; only adapt D1's result envelope.
 function d1(sqlite) {
+  var executions = new WeakMap()
   return {
     prepare(sql) {
       var statement = sqlite.prepare(sql)
       var args = []
-      return {
+      var prepared = {
         bind(...values) { args = values; return this },
         async all() { return { results: statement.all(...args) } },
         async first() { return statement.get(...args) || null },
         async run() { return statement.run(...args) }
       }
+      executions.set(prepared, function () { return statement.run(...args) })
+      return prepared
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN IMMEDIATE')
+      try {
+        var result = statements.map(function (statement) { return executions.get(statement)() })
+        sqlite.exec('COMMIT')
+        return result
+      } catch (error) { sqlite.exec('ROLLBACK'); throw error }
     }
   }
 }
@@ -60,6 +71,85 @@ function fixture(t) {
     }
   }
 }
+
+test('title favorites save canonical movies/series without a torrent, survive restart and keep legacy APIs', async function (t) {
+  var f = fixture(t), calls = 0
+  f.env.OMDB_API_KEY = 'test-key'
+  t.mock.method(globalThis, 'fetch', function () { calls++; throw new Error('No upstream allowed') })
+  var profile = (await f.request('/profiles', 'POST', { name: 'Title viewer' })).data.profile.id
+  for (var [id, type] of [['tt1234567', 'movie'], ['tt7654321', 'series']]) {
+    await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes, title_es, genres) VALUES (?, ?, ?, ?, 2020, 8, 100, ?, ?)').bind(id, 'Original', 'Original', type, 'Título español', '[18]').run()
+    var path = '/profiles/' + profile + '/titles/' + id
+    var saved = await f.request(path, 'PUT')
+    assert.equal(saved.status, 200)
+    assert.equal(saved.data.item.id, id)
+    assert.equal(saved.data.item.type, type)
+    assert.equal(saved.data.item.titleEs, 'Título español')
+    assert.deepEqual(saved.data.item.genres, ['Drama'])
+    assert.ok(saved.data.item.poster.startsWith('https://'))
+    assert.equal(saved.data.item.magnet, undefined)
+    assert.ok(saved.data.item.savedAt)
+    assert.equal((await f.request(path, 'PUT')).data.item.savedAt, saved.data.item.savedAt)
+  }
+  f.restart()
+  assert.equal((await f.request('/profiles/' + profile + '/titles')).data.items.length, 2)
+  assert.deepEqual((await f.request('/profiles/' + profile + '/lists')).data.lists, { favorites: [], downloaded: [], wishlist: [] })
+  assert.deepEqual((await f.request('/profiles/' + profile + '/progress')).data.progress, [])
+  assert.equal(calls, 0)
+})
+
+test('title routes validate identity, reject client metadata, honor READ_ONLY and are idempotent', async function (t) {
+  var f = fixture(t), profile = (await f.request('/profiles', 'POST', { name: 'Validation' })).data.profile.id
+  var path = '/profiles/' + profile + '/titles'
+  assert.equal((await f.request(path + '/tt9999999', 'PUT')).status, 404)
+  for (var id of ['bad', hash, 'tt1234', 'TT1234567', 'tt1234567890123']) assert.equal((await f.request(path + '/' + id, 'PUT')).status, 400)
+  assert.equal((await f.request(path + '/tt1234567', 'PUT', { title: 'Untrusted' })).status, 400)
+  assert.equal((await f.request(path, 'POST', {})).status, 405)
+  assert.equal((await f.request(path + '/tt1234567')).status, 405)
+  assert.equal((await f.request('/profiles/' + crypto.randomUUID() + '/titles')).status, 404)
+  assert.equal((await f.request(path + '/tt1234567', 'DELETE')).status, 200)
+  f.env.READ_ONLY = '1'
+  assert.equal((await f.request(path)).status, 200)
+  assert.equal((await f.request(path + '/tt1234567', 'PUT')).status, 503)
+  assert.equal((await f.request(path + '/tt1234567', 'DELETE')).status, 503)
+})
+
+test('title removal is atomic on both D1 and SQLite adapters and affects only matching favorites', async function (t) {
+  for (var real of [false, true]) {
+    var f = fixture(t)
+    if (real) {
+      var { openDatabase } = await import('./sqlite.mjs')
+      var database = openDatabase(':memory:')
+      t.after(database.close)
+      f.env.DB = database.DB
+    }
+    var profile = (await f.request('/profiles', 'POST', { name: 'One' })).data.profile.id
+    var other = (await f.request('/profiles', 'POST', { name: 'Two' })).data.profile.id
+    var id = 'tt1234567', path = '/profiles/' + profile
+    await f.env.DB.prepare("INSERT INTO media (id, title, original_title, type, rating, votes) VALUES (?, 'Title', 'Title', 'movie', 8, 1)").bind(id).run()
+    assert.equal((await f.request(path + '/titles/' + id, 'PUT')).status, 200)
+    var saved = { ...item, imdb: id }
+    for (var list of ['favorites', 'downloaded', 'wishlist']) await f.request(path + '/lists/' + list + '/' + hash, 'PUT', saved)
+    await f.request('/profiles/' + other + '/lists/favorites/' + hash, 'PUT', saved)
+    await f.request(path + '/progress/' + hash + '/1', 'PUT', { path: 'movie.mp4', position: 100, duration: 600 })
+    await f.env.DB.prepare("CREATE TRIGGER stop_delete BEFORE DELETE ON title_favorites BEGIN SELECT RAISE(ABORT, 'test failure'); END").run()
+    assert.equal((await f.request(path + '/titles/' + id, 'DELETE')).status, 503)
+    assert.equal((await f.request(path + '/lists')).data.lists.favorites.length, 1)
+    assert.equal((await f.request(path + '/titles')).data.items.length, 1)
+    await f.env.DB.prepare('DROP TRIGGER stop_delete').run()
+    assert.equal((await f.request(path + '/titles/' + id, 'DELETE')).status, 200)
+    assert.equal((await f.request(path + '/titles/' + id, 'DELETE')).status, 200)
+    var lists = (await f.request(path + '/lists')).data.lists
+    assert.equal(lists.favorites.length, 0)
+    assert.equal(lists.downloaded[0].magnet, item.magnet)
+    assert.equal(lists.wishlist.length, 1)
+    assert.equal((await f.request('/profiles/' + other + '/lists')).data.lists.favorites.length, 1)
+    assert.equal((await f.request(path + '/progress')).data.progress.length, 1)
+    await f.request(path + '/lists/favorites/' + hash, 'PUT', saved)
+    assert.equal((await f.request(path + '/titles/' + id, 'DELETE')).status, 200, 'legacy-only favorites also remove')
+    assert.equal((await f.request(path + '/lists')).data.lists.favorites.length, 0)
+  }
+})
 
 test('create, save every list, restart, reopen and remove without affecting other lists', async function (t) {
   var f = fixture(t)

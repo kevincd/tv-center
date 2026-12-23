@@ -1,6 +1,8 @@
 import { repository } from './data.mjs'
 import languages from './languages.mjs'
 import { mediaController } from './media-controller.mjs'
+import { mediaRepository } from './media-repository.mjs'
+import { mediaCard } from './media-service.mjs'
 
 function fail(status, message) {
   var error = new Error(message)
@@ -124,6 +126,29 @@ async function route(request, env) {
     if (request.method !== 'DELETE') fail(405, 'Método no permitido')
     await data.removeSource(sourceMatch[1].toLowerCase())
     return { ok: true }
+  }
+  var titleMatch = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/titles(?:\/([^/]+))?$/i)
+  if (titleMatch) {
+    var profile = titleMatch[1].toLowerCase(), imdb = titleMatch[2]
+    if (!await data.profile(profile)) fail(404, 'Perfil no encontrado')
+    if (!imdb && request.method === 'GET') return { items: await data.titles(profile) }
+    if (imdb && !/^tt\d{5,12}$/.test(imdb)) fail(400, 'IMDb no válido')
+    if (imdb && request.method === 'PUT') {
+      if (request.body) {
+        var reader = request.body.getReader(), chunk
+        while (!(chunk = await reader.read()).done) {
+          if (chunk.value.byteLength) { await reader.cancel(); fail(400, 'No envíes datos del título') }
+        }
+      }
+      var row = await mediaRepository(env.DB).get(imdb)
+      if (!row) fail(404, 'Título no encontrado')
+      return { ok: true, item: await data.saveTitle(profile, mediaCard(row)) }
+    }
+    if (imdb && request.method === 'DELETE') {
+      await data.removeTitle(profile, imdb)
+      return { ok: true }
+    }
+    fail(405, 'Método no permitido')
   }
   var progressMatch = path.match(/^\/api\/profiles\/([a-f0-9-]{36})\/progress(?:\/([a-f0-9]{40})\/(\d{1,5}))?$/i)
   if (progressMatch) {
