@@ -33,6 +33,13 @@ export function mediaRepository(db) {
     async stopQuota(provider, day, cap) {
       await db.prepare('INSERT INTO quota (provider, day, used) VALUES (?, ?, ?) ON CONFLICT(provider, day) DO UPDATE SET used = excluded.used').bind(provider, day, cap).run()
     },
+    async usedQuota(provider, day) {
+      var row = await db.prepare('SELECT used FROM quota WHERE provider = ? AND day = ?').bind(provider, day).first()
+      return row ? row.used : 0
+    },
+    async addQuota(provider, day, amount) {
+      await db.prepare('INSERT INTO quota (provider, day, used) VALUES (?, ?, ?) ON CONFLICT(provider, day) DO UPDATE SET used = used + excluded.used').bind(provider, day, amount).run()
+    },
     // Torrents of a title with a finished track probe (torrent-probe.mjs); seeds are the last known count.
     async probes(imdb) {
       var result = await db.prepare("SELECT t.hash, t.name, t.size, t.seeds, p.audio, p.subs FROM torrents t JOIN torrent_probe p USING (hash) WHERE t.imdb = ? AND p.status = 'ok'").bind(imdb).all()

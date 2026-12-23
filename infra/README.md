@@ -104,8 +104,12 @@ IMDb titles/files; no key shows a Spanish setup message. Search is explicit and
 only the selected raw SRT/VTT is downloaded. Converted VTTs persist in
 `infra/data/subtitles/` (128 files, oldest writes evicted); deleting this cache
 only causes future downloads. No migration or new Nginx endpoint is needed.
+Titles without Spanish on SubDL can be translated from English with Cloudflare
+Workers AI: add `CF_ACCOUNT_ID` and `CF_API_TOKEN` (Workers AI permission) the same
+way. Use is capped at 8,000 neurons per UTC day (free tier: 10,000). Translations
+persist in `infra/data/translations/`; deleting them spends neurons again.
 Tomorrow's acceptance check: search a movie and an episode in Spanish, select a
-result, verify synchronization, reopen and reselect to verify cache reuse. Paid
+result, verify synchronization, reopen and reselect to verify cache reuse. SubDL's paid
 translation, ZIP-only/ASS files and exact-file fingerprint matching are excluded.
 For torrent companion files, both IDs are supplied by TorrServer, not list positions. After pulling phase 1, validate and reload Nginx:
 

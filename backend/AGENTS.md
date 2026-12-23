@@ -28,6 +28,14 @@ decisions and rollback: `ADR.md`.
   hosts, bounds bodies to 2 MiB and requests to 10 s (search + download fit the 30 s proxy). `server.mjs` supplies
   `SUBDL_API_KEY` and the atomic, 128-file disk cache beside the DB. No key -> Spanish
   503; no provider credentials/URLs reach clients. Tests: `subtitles.test.mjs`.
+- Subtitle translation (`subtitle-translate.mjs`, plan `SUBTITLE-TRANSLATION-PLAN.md`): with `CF_ACCOUNT_ID` + `CF_API_TOKEN`,
+  a `lang=es` search without Spanish results lists the English files as `{ id, name, lang: 'es', translated: true }`.
+  `track=<id>&translated=1&at=<seconds>` starts or polls the job and never waits for the model:
+  `{ text, pending, total, error? }`, where `text` is complete WebVTT with English in the untranslated cues and
+  `pending`/`total` count chunks. An `error` is reported once; the next request resumes the missing chunks.
+  Models, chunk size and the daily neuron cap live in `providers.json` `cloudflare`; usage is the `quota` row `cloudflare`
+  of the UTC day. Finished tracks are cached in `translations/` beside the DB (2,000 files); unfinished chunks only in memory.
+  Tests: `subtitle-translate.test.mjs` (mocked `fetch`, no neurons).
 - CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
   localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass. The Pi proxy preserves Origin and Compose lists its LAN/public/widget origins.
   Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.

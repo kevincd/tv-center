@@ -48,5 +48,19 @@
     "perRun": 1000,
     "refreshDays": 30
   },
+  "cloudflare": {
+    "kind": "json-api",
+    "key": "CF_API_TOKEN",
+    "url": "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
+    "models": [
+      { "model": "@cf/google/gemma-4-26b-a4b-it", "chat_template_kwargs": { "enable_thinking": false } },
+      { "model": "@cf/mistralai/mistral-small-3.1-24b-instruct" }
+    ],
+    "dailyNeurons": 8000,
+    "unknownNeurons": 150,
+    "chunk": 150,
+    "context": 10,
+    "jobs": 2
+  },
   "catalog": { "maxBytes": 314572800, "maxAgeDays": 180 }
 }

@@ -27,15 +27,17 @@ const assert = require('node:assert/strict')
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   try {
-    for (const width of [390, 1366, 1920]) {
+    await Promise.all([390, 1366, 1920].map(async width => {
       const tv = width === 1920
       const page = await browser.newPage({ viewport: { width, height: 1080 }, ...(tv ? { userAgent: 'SMART-TV Tizen' } : {}) })
       page.setDefaultTimeout(5000)
-      const errors = [], calls = []
+      const errors = [], calls = [], polls = []
       let mode = ''
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(tv => {
         window.testTv = tv
+        const timeout = window.setTimeout
+        window.setTimeout = (run, ms, ...args) => timeout(run, ms === 10000 ? 300 : ms, ...args) // translation polls
         window.tvCenterConfig = { apiBase: 'http://localhost:8787' }
         HTMLMediaElement.prototype.play = function () { return Promise.resolve() }
         HTMLMediaElement.prototype.pause = function () {}
@@ -45,6 +47,13 @@ const assert = require('node:assert/strict')
         const url = new URL(route.request().url())
         calls.push(url)
         if (mode === 'missing') return route.fulfill({ status: 503, json: { error: 'SubDL está pendiente de configurar en el servidor.' } })
+        if (mode === 'translate') {
+          if (!url.searchParams.has('track')) return route.fulfill({ json: { tracks: [{ id: 'abc/file2', name: 'Show.S02E03.EN.srt', lang: 'es', translated: true }] } })
+          polls.push(url)
+          const pending = Math.max(0, 3 - polls.length)
+          return route.fulfill({ json: { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n' + (pending === 2 ? 'Hello' : 'Hola ' + pending) + '\n', pending, total: 2 } })
+        }
+        if (mode === 'capped') return route.fulfill({ json: { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n', pending: 2, total: 2, error: 'Límite diario de traducción alcanzado.' } })
         if (mode === 'slow') await new Promise(resolve => setTimeout(resolve, 200))
         return route.fulfill({ json: url.searchParams.has('track') ? { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHola\n' } : { tracks: [{ id: 'abc/file1', name: 'Show.S02E03.WEB.srt', lang: url.searchParams.get('lang') }] } })
       })
@@ -86,6 +95,35 @@ const assert = require('node:assert/strict')
       await page.getByText('SubDL · Coincidencias', { exact: false }).waitFor()
       assert.equal(calls[2].searchParams.get('lang'), 'en')
       await page.screenshot({ path: '/tmp/tv-subtitles-' + width + '.png' })
+      const choose = async (id, key) => {
+        if (tv) await page.locator(id).click()
+        else await page.locator(id).focus()
+        await page.keyboard.press(key)
+        await page.keyboard.press('Enter')
+      }
+      mode = 'translate'
+      await choose('#subtitle-language', 'ArrowUp')
+      await page.locator('#subtitle-search').click()
+      await page.getByText('Sin subtítulos en español', { exact: false }).waitFor()
+      await choose('#subtitles', 'ArrowDown')
+      assert.match(await page.locator('#subtitles').textContent(), /Castellano \(traducido\) · SubDL · Show/)
+      await page.getByText('Traduciendo al castellano… 0 %', { exact: false }).waitFor()
+      await page.getByText('Traduciendo al castellano… 50 %', { exact: false }).waitFor()
+      await page.waitForFunction(() => document.querySelector('#substatus').textContent === '')
+      assert.equal(await page.evaluate(() => document.querySelector('#player track').track.cues[0].text), 'Hola 0')
+      assert.equal(await page.locator('#player track').count(), 1)
+      assert.equal(polls[0].searchParams.get('translated'), '1')
+      assert.equal(polls[0].searchParams.get('lang'), 'es')
+      assert.match(polls[0].searchParams.get('at'), /^\d+$/)
+      await page.waitForTimeout(500)
+      assert.equal(polls.length, 3)
+      await page.screenshot({ path: '/tmp/tv-subtitles-translated-' + width + '.png' })
+      await choose('#subtitles', 'ArrowUp')
+      await page.waitForFunction(() => document.querySelectorAll('#player track').length === 0)
+      mode = 'capped'
+      await choose('#subtitles', 'ArrowDown')
+      await page.getByText('Límite diario de traducción alcanzado.', { exact: true }).waitFor()
+      assert.equal(await page.locator('#player track').count(), 1)
       mode = 'missing'
       await page.locator('#subtitle-search').click()
       await page.getByText('SubDL está pendiente de configurar en el servidor.', { exact: true }).waitFor()
@@ -103,6 +141,6 @@ const assert = require('node:assert/strict')
       assert.deepEqual(errors, [])
       console.log(width + 'px: lazy search, selection, language, track cleanup and remote/Back passed')
       await page.close()
-    }
+    }))
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)) }
 })().catch(error => { console.error(error); process.exitCode = 1 })

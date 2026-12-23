@@ -78,15 +78,32 @@ export function subtitles(options = {}) {
     searches.set(key, entry)
     return entry.promise
   }
+  function download(track) {
+    if (!pending.has(track.id)) {
+      if (pending.size >= 4) fail(429, 'Hay varias descargas de subtítulos en curso. Inténtalo de nuevo.')
+      pending.set(track.id, (async function () {
+        var saved = options.read && await options.read(track.id)
+        if (saved) return saved
+        var value = await upstream(track.url, false)
+        if (options.write) await options.write(track.id, value)
+        return value
+      })().finally(function () { pending.delete(track.id) }))
+    }
+    return pending.get(track.id)
+  }
   return async function (request) {
     if (request.method !== 'GET') fail(405, 'Método no permitido')
     var params = new URL(request.url).searchParams
-    for (var key of params.keys()) if (!['imdb', 'file', 'lang', 'track'].includes(key) || params.getAll(key).length !== 1) fail(400, 'Filtro de subtítulos no válido.')
+    for (var key of params.keys()) if (!['imdb', 'file', 'lang', 'track', 'translated', 'at'].includes(key) || params.getAll(key).length !== 1) fail(400, 'Filtro de subtítulos no válido.')
     if (!/^tt\d{5,12}$/.test(params.get('imdb')) || !text(params.get('file'), 1000) || !languages.includes(params.get('lang'))) fail(400, 'Título, archivo o idioma no válido.')
     var selected = params.get('track')
     if (selected !== null && !/^[\w-]{1,100}\/[\w-]{1,100}$/.test(selected)) fail(400, 'Subtítulo no válido.')
+    // A translated track is SubDL's English file served in Spanish by options.translate
+    var translated = params.has('translated'), at = params.get('at') || '0'
+    if ((translated || params.has('at')) && (params.get('translated') !== '1' || params.get('lang') !== 'es' || selected === null || !/^\d{1,6}$/.test(at))) fail(400, 'Traducción no válida.')
+    if (translated && !options.translate) fail(503, 'La traducción está pendiente de configurar en el servidor.')
     if (!options.key) fail(503, 'SubDL está pendiente de configurar en el servidor.')
-    var query = new URLSearchParams({ imdb_id: params.get('imdb'), languages: params.get('lang'), unpack: '1' })
+    var query = new URLSearchParams({ imdb_id: params.get('imdb'), languages: translated ? 'en' : params.get('lang'), unpack: '1' })
     var episode = params.get('file').split('/').pop().match(/(?:^|[^a-z\d])(?:S(\d{1,2})E(\d{1,3})|(\d{1,2})x(\d{1,3}))(?!\d)/i)
     if (episode) {
       if (/^(?:E\d|[-+](?:E|S\d+E)?\d)/i.test(params.get('file').split('/').pop().slice(episode.index + episode[0].length))) fail(400, 'No se admiten archivos con varios episodios para buscar subtítulos.')
@@ -95,20 +112,17 @@ export function subtitles(options = {}) {
     }
     try {
       var tracks = await search(query)
-      if (selected === null) return { tracks: tracks.map(function (track) { return { id: track.id, name: track.name, lang: track.lang } }) }
+      if (selected === null) {
+        if (tracks.length || params.get('lang') !== 'es' || !options.translate) return { tracks: tracks.map(function (track) { return { id: track.id, name: track.name, lang: track.lang } }) }
+        query.set('languages', 'en')
+        return { tracks: (await search(query)).map(function (track) { return { id: track.id, name: track.name, lang: 'es', translated: true } }) }
+      }
       var track = tracks.find(function (track) { return track.id === selected })
       if (!track) fail(404, 'El subtítulo ya no está disponible. Busca de nuevo.')
-      if (!pending.has(selected)) {
-        if (pending.size >= 4) fail(429, 'Hay varias descargas de subtítulos en curso. Inténtalo de nuevo.')
-        pending.set(selected, (async function () {
-          var saved = options.read && await options.read(selected)
-          if (saved) return saved
-          var value = await upstream(track.url, false)
-          if (options.write) await options.write(selected, value)
-          return value
-        })().finally(function () { pending.delete(selected) }))
-      }
-      return { text: await pending.get(selected) }
+      if (translated) return await options.translate(selected, +at, async function () {
+        return { text: await download(track), synopsis: await options.synopsis(params.get('imdb')) }
+      })
+      return { text: await download(track) }
     } catch (error) {
       if (error.status) throw error
       fail(502, 'No se pudieron cargar los subtítulos de SubDL. Inténtalo de nuevo.')
