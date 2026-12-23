@@ -7,8 +7,7 @@ decisions below the same day. History, measurements and prompt: `SUBTITLE-TRANSL
 ## State of the code
 | Where | Version |
 |---|---|
-| `main`, GitHub Pages and the Pi | `bd9f3c3`: the old flow (Spanish hides translations, season-pack bug, no Russian) |
-| Working tree (uncommitted) | The flow described here |
+| `main`, GitHub Pages and the Pi | `5ff8a84`: the flow described here, deployed 2026-12-23 |
 | Installed TV app (WGT) | Older build, without this feature; needs a reinstall |
 
 The three keys (`SUBDL_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`) are set in the Pi's `infra/.env`.
