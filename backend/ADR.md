@@ -208,3 +208,15 @@ truth; a database without `0006` (the retained D1) returns no probes. Hashes are
 D1's bound-parameter limit.
 
 Rollback: revert the code; clients without probes fall back to names.
+
+## Rutor for Russian titles (2026-12-23)
+
+RarBg has almost no Russian series (0 torrents for Интерны, Универ, СашаТаня, Деффчонки), while Rutor lists them without an
+account. `GET /api/media/:imdb/torrents` therefore also reads Rutor's search page when the original title is in Cyrillic.
+Rutor has no API or IMDb ids: identity is the exact normalized title plus the year, so two works with the same title and
+compatible years can mix. The item shape is unchanged, so installed clients need no update. Discarded: custom sources
+(JSON only), RuTracker (needs an account). The `russian-titles` job still adds titles only by RarBg.
+
+Known gap: many packs name files without `S01E01` ("Сезон №1. Серия №001"), so the viewer picks the file by hand.
+
+Rollback: remove `rutor.mjs` and its call in `media-service.mjs`; nothing is stored.

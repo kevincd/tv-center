@@ -95,5 +95,6 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 - Profiles, lists and custom sources are shared without authentication: any visitor can change them.
 - Direct torrent sources have no pagination: one page per source, capped at 250 cards; the same title can appear
   once per torrent. The IMDb catalog (Pi API) pages by 60; on GitHub Pages it is unavailable (no API).
-- IMDb catalog titles open with sources only when RarBg indexes a torrent with their IMDb id.
+- IMDb catalog titles open with sources only when RarBg indexes a torrent with their IMDb id or, for titles whose original
+  title is in Cyrillic, when Rutor lists a release with exactly that title and a compatible year.
 - These are public torrent indexes; the content is the source's and the user's responsibility.

@@ -348,6 +348,44 @@ test('media artwork and torrents use trusted identity, fixed hosts, no language 
 })
 
 
+test('Russian titles add Rutor releases of exactly that title, and either source survives the other failing', async function (t) {
+  var f = fixture(t), rutorFails = false, rarbgFails = false, asked = []
+  for (var row of [['tt1409069', 'Uni', 'Универ', 'series', 2008], ['tt0118767', 'Brother', 'Брат', 'movie', 1997]]) {
+    await f.env.DB.prepare('INSERT INTO media (id, title, original_title, type, year, rating, votes) VALUES (?, ?, ?, ?, ?, 7, 10)').bind(...row).run()
+  }
+  function line(digit, name, seeds) {
+    return '<tr class="gai"><td>02&nbsp;Мар&nbsp;16</td><td><a href="magnet:?xt=urn:btih:' + digit.repeat(40) + '&dn=rutor.info"></a>\n<a href="/torrent/1/x">' + name +
+      ' </a></td>\n<td align="right">1.50&nbsp;GB</td><td><span class="green"><img alt="S" />&nbsp;' + seeds + '</span></td></tr>'
+  }
+  t.mock.method(globalThis, 'fetch', async function (value) {
+    var url = new URL(value)
+    asked.push(url.hostname)
+    if (url.hostname === 'therarbg.to') return rarbgFails ? new Response('', { status: 500 }) : Response.json({ results: [{ infoHash: hash, imdb: 'tt1409069', name: 'Univer S01', seeders: 1 }] })
+    assert.equal(url.hostname, 'rutor.info')
+    if (rutorFails) return new Response('', { status: 500 })
+    return new Response('<div id="index"><table>' + (decodeURIComponent(url.pathname).endsWith('/Универ') ?
+      line('1', 'Универ [01-175] (2008-2010) SATRip', 9) + line('2', 'Универ. Молодые [S01] (2025) WEB-DL 720p', 8) + line('3', 'Универ [03x101-120] (2009) SATRip', 7) +
+      line('4', 'Универ (2009) MP3', 6) + line('5', 'Универ [01-20] (2009) DVD9', 5) + line('6', 'Универ (1990) DVDRip', 4) :
+      line('7', 'Брат / Brother (1997) BDRip 1080p &amp; Co', 3) + line('8', 'Брат (2010) WEB-DL', 2)) + '</table></div>')
+  })
+  async function torrents(id) { var res = await f.request('/media/' + id + '/torrents'); return res.status === 200 ? res.data.items : res.status }
+  var items = await torrents('tt1409069')
+  assert.deepEqual(items.map(function (it) { return [it.id[0], it.source, it.title, it.seeds] }), [
+    ['1', 'rutor', 'Универ [01-175] (2008-2010) SATRip RUS', 9],
+    ['3', 'rutor', 'Универ [S03 101-120] (2009) SATRip RUS', 7],
+    ['a', 'rarbg', 'Univer S01', 1]
+  ])
+  assert.equal(items[0].size, 1610612736)
+  assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + '1'.repeat(40))
+  assert.deepEqual((await torrents('tt0118767')).map(function (it) { return it.title }), ['Брат / Brother (1997) BDRip 1080p & Co RUS'])
+  rutorFails = true
+  assert.deepEqual((await torrents('tt1409069')).map(function (it) { return it.source }), ['rarbg'])
+  rutorFails = false; rarbgFails = true
+  assert.equal((await torrents('tt1409069')).length, 2)
+  rutorFails = true
+  assert.equal(await torrents('tt1409069'), 502)
+})
+
 test('IMDb catalog returns the 250 most-voted matches and keeps filters', async function (t) {
   t.mock.method(globalThis, 'fetch', async function () { return Response.json({ meta: null }) })
   var f = fixture(t)
