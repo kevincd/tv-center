@@ -1,12 +1,40 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button } from './Button.jsx'
 import { icons } from './AppHeader.jsx'
 import { Select } from './Select.jsx'
 import { torrRequest } from '../torrserver.js'
+import { api, apiBase } from '../api.js'
 
-export function SubtitleControls ({ source, videoRef }) {
+export function SubtitleControls ({ source, title, videoRef }) {
   var [tracks, setTracks] = useState(null), [selected, setSelected] = useState('')
   var [status, setStatus] = useState('Buscando subtítulos…'), [refresh, setRefresh] = useState(0)
+  var [language, setLanguage] = useState('es'), [external, setExternal] = useState([]), [searching, setSearching] = useState(false)
+  var [searchStatus, setSearchStatus] = useState(''), searchRequest = useRef(0)
+  var imdb = title && title.imdb, file = title && title.path
+  var query = '/api/subtitles?imdb=' + encodeURIComponent(imdb || '') + '&file=' + encodeURIComponent(file || '') + '&lang=' + language
+  useEffect(function () {
+    searchRequest.current++
+    setExternal([])
+    setSearching(false)
+    setSearchStatus('')
+    if (selected.indexOf('subdl:') === 0) { setSelected(''); setStatus('') }
+    return function () { searchRequest.current++ }
+  }, [imdb, file, language])
+  function search () {
+    var version = ++searchRequest.current
+    setSearching(true)
+    setSearchStatus('Buscando en SubDL…')
+    api(query).then(function (data) {
+      if (version !== searchRequest.current) return
+      var list = Array.isArray(data.tracks) ? data.tracks.filter(function (track) {
+        return track && /^[\w-]{1,100}\/[\w-]{1,100}$/.test(track.id) && typeof track.name === 'string' && track.name.length <= 500 && track.lang === language
+      }) : []
+      setExternal(list)
+      setSelected(function (current) { return current.indexOf('subdl:') === 0 && !list.some(function (track) { return 'subdl:' + track.id === current }) ? '' : current })
+      setSearchStatus(list.length ? 'SubDL · Coincidencias por título y versión; comprueba la sincronización.' : 'No hay subtítulos SRT o VTT disponibles en este idioma.')
+    }).catch(function (error) { if (version === searchRequest.current) setSearchStatus(error.message) })
+      .then(function () { if (version === searchRequest.current) setSearching(false) })
+  }
   useEffect(function () {
     var active = true
     setTracks(null)
@@ -25,13 +53,18 @@ export function SubtitleControls ({ source, videoRef }) {
     if (!selected) return
     var active = true, video = videoRef.current, track, url
     setStatus('Cargando subtítulos…')
-    torrRequest(source.base, 'subtitle', { hash: source.hash, file: source.file, track: +selected }).then(function (text) {
+    var info = selected.indexOf('subdl:') === 0 ? external.find(function (entry) { return 'subdl:' + entry.id === selected }) : (tracks || []).find(function (entry) { return String(entry.index) === selected })
+    if (!info || selected.indexOf('subdl:') === 0 && info.lang !== language) return
+    var loading = selected.indexOf('subdl:') === 0 ? api(query + '&track=' + encodeURIComponent(info.id)).then(function (data) {
+      if (typeof data.text !== 'string' || data.text.length > 2097152 || !/^WEBVTT(?:\s|$)/.test(data.text)) throw new Error('El subtítulo descargado no es válido.')
+      return data.text
+    }) : torrRequest(source.base, 'subtitle', { hash: source.hash, file: source.file, track: +selected })
+    loading.then(function (text) {
       if (!active) return
       // Same-origin Blob tracks keep cross-origin subtitle loading independent of video CORS.
       url = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }))
       track = document.createElement('track')
       track.kind = 'subtitles'
-      var info = tracks.filter(function (entry) { return entry.index === +selected })[0]
       track.label = info.name
       track.srclang = info.lang
       track.onload = function () { if (active) { track.track.mode = 'showing'; setStatus('') } }
@@ -48,12 +81,22 @@ export function SubtitleControls ({ source, videoRef }) {
   }, [source.base, source.hash, source.file, selected])
   return <div id="subtitle-controls">
     <div className="row">
-      <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!tracks || !tracks.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
+      <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!(tracks && tracks.length) && !external.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
         <option value="">Desactivados</option>
         {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : '') + track.name}</option> })}
+        {external.map(function (track) { return <option key={track.id} value={'subdl:' + track.id}>{track.lang + ' · SubDL · ' + track.name}</option> })}
       </Select></label>
       <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
     </div>
     <span id="substatus" role="status" aria-live="polite">{status}</span>
+    {apiBase && imdb && file && <>
+      <div className="row">
+        <label>Idioma <Select id="subtitle-language" aria-label="Idioma de subtítulos" value={language} onChange={function (e) { setLanguage(e.target.value) }}>
+          <option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option>
+        </Select></label>
+        <Button id="subtitle-search" disabled={searching} onClick={search}>Buscar en SubDL</Button>
+      </div>
+      <span role="status" aria-live="polite">{searchStatus}</span>
+    </>}
   </div>
 }

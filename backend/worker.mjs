@@ -91,6 +91,11 @@ async function rarbg(request, fetcher = fetch) {
 
 async function route(request, env) {
   var path = new URL(request.url).pathname
+  if (path === '/api/subtitles') {
+    if (request.method !== 'GET') fail(405, 'Método no permitido')
+    if (!env.SUBTITLES) fail(503, 'SubDL está pendiente de configurar en el servidor.')
+    return env.SUBTITLES(request)
+  }
   if (path === '/api/media' || path.startsWith('/api/media/')) return mediaController(request, env, fail)
   if (path === '/api/rarbg') return rarbg(request, env.FETCH)
   if (path === '/api/languages') {

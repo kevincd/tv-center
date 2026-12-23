@@ -11,7 +11,7 @@ import { AudioControls } from './AudioControls.jsx'
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 // audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
 // by AudioControls once the video lists its tracks (audioTracks: the probed ones).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, nextEpisode, onNext, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, subtitleTitle, audio, audioTracks, nextEpisode, onNext, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(false)
@@ -182,7 +182,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         play(initialUrl, true)
       }} />}
       <span id="vstatus" role="status" aria-live="polite">{status}</span>
-      {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} videoRef={videoRef} />}
+      {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} title={subtitleTitle} videoRef={videoRef} />}
     </form>
   </section>
 }

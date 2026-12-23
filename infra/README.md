@@ -95,7 +95,19 @@ uses a torrent hash in `link`, the returned 1-based file `id` in `index`, and `p
 
 External subtitles (phase 1) use the scoped GET route `/torrent/subs/<hash>/<video-id>`.
 It lists companion subtitle files and serves a chosen track using `?track=<index>&format=vtt&encoding=utf8`.
-Both IDs are supplied by TorrServer, not list positions. After pulling this phase, validate and reload Nginx:
+
+SubDL lookup is optional and handled by the Pi API. Add `SUBDL_API_KEY` to the
+private `infra/.env`, then, after the normal verified-backup/update procedure,
+build/recreate `api` (`docker compose up -d --build api`). Never put this key in
+frontend config or commit it. The player offers **Buscar en SubDL** for known
+IMDb titles/files; no key shows a Spanish setup message. Search is explicit and
+only the selected raw SRT/VTT is downloaded. Converted VTTs persist in
+`infra/data/subtitles/` (128 files, oldest writes evicted); deleting this cache
+only causes future downloads. No migration or new Nginx endpoint is needed.
+Tomorrow's acceptance check: search a movie and an episode in Spanish, select a
+result, verify synchronization, reopen and reselect to verify cache reuse. Paid
+translation, ZIP-only/ASS files and exact-file fingerprint matching are excluded.
+For torrent companion files, both IDs are supplied by TorrServer, not list positions. After pulling phase 1, validate and reload Nginx:
 
 ```sh
 sudo docker compose exec web nginx -t

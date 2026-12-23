@@ -37,6 +37,7 @@ services:
       PORT: 8787
       READ_ONLY: ${API_READ_ONLY:-0}
       OMDB_API_KEY: ${OMDB_API_KEY:-}
+      SUBDL_API_KEY: ${SUBDL_API_KEY:-}
       ALLOWED_ORIGINS: "${API_ALLOWED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000,http://localhost:8080,http://127.0.0.1:8080,http://${PI_IP}:8080,http://tv-center.local:8080,https://${PUBLIC_HOST:-},null,file://}"
     volumes:
       - type: bind

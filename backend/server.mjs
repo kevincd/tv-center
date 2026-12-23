@@ -4,15 +4,44 @@ import { pathToFileURL } from 'node:url'
 import worker from './worker.mjs'
 import { openDatabase } from './sqlite.mjs'
 import { cachedFetch } from './upstream.mjs'
+import { subtitles } from './subtitles.mjs'
+import { readFile, writeFile, mkdir, rename, readdir, stat, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
 
 export function startServer(options = {}) {
   var database = openDatabase(options.path || process.env.DB_PATH || '/data/tv-center.sqlite')
+  var subtitleDir = join(dirname(options.path || process.env.DB_PATH || '/data/tv-center.sqlite'), 'subtitles')
+  var subtitleWrites = Promise.resolve()
+  function subtitlePath(id) { return join(subtitleDir, createHash('sha256').update(id).digest('hex') + '.vtt') }
   var env = {
     DB: database.DB,
     ALLOWED_ORIGINS: options.origins ?? process.env.ALLOWED_ORIGINS ?? 'http://localhost:8000,http://127.0.0.1:8000,null,file://',
     READ_ONLY: options.readOnly ?? process.env.READ_ONLY,
     OMDB_API_KEY: options.omdbKey ?? process.env.OMDB_API_KEY,
-    FETCH: cachedFetch(options.fetcher)
+    FETCH: cachedFetch(options.fetcher),
+    SUBTITLES: subtitles({ key: options.subdlKey ?? process.env.SUBDL_API_KEY, fetcher: options.fetcher,
+      async read(id) {
+        try { return await readFile(subtitlePath(id), 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
+      },
+      write(id, text) {
+        // Serialize eviction so concurrent selections keep the same disk limit.
+        var writing = subtitleWrites.then(async function () {
+          await mkdir(subtitleDir, { recursive: true })
+          var temporary = subtitlePath(id) + '.' + randomUUID()
+          try { await writeFile(temporary, text); await rename(temporary, subtitlePath(id)) }
+          finally { await unlink(temporary).catch(function () {}) }
+          var files = (await readdir(subtitleDir)).filter(function (name) { return /^[a-f\d]{64}\.vtt$/.test(name) })
+          if (files.length > 128) {
+            var dated = await Promise.all(files.map(async function (name) { return { name: name, time: (await stat(join(subtitleDir, name))).mtimeMs } }))
+            dated.sort(function (a, b) { return a.time - b.time })
+            await Promise.all(dated.slice(0, files.length - 128).map(function (file) { return unlink(join(subtitleDir, file.name)) }))
+          }
+        })
+        subtitleWrites = writing.catch(function () {})
+        return writing
+      }
+    })
   }
   var server = createServer(async function (incoming, outgoing) {
     var controller = new AbortController()

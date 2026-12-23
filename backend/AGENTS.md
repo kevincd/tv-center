@@ -11,7 +11,7 @@ decisions and rollback: `ADR.md`.
 - Layering: `worker.mjs` = HTTP, routing, CORS and validation; `data.mjs` = `repository(db)` for profiles/lists/sources/progress;
   `media-repository.mjs` owns media SQL; `migrations/NNNN_name.sql` = schema. Do not put SQL in the Worker or HTTP in `data.mjs`.
 - Style: `var`, `function`, no semicolons, `async` handlers; errors via `fail(status, spanishMessage)`.
-- Config: `wrangler.jsonc` (D1 binding `DB`, database `tv-center`, `ALLOWED_ORIGINS`). No secrets are used;
+- Config: `wrangler.jsonc` (D1 binding `DB`, database `tv-center`, `ALLOWED_ORIGINS`). API keys stay server-side;
   `.dev.vars` and `.wrangler/` are local only.
 - Local: `DB_PATH=./tv-center.sqlite npm run dev` (port 8787). Migrations apply once automatically.
   `dev:worker` and `migrate:local` retain the old Wrangler/D1 workflow, separate from SQLite.
@@ -21,6 +21,13 @@ decisions and rollback: `ADR.md`.
   Import trusted D1 SQL with `scripts/migrate-pi.mjs` into a fresh path, never directly over live data.
 
 ## HTTP layer (`worker.mjs`)
+
+- Pi-only subtitles: `GET /api/subtitles?imdb=tt…&file=<actual path>&lang=es|en|fr|de|it`
+  lists raw SRT/VTT matches; `track=<returned id>` downloads only the selected file as
+  `{ text: WebVTT }`. `subtitles.mjs` validates title/episode/language and fixed SubDL
+  hosts, bounds bodies to 2 MiB and requests to 10 s (search + download fit the 30 s proxy). `server.mjs` supplies
+  `SUBDL_API_KEY` and the atomic, 128-file disk cache beside the DB. No key -> Spanish
+  503; no provider credentials/URLs reach clients. Tests: `subtitles.test.mjs`.
 - CORS: `Origin` must be in `ALLOWED_ORIGINS` (exact, comma-separated; currently GitHub Pages,
   localhost/127.0.0.1 on 8000 and 8080, the Pi and local widget origins `null` / `file://`). Unknown origins → 403. Requests without `Origin` pass. The Pi proxy preserves Origin and Compose lists its LAN/public/widget origins.
   Allowed methods: GET, POST, PUT, DELETE, OPTIONS; preflight cached 86400 s. CORS is not authentication.

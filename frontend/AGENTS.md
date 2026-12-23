@@ -285,6 +285,14 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   A subtitle must have a WebVTT header and at most 2 Mi characters. Fetches time out after 70 s (including
   reading the body); listing uses 15 s. Empty lists and errors do not interrupt video playback; Actualizar
   subtítulos retries the list. An old server's 404 is a subtitle error, not a video error.
+- SubDL: `SubtitleControls` also accepts `title: { imdb, path }` from PlayerDialog's `subtitleTitle`.
+  With an API and known IMDb/file, Buscar en SubDL explicitly searches the chosen
+  language (Spanish default, plus English/French/German/Italian). External results
+  share the existing selector and download only on selection through `/api/subtitles`.
+  They are approximate release matches, never claimed synchronized. Language/file
+  changes and close ignore late requests and clean up tracks. No key leaves local
+  torrent subtitles available and displays the server's configuration message.
+  Optional mocked browser check: `node subtitle-check.cjs /path/to/playwright-core`.
 - Subtitles default to Desactivados. The selected UTF-8 WebVTT is attached as a Blob-backed `<track>` so
   cross-origin subtitle fetching uses CORS independently of the video's own request. Selection/off never
   changes the video source or position. Late responses are ignored; tracks and object URLs are removed on

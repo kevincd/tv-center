@@ -598,6 +598,7 @@ function App () {
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
     {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
+      subtitleTitle={player.target && { imdb: player.target.item && player.target.item.imdb || player.series && player.series.item.id, path: player.target.path }}
       nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
       onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>

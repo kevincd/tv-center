@@ -1,5 +1,27 @@
 # Anonymous profiles and persistent lists
 
+## On-demand subtitles (2026-12-22)
+
+The user approved implementing SubDL before account creation. Keep its key on
+the Pi (`SUBDL_API_KEY`); the retained Worker does not implement this integration.
+`GET /api/subtitles?imdb=tt…&file=…&lang=es|en|fr|de|it` returns
+`{ tracks: [{ id, name, lang }] }`; the same request with `track=<id>` downloads
+only that offered file and returns `{ text: <WebVTT> }`. CORS remains unchanged.
+Search by IMDb and the actual basename's SxxEyy/1xyy, never the pack's first file.
+Reject ambiguous multi-episode files, different title fallbacks and wrong episodes.
+Use SubDL API v2 and its unpacked raw SRT/VTT files; no ZIP/ASS parser, hash reads
+or paid filename matching/translation. Approximate release matches remain explicit.
+The existing player selector attaches both torrent and SubDL tracks as Blob VTT;
+selection must not change the video source, position or watch progress. Static
+Pages and unidentified direct streams retain existing torrent subtitles.
+
+Search results live in a bounded ten-minute process cache. Selected VTT files
+persist beside the SQLite database in `subtitles/`, atomically replaced, with
+128 files retained (oldest writes evicted). Existing API data and schema do not
+change. Credential-free fixtures verify the flow; live provider contract, quotas,
+Spanish coverage and real-TV synchronization remain pending account setup.
+References: https://subdl.com/developers and https://subdl.com/api-doc.
+
 ## Decision
 
 Keep the static frontend on GitHub Pages. Add a Cloudflare Worker API with D1
