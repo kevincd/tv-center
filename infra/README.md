@@ -279,7 +279,7 @@ own `/api/` proxy, so it works from the LAN and from outside without extra confi
 5. Add the cron jobs as root (`sudo crontab -e`, replace the path): IP update every 5 minutes and a weekly renewal.
 
    ```cron
-   */5 * * * * cd /home/kevin/tv-center/infra && . ./.env && V6=$(ip -6 -o addr show dev eth0 scope global | awk '!/temporary/{sub(/\/.*/,"",$4);print $4;exit}') && curl -s "https://www.duckdns.org/update?domains=${PUBLIC_HOST\%\%.*}&token=$DUCKDNS_TOKEN&ipv6=$V6" >/dev/null
+   */5 * * * * cd /home/kevin/tv-center/infra && . ./.env && U="https://www.duckdns.org/update?domains=${PUBLIC_HOST\%\%.*}&token=$DUCKDNS_TOKEN" && V6=$(ip -6 -o addr show dev eth0 scope global | awk '!/temporary/{sub(/\/.*/,"",$4);print $4;exit}') && curl -4 -s "$U" >/dev/null; curl -s "$U&ipv6=$V6" >/dev/null
    0 4 * * 1 cd /home/kevin/tv-center/infra && docker compose run --rm lego renew && docker compose exec -T web nginx -s reload
    ```
 

@@ -71,7 +71,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   Audio phases, measurements and rollback live in `ADR.md`.
 - Verify: `docker compose config --quiet`, `nginx -t`, and a Range request to a `/media/` file returning 206.
   Public: `https://<PUBLIC_HOST>/` answers 401 without credentials and 200 with them; `/api/languages` 200.
-- Public cron (host): DuckDNS IP update every 5 min; weekly `lego renew` + `nginx -s reload` (README).
+- Public cron (host): DuckDNS IP update every 5 min, IPv4 and IPv6 in separate calls (sending `ipv6` turns off IPv4 detection); weekly `lego renew` + `nginx -s reload` (README).
 
 Local widget CORS (`null`, `file://`) is explicitly authorized on the torrent routes only,
 using `torrent-cors.conf`. Other local/opaque pages share those origins. Recreate `web` after
