@@ -43,7 +43,7 @@ function App () {
   var [metadata, setMetadata] = useState(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…'), [retry, setRetry] = useState(0)
   var [next, setNext] = useState(null), [more, setMore] = useState('') // IMDb catalog: next page number; Cargar más status
-  var [featured, setFeatured] = useState([]), focusAt = useRef(-1), searchKey = useRef('') // first new card to focus; query a Cargar más answer belongs to
+  var [featured, setFeatured] = useState([]), focusAt = useRef(null), searchKey = useRef('') // new card IDs to focus; query a Cargar más answer belongs to
   searchKey.current = [source, searchType, searchLang, searchSeeds, query].join('|')
   var imdb = source === 'imdb', type = filters.type, query = filters.query
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
@@ -190,11 +190,15 @@ function App () {
     return function () { active = false }
   }, [imdb, searchType, query, view])
   useEffect(function () { // after the new cards render, keep the remote on them instead of the moved button
-    var card = focusAt.current >= 0 && document.querySelectorAll('#grid .card')[focusAt.current]
-    if (card) { focusAt.current = -1; card.focus() } // cards render from `metadata`, one update after `items`
+    if (!focusAt.current || (metadata && metadata.length < items.length)) return
+    var index = catalogPage(items, metadata, filters, imdb).items.findIndex(function (item) { return focusAt.current.includes(item.id) })
+    var card = document.querySelectorAll('#grid .card')[index]
+    focusAt.current = null
+    if (card) card.focus()
+    else if (!next) (document.querySelector('#grid .clear-filters') || document.querySelector('#q')).focus()
   }, [items, metadata])
   function loadMore () {
-    var key = searchKey.current, page = next, count = items.length
+    var key = searchKey.current, page = next
     if (more === 'Cargando…') return // the button stays enabled so it keeps the focus while loading
     setMore('Cargando…')
     remember(key + '|' + page, function () { return api(mediaPath(searchType, query, page)) }).then(function (data) {
@@ -202,7 +206,7 @@ function App () {
       var known = {}
       items.forEach(function (it) { known[it.id] = true })
       var added = data.items.filter(function (it) { return !known[it.id] })
-      if (document.activeElement && document.activeElement.id === 'more') focusAt.current = count // set before the render it waits for
+      if (document.activeElement && document.activeElement.id === 'more') focusAt.current = added.map(function (item) { return item.id })
       setItems(function (current) { return current.concat(added) })
       setNext(data.next)
       setMore('')
@@ -518,6 +522,7 @@ function App () {
       }} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
       genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} onSheet={function () { setSheet(true) }} />}
+    {view === 'catalog' && imdb && <p id="catalog-scope" className="container filter-scope">Género y orden se aplican a los títulos cargados.</p>}
     {sheet && view === 'catalog' && <FilterSheet filters={filters} genres={page.genres} lang={lang} languages={languages} imdb={imdb}
       onChange={changeFilters} onClose={function () { setSheet(false) }} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
@@ -544,13 +549,14 @@ function App () {
           setAccountStatus('')
           toggleWithToast('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
-    }).concat(view === 'catalog' && imdb && next ? [<div key="more" className="load-more">
-      <Button id="more" aria-busy={more === 'Cargando…'} onClick={loadMore}>{more === 'Cargando…' ? 'Cargando…' : 'Cargar más'}</Button>
-      {more && more !== 'Cargando…' && <p role="alert">{more}</p>}
-    </div>] : []) : gridStatus || <div className="empty-catalog">
+    }) : gridStatus || <div className="empty-catalog">
       <h2>{lang !== 'all' && !imdb ? 'No hay fuentes que acrediten el idioma seleccionado' : 'Sin resultados'}</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
+    </div>}
+    {!loading && !failed && view === 'catalog' && imdb && next && <div className="load-more">
+      <Button id="more" aria-busy={more === 'Cargando…'} onClick={loadMore}>{more === 'Cargando…' ? 'Cargando…' : 'Cargar más'}</Button>
+      {more && more !== 'Cargando…' && <p role="alert">{more}</p>}
     </div>}</main>}
     {unverified.length > 0 && <details className="container"><summary>Revisar fuentes sin verificar ({unverified.length})</summary>{unverified.map(function (item) { return <Button key={item.id} onClick={function () { setTorrent(item) }}>{item.title}</Button> })}</details>}
     {loginOpen && <LoginDialog onClose={function () { setLoginOpen(false) }} />}
@@ -598,6 +604,7 @@ function App () {
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
     {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
+      direct={!!player.target}
       nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
       onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>

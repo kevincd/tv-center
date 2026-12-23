@@ -2,6 +2,7 @@
 // Every API, metadata and TorrServer request is intercepted; media events are simulated.
 const { launch } = require(process.argv[2] || 'puppeteer-core')
 const assert = require('node:assert/strict')
+const preview = process.argv[3] || 'http://127.0.0.1:8000'
 
 const title = { id: 'tt1234567', title: 'Serie de prueba', type: 'series', year: 2020, rating: 8, genres: ['Drama'], overview: 'Una serie para comprobar el inicio, la continuación y el cambio de temporada.' }
 const videos = [{ season: 1, episode: 1 }, { season: 1, episode: 2 }, { season: 2, episode: 1 }, { season: 2, episode: 2, released: '2999-01-01' }]
@@ -82,10 +83,10 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
           return json({ hash: source.id, file_stats: [{ id: 7, path: mode === 'mismatch' ? 'Other.S09E09.mp4' : 'Serie.' + source.token + '.mp4', length: 1024 }] })
         }
         if (path.startsWith('/torrent/subs/')) return json([])
-        if (url.host === '127.0.0.1:8000' && (path === '/' || path.startsWith('/assets/') || path.startsWith('/config/'))) return request.continue()
+        if (url.host === new URL(preview).host && (path === '/' || path.startsWith('/assets/') || path.startsWith('/config/'))) return request.continue()
         return request.abort()
       })
-      await page.goto('http://127.0.0.1:8000/' + (home ? '' : '?titulo=' + title.id))
+      await page.goto(preview + '/' + (home ? '' : '?titulo=' + title.id))
       if (home) {
         await page.waitForSelector('#grid .card')
         if (mode !== 'home-final' && mode !== 'home-overflow') await page.waitForSelector('#continue .card')
@@ -102,6 +103,11 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
     }
     async function end(page) {
       await page.$eval('#player', v => { v.currentTime = v.duration; v.dispatchEvent(new Event('ended')) })
+    }
+    async function closePlayer(page) {
+      if (await page.$('.player-fullscreen')) await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !document.querySelector('#vdlg'))
     }
     for (const width of [390, 768, 1366, 1920]) {
       const { page, requests, errors } = await open(width)
@@ -121,6 +127,12 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       assert.match(await page.$eval('.drawer-play', e => e.textContent), /T1 · E1/)
       await page.click('.drawer-play')
       await playing(page, 0)
+      assert(await page.$('.player-fullscreen'))
+      assert.equal(await page.$('#vurl'), null)
+      await page.keyboard.press('Escape')
+      assert.equal(await page.$('.player-fullscreen'), null)
+      assert(await page.$('#vdlg'))
+      assert.equal(await page.$('#vurl'), null)
       await page.click('#vfullscreen')
       await end(page)
       await page.waitForSelector('#vnext')
@@ -137,8 +149,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       assert.equal(await page.$('#vnext'), null)
       assert.equal(await page.$eval('#vform', e => e.scrollWidth <= e.clientWidth), true)
       assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,path,position'))
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(() => !document.querySelector('#vdlg'))
+      await closePlayer(page)
       assert.deepEqual(errors, [])
       await page.screenshot({ path: '/tmp/tv-series-' + width + '.png' })
       await page.close()
@@ -170,7 +181,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         const held = new Promise(resolve => { state.held = resolve })
         await page.click('#vnext')
         await held
-        await page.keyboard.press('Escape')
+        await closePlayer(page)
         await state.release()
         await page.waitForNetworkIdle({ idleTime: 100 })
         assert.equal(await page.$('#vdlg'), null)
@@ -222,7 +233,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         } else {
           await playing(page, mode === 'home-next' ? 2 : 0)
           if (mode !== 'home-next') await page.waitForFunction(() => document.querySelector('#player').currentTime === 115)
-          if (mode === 'home-closed') await page.keyboard.press('Escape')
+          if (mode === 'home-closed') await closePlayer(page)
           if (mode === 'home-delayed' || mode === 'home-closed') {
             await Promise.all(state.metadata.map(respond => respond()))
             await page.waitForNetworkIdle({ idleTime: 100 })

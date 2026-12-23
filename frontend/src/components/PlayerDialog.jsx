@@ -11,10 +11,10 @@ import { AudioControls } from './AudioControls.jsx'
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 // audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
 // by AudioControls once the video lists its tracks (audioTracks: the probed ones).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, nextEpisode, onNext, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, audio, audioTracks, direct, nextEpisode, onNext, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
-  var [fullscreen, setFullscreen] = useState(false)
+  var [fullscreen, setFullscreen] = useState(!!direct)
   var [controlsHidden, setControlsHidden] = useState(false)
   var controlsTimer = useRef(null), wasHidden = useRef(false), resumePosition = useRef(start)
   var tv = document.documentElement.classList.contains('tv')
@@ -83,7 +83,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   }
   function submit (event) {
     event.preventDefault()
-    if (adding) return
+    if (adding || direct) return
     var link = value.trim()
     if (!/^magnet:/i.test(link)) return play(value)
     setAdding(true)
@@ -145,11 +145,13 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   return <section id="vdlg" className={'open' + (fullscreen ? ' player-fullscreen' : '') + (fullscreen && controlsHidden ? ' player-controls-hidden' : '')} onKeyDownCapture={wakeControls} onMouseMove={showControls} onClickCapture={wakeControls} role="dialog" aria-modal="true" aria-labelledby="vheading">
     <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
+      {!direct && <>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
       <Input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
       {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
+      </>}
       <div className="row">
-        <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>
+        {!direct && <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>}
         <Button id="vpause" variant="icon" disabled={!playingUrl || adding} aria-label={paused ? 'Continuar reproducción' : 'Pausar reproducción'} title={paused ? 'Continuar' : 'Pausar'} onClick={togglePlayback}>
           <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{paused ? icons.play : icons.pause}</svg>
         </Button>

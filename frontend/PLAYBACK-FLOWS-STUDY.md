@@ -301,3 +301,42 @@ browser storage and intercept every service request; no production data changed.
 Publication scope: push both frontend blocks to `main` and verify GitHub Pages.
 Do not pull on the Pi, rebuild/install Tizen or update backend services: the user
 has not authorized interrupting their current use.
+
+## Local follow-up: playback entry and catalog scope
+
+Status: implemented and verified on `local/ux-player-catalog`, isolated from
+uncommitted subtitle integration in the main checkout. No deployment authorized.
+
+Context: normal file playback exposes URL editing and starts compact. Catalog
+genre/order filters operate on loaded pages, and an empty filtered page hides the
+only action that could load a matching title from the next page.
+
+Objective: tracked file playback starts fullscreen with playback controls; Back
+returns to a compact player without exposing URL editing, then closes it. Manual
+URL/magnet entry remains available at its existing entry point. IMDb filters
+explain their scope, and Cargar más remains reachable after an empty filtered page.
+
+Approach/budget (tier 1): `src/app.jsx`, `components/{PlayerDialog,FilterBar,
+FilterSheet}.jsx`, `src/styles.css`, `series-check.cjs`, a focused mocked browser
+check, `AGENTS.md`, this log, and rebuilt web assets. No dependency, API, schema,
+storage key or platform configuration changes. Existing subtitle changes are not
+part of this branch. Contract changes for title saving/cross-release progress
+require a proposed ADR before implementation.
+
+Verification: frontend tests and web build; browser checks at 390/768/1366/1920
+pixels (TV UA at 1920), fullscreen/compact Back, URL entry, remote focus, and paging
+after a genre produces no results. Intercept every service request; do not contact
+or change the Pi, TV, backend or public site.
+
+Results: 126 frontend tests and the web build passed. Browser checks at all four
+widths passed for tracked-file fullscreen entry, compact/fullscreen Back, omitted
+URL editing, manual URL playback, filter scope, empty-genre paging, paging failure
+and retry, focus on a newly visible match, and the complete series regression.
+Screenshots of phone catalog and TV player were inspected. The result is retained
+in a local branch commit only; no deployment or original-checkout changes.
+
+Next contract step (tier 4, proposal only): see backend/ADR.md, "Proposed:
+title-based Mi lista". Its budget is that ADR; no backend runtime or migration
+files are edited before approval. Cross-release progress, recovery at an approximate
+position and persistent playback preferences remain separate follow-ups. Preference
+work must be reconciled with the subtitle integration currently in progress.

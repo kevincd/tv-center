@@ -234,6 +234,8 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   then `onDownload` opens the existing download file picker. Closing the player ignores late responses.
 - Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`,
   optional `subtitles: { base, hash, file }` supplied only when playing a file from Descargas.
+  `direct` is true for tracked files: start fullscreen and omit URL editing in fullscreen and compact views.
+  Back restores compact playback before closing. Manual URL/magnet entry and `?play=` keep the existing form.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
   are not tracked, and typing another URL in the dialog stops tracking.
 - Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 15 s
@@ -368,6 +370,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Destacados (`components/Featured.jsx`, `#featured`): first 20 of `GET /api/media/featured` (`featuredPath(type)`) for
   the current type; only in the catalog view, IMDb source and no search; errors hide the row.
 - Default "Orden" is Populares (API order); Mejor valoradas / Más recientes / A–Z and genres act on the loaded pages.
+  Catalog and phone filter sheet explain that scope. Cargar más remains available when the loaded page has no
+  visible matches. After paging, focus uses the IDs of newly visible titles, respecting genre filters and sorting;
+  if the final page still has no match, focus returns to Limpiar filtros.
   Genre chips come from the API's Spanish names (`apiGenres` in `filters.js` maps them to `genero=` keys); Cinemeta is
   only asked for legacy titles without `genres`.
 - `TitleCard` renders trusted type and backend artwork without client metadata queries.

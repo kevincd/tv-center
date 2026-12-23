@@ -204,6 +204,7 @@
   #filters select { padding: 0 var(--space-2); border-width: 1px }
   .catalog-count { min-height: var(--control-height) }
   .catalog-count h2 { margin: 0; font-size: var(--size-section) }
+  .filter-scope { color: var(--muted); font-size: var(--size-label); line-height: 1.5 }
   /* Fixed two-row bar (type + genres, then selects): genres arriving later must not change its height. */
   #filters .genres { flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: var(--filter-height) }
   #filters .genres > * { flex: none }

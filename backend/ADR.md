@@ -186,3 +186,65 @@ truth; a database without `0006` (the retained D1) returns no probes. Hashes are
 D1's bound-parameter limit.
 
 Rollback: revert the code; clients without probes fall back to names.
+# Proposed: title-based Mi lista
+
+Status: proposed, awaiting approval. Design only; no API/schema code or deployment.
+
+## Context and outcome
+
+Mi lista currently stores torrent releases in `list_items`. A movie or series
+cannot be saved without an eligible release. The requested outcome is to save a
+catalog title even with no sources or selected episode, reopen its detail drawer,
+and choose a source later. Existing saved magnets and installed clients must work.
+
+## Proposed contract
+
+- Add one additive SQLite/D1 migration for `title_favorites(profile_id, imdb,
+  item_json, created_at)`, keyed by profile and IMDb, with the existing profile
+  foreign key/cascade. Only Mi lista is expanded; Vistos and wishlist stay as-is.
+- Add GET `/api/profiles/:id/titles` and idempotent PUT/DELETE
+  `/api/profiles/:id/titles/:imdb`. PUT takes no client metadata: the backend
+  validates the profile and IMDb ID, reads the stored media row and saves its
+  snapshot without fetching third-party metadata or requiring torrent availability.
+  GET returns `{ items }` with `savedAt`. Errors remain Spanish; existing CORS,
+  method limits and READ_ONLY behavior apply.
+- Keep torrent list/progress routes and their payloads unchanged. No automatic
+  migration or deletion of existing entries. Protect saved title IDs from catalog
+  pruning as well as retaining the snapshot.
+- The updated frontend combines title favorites and existing torrent favorites,
+  displaying a known IMDb title once and preserving unmatched legacy sources.
+  Adding a title does not delete or replace its saved magnets. An explicit remove
+  from that title's Mi lista removes its new membership and matching legacy
+  favorites transactionally, affecting no other list or progress. Undo retains
+  and restores the original saved release entries through their existing routes.
+- Older TV clients keep their torrent favorites; title-only additions require
+  the updated frontend. New frontends against an older API retain existing lists
+  and show title saving as unavailable, without silently saving a different item.
+- Reopening a saved title uses its stored snapshot if detail loading fails. It
+  never sends the IMDb item to a torrent/download API.
+
+## Implementation budget and checks after approval
+
+Use the existing repository/Worker layers: `data.mjs`, `worker.mjs`, the next
+numbered migration, migration coverage and catalog pruning/tests. Frontend:
+profile/list wiring, TitleDrawer/TitleCard and existing list tests/browser fixtures.
+Update root and stack contracts and rebuild web assets. No dependency or production
+configuration changes. Reconcile with ongoing subtitle integration before merging.
+
+Test saving without sources/episode, reopening, idempotency, invalid input,
+READ_ONLY, legacy-only profiles, matched/unmatched favorites, explicit removal
+and undo, catalog pruning, old clients/API, and profile/request races. All databases
+are disposable local fixtures. Approving this design does not authorize deployment.
+
+## Compatibility, rollback and excluded work
+
+Before a future live update, take and verify an off-Pi backup using the established
+procedure. Roll back application code without dropping the additive table; title
+favorites remain stored for re-upgrade while older clients continue using legacy
+lists. Never rewrite hashes as IMDb IDs or discard saved magnets automatically.
+
+Logical cross-release progress needs a separate identity/backfill decision and
+ADR; approximate positions cannot guarantee equal timelines across cuts. Source
+recovery and remembered track preferences are separate changes. No social/addon
+features, server-wide transcoding, new authentication or new dependencies are
+required for this proposal.
