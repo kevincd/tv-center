@@ -102,7 +102,8 @@ export function mediaService(repository, fail, fetcher, omdbKey) {
         var hash = torrent.infoHash.toLowerCase(), seeds = Number.isSafeInteger(torrent.seeders) && torrent.seeders >= 0 ? torrent.seeders : 0
         var size = Number.isSafeInteger(torrent.size) && torrent.size >= 0 ? torrent.size : 0
         return { id: hash, title: torrent.name.trim(), imdb: id, seeds: seeds, size: size,
-          magnet: 'magnet:?xt=urn:btih:' + hash + '&dn=' + encodeURIComponent(torrent.name) + '&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce',
+          magnet: 'magnet:?xt=urn:btih:' + hash + '&dn=' + encodeURIComponent(torrent.name) + '&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce' +
+            (torrent.source === 'rutor' ? '&tr=udp%3A%2F%2Fopentor.net%3A6969' : ''), // Rutor's own tracker: many of its seeds announce only there
           description: (size / 1073741824).toFixed(2) + ' GB · ' + seeds + ' seeds',
           name: item.title, ...(item.year >= 1900 ? { year: item.year } : {}),
           ...(artwork ? { poster: artwork } : {}), source: torrent.source === 'rutor' ? 'rutor' : 'rarbg', lang: 'all' }

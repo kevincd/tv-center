@@ -467,6 +467,7 @@ test('Russian titles add Rutor releases of exactly that title, and either source
   ])
   assert.equal(items[0].size, 1610612736)
   assert.equal(new URL(items[0].magnet).searchParams.get('xt'), 'urn:btih:' + '1'.repeat(40))
+  assert.deepEqual(items.map(function (it) { return new URL(it.magnet).searchParams.getAll('tr').includes('udp://opentor.net:6969') }), [true, true, false])
   assert.deepEqual((await torrents('tt0118767')).map(function (it) { return it.title }), ['Брат / Brother (1997) BDRip 1080p & Co RUS'])
   rutorFails = true
   assert.deepEqual((await torrents('tt1409069')).map(function (it) { return it.source }), ['rarbg'])

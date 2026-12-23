@@ -187,7 +187,7 @@ decisions and rollback: `ADR.md`.
   torrents of the title that the search misses (e.g. releases named in Spanish) are added with their last known seeds. Eight-second upstream
   timeout; artwork errors preserve titles, torrent errors are 502. No client-supplied upstream URLs.
   A Cyrillic original title also searches Rutor (`rutor.mjs`, HTML page, fixed host): exact title + year, video releases only,
-  `source: 'rutor'` and ` RUS` appended to the name so every client's language rules read it. 502 only when RarBg fails and Rutor adds nothing.
+  `source: 'rutor'` and ` RUS` appended to the name so every client's language rules read it; its magnets add Rutor's tracker. 502 only when RarBg fails and Rutor adds nothing.
 
 ## Torrent probes (verified tracks)
 - Plan, decisions, usage: `TORRENT-PROBE-PLAN.md`. CLI `torrent-probe.mjs` (`scan`, `catalog`, `probe`, `merge`),
