@@ -11,10 +11,10 @@ import { AudioControls } from './AudioControls.jsx'
 // start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
 // audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
 // by AudioControls once the video lists its tracks (audioTracks: the probed ones).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, subtitleTitle, audio, audioTracks, nextEpisode, onNext, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, subtitleTitle, audio, audioTracks, direct, nextEpisode, onNext, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
-  var [fullscreen, setFullscreen] = useState(false)
+  var [fullscreen, setFullscreen] = useState(!!direct)
   var [controlsHidden, setControlsHidden] = useState(false)
   var controlsTimer = useRef(null), wasHidden = useRef(false), resumePosition = useRef(start)
   var tv = document.documentElement.classList.contains('tv')
@@ -22,6 +22,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
   var [usingHls, setUsingHls] = useState(false), [selectedAudio, setSelectedAudio] = useState(audio || 0)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
+  var [failed, setFailed] = useState(false), [waiting, setWaiting] = useState(false)
   var [ended, setEnded] = useState(false), [nextBusy, setNextBusy] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0), hls = useRef('')
   function report () {
@@ -37,12 +38,35 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     document.querySelector('#vnext').focus()
   }, [ended, playingUrl, nextEpisode, nextBusy])
   useDialogFocus(initialUrl ? (tv ? '#vpause' : '#player') : '#vurl', '#vopen')
+  useEffect(function () {
+    if (failed && !controlsHidden) document.querySelector('#vretry').focus()
+  }, [failed, controlsHidden])
+  function failPlayback (error) {
+    if (error && error.name === 'AbortError') { // pausing while loading rejects play(): not a failure
+      if (videoRef.current.paused) { setStatus(''); setWaiting(false) }
+      return
+    }
+    var code = videoRef.current.error && videoRef.current.error.code
+    setFailed(true)
+    setWaiting(false)
+    setStatus(error && error.name === 'NotAllowedError' ? 'La reproducción automática está bloqueada. Pulsa «Reintentar vídeo» para iniciar.'
+      : code === 2 ? 'Se ha interrumpido la conexión. Comprueba tu conexión y pulsa «Reintentar vídeo».'
+      : code === 3 || code === 4 ? 'No se pudo reproducir este formato de vídeo. Prueba otra fuente compatible o ábrelo en VLC si está disponible.'
+      : 'No se pudo cargar el vídeo. Puedes reintentarlo o probar otra fuente compatible.')
+  }
+  function retryPlayback () {
+    var video = videoRef.current
+    report()
+    if (isFinite(video.currentTime) && video.currentTime > 0) resumePosition.current = video.currentTime
+    play(playingUrl)
+  }
   function togglePlayback () {
     var video = videoRef.current
     if (!video.getAttribute('src')) return
     if (!video.paused) { video.pause(); return }
     var result = video.play()
-    if (result && result.catch) result.catch(function () { setStatus('No se pudo continuar la reproducción.') })
+    var version = request.current
+    if (result && result.catch) result.catch(function (error) { if (version === request.current) failPlayback(error) })
   }
   function seek (seconds) {
     var video = videoRef.current
@@ -58,7 +82,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   function showControls () {
     clearTimeout(controlsTimer.current)
     setControlsHidden(false)
-    if (fullscreen && !videoRef.current.paused) controlsTimer.current = setTimeout(function () {
+    if (fullscreen && !failed && !waiting && !videoRef.current.paused) controlsTimer.current = setTimeout(function () {
       if (document.querySelector('#selectdlg')) { showControls(); return }
       setControlsHidden(true)
       videoRef.current.focus()
@@ -67,7 +91,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   useEffect(function () {
     showControls()
     return function () { clearTimeout(controlsTimer.current) }
-  }, [fullscreen, paused])
+  }, [fullscreen, paused, failed, waiting])
   useLayoutEffect(function () {
     if (!controlsHidden && wasHidden.current && document.activeElement === videoRef.current) document.querySelector(fullscreen ? '#vpause' : '#vfullscreen').focus()
     wasHidden.current = controlsHidden
@@ -83,7 +107,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   }
   function submit (event) {
     event.preventDefault()
-    if (adding) return
+    if (adding || direct) return
     var link = value.trim()
     if (!/^magnet:/i.test(link)) return play(value)
     setAdding(true)
@@ -102,26 +126,29 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
     try { url = mediaUrl(value, location.href) } catch (error) { setStatus(error.message); return }
     var video = videoRef.current, version = ++request.current
     report()
+    if (value !== playingUrl && value !== initialUrl) resumePosition.current = 0
     var stayPaused = preserve && video.paused
     if (preserve && isFinite(video.currentTime) && video.currentTime > 0) resumePosition.current = video.currentTime
     tracked.current = value === initialUrl
     setPlayingUrl(value)
     lastReport.current = Date.now() // first periodic save after 15 s, never before the resume seek
     setStatus('Cargando vídeo…')
+    setFailed(false)
+    setWaiting(true)
     setUsingHls(!!(tracked.current && hls.current))
     video.src = tracked.current && hls.current || url
     video.addEventListener('loadedmetadata', function () {
       if (version !== request.current) return
-      if (tracked.current && resumePosition.current > 0 && resumePosition.current < video.duration) video.currentTime = resumePosition.current
+      if (resumePosition.current > 0 && resumePosition.current < video.duration) video.currentTime = resumePosition.current
       resumePosition.current = 0
-      if (stayPaused) setStatus('')
+      if (stayPaused) { setStatus(''); setWaiting(false) }
     }, { once: true })
     if (!preserve) document.querySelector(tv ? '#vpause' : '#player').focus()
     if (stayPaused) return
     var result = video.play()
     if (result && result.catch) result.catch(function (error) {
       if (version !== request.current) return
-      setStatus(error.name === 'NotAllowedError' ? 'Pulsa Reproducir en los controles del vídeo.' : 'No se pudo reproducir. Revisa la URL y los formatos compatibles con tu TV.')
+      failPlayback(error)
     })
   }
   useEffect(function () {
@@ -145,17 +172,20 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   return <section id="vdlg" className={'open' + (fullscreen ? ' player-fullscreen' : '') + (fullscreen && controlsHidden ? ' player-controls-hidden' : '')} onKeyDownCapture={wakeControls} onMouseMove={showControls} onClickCapture={wakeControls} role="dialog" aria-modal="true" aria-labelledby="vheading">
     <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
+      {!direct && <>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
       <Input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
       {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
+      </>}
       <div className="row">
-        <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>
+        {!direct && <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>}
         <Button id="vpause" variant="icon" disabled={!playingUrl || adding} aria-label={paused ? 'Continuar reproducción' : 'Pausar reproducción'} title={paused ? 'Continuar' : 'Pausar'} onClick={togglePlayback}>
           <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{paused ? icons.play : icons.pause}</svg>
         </Button>
         <Button disabled={!playingUrl || adding} aria-label="Retroceder 10 segundos" onClick={function () { seek(-10) }}><span aria-hidden="true">↶</span> 10 s</Button>
         <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
         <Button id="vrestart" disabled={!playingUrl || adding} onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Reiniciar</Button>
+        {failed && <Button id="vretry" variant="primary" onClick={retryPlayback}>Reintentar vídeo</Button>}
         <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
         {ended && playingUrl === initialUrl && nextEpisode && <Button id="vnext" variant="primary" disabled={nextBusy} onClick={function () {
           setNextBusy(true)
@@ -169,11 +199,12 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
         <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       </div>
       <video id="player" ref={videoRef} controls={!tv && !fullscreen} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
-        onPlay={function () { setPaused(false); setEnded(false) }} onPlaying={function () { setStatus('') }}
+        onPlay={function () { setPaused(false); setEnded(false) }} onPlaying={function () { setStatus(''); setFailed(false); setWaiting(false) }}
+        onWaiting={function () { if (!failed) { setStatus('Esperando datos del vídeo… La reproducción continuará cuando estén disponibles.'); setWaiting(true) } }}
         onPause={function () { setPaused(true); report() }} onEnded={function () { setPaused(true); setEnded(true); report() }}
         onTimeUpdate={function () { if (Date.now() - lastReport.current >= 15000) report() }} onError={function () {
           if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl, true); return } // HLS refused (e.g. AVI): direct stream
-          if (videoRef.current.getAttribute('src')) setStatus('No se pudo cargar el vídeo. Revisa la URL, la conexión y los formatos compatibles con tu TV.')
+          if (videoRef.current.getAttribute('src')) failPlayback()
         }} />
       {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
         if (index === selectedAudio || !subtitles || !hls.current) return

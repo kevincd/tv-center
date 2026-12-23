@@ -239,6 +239,17 @@ function progressItem (p, lists) {
   return saved.filter(function (it) { return it.id.toLowerCase() === p.id })[0] ||
     { id: p.id, title: file, description: '', magnet: magnetFor(p.id, file), seeds: 0 }
 }
+function favoriteItems (titles, releases) {
+  if (titles === null) return releases
+  var seen = new Set()
+  return titles.concat(releases).filter(function (item) {
+    var id = /^tt\d{5,12}$/.test(item.id) ? item.id : item.imdb || item.id.toLowerCase()
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  }).sort(function (a, b) { return (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) })
+}
+
 // Completed episodes suggest only a catalog successor; unavailable metadata keeps a manual way forward.
 function continueItems (progress, lists, metadata) {
   var latest = {}
@@ -263,4 +274,4 @@ function continueItems (progress, lists, metadata) {
   }).filter(Boolean).slice(0, 6)
 }
 
-export { continueItems, progressItem, fmtSize, magnetFor, keep, titleOf, metadataFor, posterFor, libraryItem, searchTorrents }
+export { favoriteItems, continueItems, progressItem, fmtSize, magnetFor, keep, titleOf, metadataFor, posterFor, libraryItem, searchTorrents }

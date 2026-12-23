@@ -143,9 +143,17 @@ Business rules:
 - The selected profile is remembered per backend in `localStorage['tv-center-profile:' + apiBase]`;
   on load it is reselected if it still exists, otherwise the first profile.
 - The profile panel shows the first 8 ID characters for each alias. Mi lista opens Favoritos.
+- `titles` loads IMDb favorites independently from legacy `lists`. `favoriteItems` merges them for display/counts,
+  preferring snapshots and deduplicating known IMDb identities while retaining unmatched releases. Catalog
+  + Mi lista does not require sources or episodes; it uses bodyless PUT/DELETE on `/profiles/:id/titles/:imdb`.
+  New title cards reopen their snapshot if detail loading fails. Known legacy favorites open the title drawer
+  on supported APIs, falling back to their torrent dialog if details fail. Older APIs retain legacy lists,
+  disable title saving and offer Reintentar Mi lista. Undo restores removed title/release memberships via
+  their separate routes; partial failures are retryable. Profile versions guard late loads/mutations/Undo.
+  `favorites-check.cjs` runs disposable real-API browser QA without production access.
 - `#view` shows a list instead of the catalog; list options are disabled until `lists` loads and show counts.
 - Without `API_BASE` the status reads `Listas no disponibles…` and the catalog still works.
-- Library: adding a title stores the torrent plus its resolved poster, clean name and year, size, the source
+- Library: saving a release stores the torrent plus its resolved poster, clean name and year, size, the source
   and language it was found with, and the save date. List cards show the saved poster and name without
   resolving them again.
 - Watch progress is saved per profile and TorrServer file while playing from Descargas (needs a selected
@@ -234,6 +242,8 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   then `onDownload` opens the existing download file picker. Closing the player ignores late responses.
 - Props: `initialUrl`, `start` (resume seconds, applied on `loadedmetadata`), `onProgress(position, duration)`,
   optional `subtitles: { base, hash, file }` supplied only when playing a file from Descargas.
+  `direct` is true for tracked files: start fullscreen and omit URL editing in fullscreen and compact views.
+  Back restores compact playback before closing. Manual URL/magnet entry and `?play=` keep the existing form.
   App passes `player.target = { hash, file, path }` only for DownloadDialog plays; `?play=` and typed URLs
   are not tracked, and typing another URL in the dialog stops tracking.
 - Progress reports: on pause, on end, on close (before the source is cleared), on switching URL and every 15 s
@@ -249,6 +259,12 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   (e.g. `/media/x.mp4` on the Pi); an HTTPS page rejects HTTP media.
 - `PlayerDialog` sets `video.src`, calls `play()` and shows Spanish errors (autoplay blocked, format not
   supported). On close it pauses, removes `src` and calls `load()` to end the HTTP connection.
+  Waiting for data shows an explicit status; waiting/failure keeps controls visible. A media/play failure
+  focuses `#vretry`, which reloads the same stream and resumes its position (including pending seeks),
+  retaining tracking, subtitles and series context. Manual URL retry ignores unsent input; submitting
+  a different URL starts at zero and remains untracked. Network/format/autoplay errors have distinct
+  messages. Late metadata/play rejections after close are ignored. No automatic retry or source switch.
+  `entry-check.cjs` and `series-check.cjs` simulate these flows, including HLS-to-direct fallback.
 - `#vfullscreen` expands the player to the app viewport with controls/subtitles overlaid; Back first
   restores the compact view (an open subtitle selector keeps priority). No native Fullscreen API required.
   `#vrestart` seeks to zero, cancels any pending resume seek, reports progress and resumes playback;
@@ -380,6 +396,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
 - Destacados (`components/Featured.jsx`, `#featured`): first 20 of `GET /api/media/featured` (`featuredPath(type)`) for
   the current type; only in the catalog view, IMDb source and no search; errors hide the row.
 - Default "Orden" is Populares (API order); Mejor valoradas / Más recientes / A–Z and genres act on the loaded pages.
+  Catalog and phone filter sheet explain that scope. Cargar más remains available when the loaded page has no
+  visible matches. After paging, focus uses the IDs of newly visible titles, respecting genre filters and sorting;
+  if the final page still has no match, focus returns to Limpiar filtros.
   Genre chips come from the API's Spanish names (`apiGenres` in `filters.js` maps them to `genero=` keys); Cinemeta is
   only asked for legacy titles without `genres`.
 - `TitleCard` renders trusted type and backend artwork without client metadata queries.
@@ -393,7 +412,7 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   specials and dated future releases. The drawer initially offers Empezar, Continuar or Volver a empezar from
   existing title progress; explicit episode choices take priority. Changing season selects its first episode.
   Reopening a series resumes the same eligible source when available; switching releases does not transfer position.
-  Lists/downloads still receive infohash items.
+  Torrent list/download routes still receive infohash items; title favorites use the separate IMDb route.
 - Attribution (`components/Credits.jsx`, catalog footer with the IMDb source): official TMDB logo (inline SVG) plus the
   required TMDB notice, IMDb and OMDb credit. Keep it when touching the footer (TMDB/OMDb terms).
 - Route: opening pushes `?titulo=<imdb>` (state `{ drawer: true }`); ✕/Escape/backdrop go back, Back closes it; a shared
@@ -434,7 +453,9 @@ File: `src/styles.css` (imports `src/styles/tokens.css` and `fonts.css`, bundled
   cache and shared pending queries. Closing cancels the waiter; errors retry.
   No add/save/preload/play/rem during inspection. MatriX.152 zero-piece gate and
   positive playback control passed (ADR); real TV acceptance remains pending.
-- + Mi lista / Marcar como visto toggle the saved entry with this IMDb id, else save the recommended release.
+- + Mi lista toggles the title independently of releases. Marcar como visto still toggles a saved release
+  with this IMDb id, else the recommendation. Stored releases are merged/deduplicated into the drawer's
+  sources so saved magnets remain usable if the live index fails or omits them.
   Episode states (✓ Visto / N %) come from progress on this title's torrents (sources or saved entries) by SxxEyy.
 - `#mdlg` uses `useDialogFocus('#mclose', '.card, #q')`, participates in `remoteKey` and App's close mapping (`closeMedia`).
 - Typing a search returns to the catalog. Escape clears it. The seed threshold applies to direct sources and to the

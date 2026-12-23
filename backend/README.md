@@ -55,9 +55,10 @@ Reverse export for an offline/frozen SQLite database:
 node scripts/migrate-pi.mjs export /tmp/tv-center-new.sqlite /tmp/tv-center-rollback.sql
 ```
 
-The output replaces the five application tables in an already migrated D1
-database (after `0005` this needs `npm run migrate:remote` first; a synced catalog
-of ~67k titles exceeds D1 Free's 100k daily writes, so trim `media` before a rollback import). Freeze both writers, retain backups, inspect the SQL and check Free
+The output replaces the application tables in an already migrated D1 database,
+including `title_favorites` when present. Apply the source schema migrations
+(including `0007` for title favorites) before a future authorized import; a synced catalog
+of ~67k titles exceeds D1 Free's 100k daily writes, so trim `media` before a rollback import. Freeze both writers, retain backups, inspect the SQL and check Free
 write quota before an authorized remote import. Counts alone do not prove parity.
 Do not switch to stale D1 after local writes. No tool automatically deploys,
 deletes data or enables a paid plan.
@@ -73,8 +74,8 @@ read-only after cutover. Its daily Free quotas still apply while it exists.
 ## API contract
 
 All responses are JSON with `Cache-Control: no-store`; errors are
-`{ "error": "Spanish message" }`. Writes require `Content-Type: application/json`;
-request bodies are limited to 8 KiB. No cookies or account passwords are used.
+`{ "error": "Spanish message" }`. Writes with a JSON body require `Content-Type: application/json`;
+JSON bodies are limited to 8 KiB. Title-favorite PUT is bodyless. No cookies or account passwords are used.
 
 | Method | Path | Body / response |
 | --- | --- | --- |
@@ -84,6 +85,9 @@ request bodies are limited to 8 KiB. No cookies or account passwords are used.
 | GET | `/api/profiles/:id/lists` | `{ lists: { favorites: [], downloaded: [], wishlist: [] } }` |
 | PUT | `/api/profiles/:id/lists/:list/:infohash` | Torrent metadata; adds/updates one entry idempotently |
 | DELETE | `/api/profiles/:id/lists/:list/:infohash` | Removes one entry idempotently |
+| GET | `/api/profiles/:id/titles` | `{ items: [media snapshot + savedAt] }` |
+| PUT | `/api/profiles/:id/titles/:imdb` | No body; canonical stored title → `{ ok: true, item }` |
+| DELETE | `/api/profiles/:id/titles/:imdb` | Removes the title and matching legacy favorites atomically; retains other lists/progress |
 | GET | `/api/profiles/:id/progress` | `{ progress: [{ id, file, path, position, duration, finished, updatedAt }] }` newest first |
 | PUT | `/api/profiles/:id/progress/:infohash/:file` | `{ path, position, duration }` in seconds; upserts one file's watch time |
 | GET | `/api/rarbg?q=…` | The RarBg search proxied when the browser's DNS blocks it; only `category`, `sort`, `limit`, `q`, `language`, `min_seeders` are forwarded |

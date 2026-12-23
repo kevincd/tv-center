@@ -59,6 +59,12 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
   `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.
+- **Title favorites**: `GET /api/profiles/:id/titles` → `{ items: [Media item + savedAt] }`;
+  bodyless `PUT /api/profiles/:id/titles/:imdb` saves a canonical stored-media snapshot and returns `{ ok, item }`.
+  `DELETE` removes that membership and matching legacy favorites atomically, retaining other lists/progress.
+  Stored separately in `title_favorites` (0007); legacy torrent list/progress payloads never receive IMDb items.
+  Frontend `titles` state and `favoriteItems` merge known IMDb identities for Mi lista. Older clients see only
+  their legacy releases; older APIs disable title saving without replacing it with a torrent save.
 - **Languages** `backend/languages.mjs`: `{ <RarBg language key>: { label, query, wiki, prefer?, include?, exclude? } }`.
   Served by `GET /api/languages` and bundled into the frontend as the offline default; the key is the `#lang`
   value and The RarBg `language` parameter. Adding or changing a language means editing only this file,

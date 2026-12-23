@@ -69,6 +69,18 @@ decisions and rollback: `ADR.md`.
 - Business rule: entries keep title and magnet so they can be opened when a source no longer returns them.
   "Descargados" is a manual mark.
 
+## Title favorites
+- `GET /api/profiles/:uuid/titles` returns `{ items }` with canonical media fields and savedAt.
+- Bodyless `PUT /api/profiles/:uuid/titles/:imdb` validates `tt\d{5,12}`, reads the stored media row,
+  snapshots `mediaCard` without OMDb/upstream access, and returns `{ ok: true, item }`. Supplied body data is rejected.
+- `DELETE` uses D1 `batch` (a synchronous atomic transaction in the SQLite adapter) to remove the title row
+  and only that profile's legacy favorites whose JSON IMDb matches. Other lists/progress are untouched.
+  Missing profile/title on PUT is 404; DELETE is idempotent. Standard CORS/method/READ_ONLY handling applies.
+- Migration `0007_title_favorites.sql` is additive. `title_favorites(profile_id, imdb, item_json, created_at)`
+  has profile FK/cascade and a composite key. Upserts retain savedAt; canonical snapshots survive detail failures.
+  Catalog pruning protects these IDs. Import/export includes this table and accepts older exports without it.
+  No automatic conversion/deletion of legacy entries. New title-only saves require a newer frontend.
+
 ## Progress (watch time)
 - `GET /api/profiles/:uuid/progress` → `{ progress: [{ id, file, path, position, duration, finished, updatedAt }] }`,
   newest first.
@@ -146,7 +158,8 @@ decisions and rollback: `ADR.md`.
   ask for 250 releases, but sources may return fewer. This is the requested exception to the existing single `data.mjs` repository.
 - `0004_media.sql` is additive. `scripts/import-imdb.mjs` streams official basics/ratings gzip
   files offline and merges the 20k most-voted eligible titles. No imported data in git.
-- IMDb IDs identify media, infohashes identify torrent releases: never send a media item to list/download APIs.
+- IMDb IDs identify media, infohashes identify torrent releases: media snapshots use the title-favorites route,
+  never legacy torrent list/download APIs.
 - Plan/recovery: `MEDIA-PLAN.md`. Import commands, subset and quota caveats: `README.md`.
 - Daily-synced catalog (TMDB + IMDb + OMDb). Plan, decisions and next phase: `CATALOG-SYNC-PLAN.md`;
   measurements and provider terms: `DATA-STUDY.md`.

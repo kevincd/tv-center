@@ -22,6 +22,8 @@ function card(row) {
   return item
 }
 
+export { card as mediaCard }
+
 function paged(rows, page) {
   return { items: rows.slice(0, pageSize).map(card), next: rows.length > pageSize ? page + 1 : null }
 }

@@ -210,9 +210,12 @@ test('prune removes expired and least popular rows but never titles saved in lis
   insert(db.sqlite, 'tt0000002', { tmdb_id: 2, updated_at: '2026-01-01T00:00:00.000Z' }) // expired
   insert(db.sqlite, 'tt0000003', { tmdb_id: 3, updated_at: '2026-12-01T00:00:00.000Z' })
   insert(db.sqlite, 'tt0000004') // legacy IMDb row
+  insert(db.sqlite, 'tt0000005', { tmdb_id: 5, updated_at: '2026-01-01T00:00:00.000Z' })
+  db.sqlite.prepare('INSERT INTO title_favorites (profile_id, imdb, item_json) VALUES (?, ?, ?)').run(profile, 'tt0000005', '{"id":"tt0000005"}')
   var result = await db.run('prune')
   assert.deepEqual([result.ok, result.expired, result.trimmed], [true, 1, 0])
   assert.ok(db.media('tt0000001'))
+  assert.ok(db.media('tt0000005'))
   assert.equal(db.media('tt0000002'), undefined)
   for (var i = 10; i < 400; i++) insert(db.sqlite, 'tt' + String(i).padStart(7, '0'), { popularity: i, overview: 'x'.repeat(1000) })
   var trimmed = await db.run('prune', {}) // default cap: nothing to trim
@@ -227,6 +230,8 @@ test('prune removes expired and least popular rows but never titles saved in lis
   assert.equal(db.media('tt0000010'), undefined) // least popular first
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM progress').get().n, 1)
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM list_items').get().n, 2)
+  assert.ok(db.media('tt0000005'))
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM title_favorites').get().n, 1)
 })
 
 test('the export keeps only the top N while streaming, and ratings commit in batches of 5,000', async function (t) {

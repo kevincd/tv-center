@@ -19,6 +19,7 @@ export function migrate(sqlite) {
 
 export function openDatabase(path) {
   var sqlite = new DatabaseSync(path, { timeout: 5000 })
+  var executions = new WeakMap()
   try {
     sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL')
     migrate(sqlite)
@@ -28,12 +29,22 @@ export function openDatabase(path) {
     DB: {
       prepare(sql) {
         var statement = sqlite.prepare(sql), args = []
-        return {
+        var prepared = {
           bind(...values) { args = values; return this },
           async all() { return { results: statement.all(...args) } },
           async first() { return statement.get(...args) || null },
           async run() { return statement.run(...args) }
         }
+        executions.set(prepared, function () { return statement.run(...args) })
+        return prepared
+      },
+      async batch(statements) {
+        sqlite.exec('BEGIN IMMEDIATE')
+        try {
+          var results = statements.map(function (statement) { return executions.get(statement)() })
+          sqlite.exec('COMMIT')
+          return results
+        } catch (error) { sqlite.exec('ROLLBACK'); throw error }
       }
     },
     close() { sqlite.close() }

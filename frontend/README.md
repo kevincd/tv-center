@@ -125,6 +125,25 @@ choose the file explicitly. Subtitle selection remains available through the exi
 Opening a title shows aggregate quality/language badges only when one release supplies both tags.
 The web URL keeps `tipo`, `genero`, `idioma`, `calidad`, `orden` and `q` for sharing and Back navigation.
 **Mi lista** opens **Favoritos**. All three profile lists are available under **Ajustes y fuentes → Ver**.
+With an updated API, + Mi lista saves the movie or series itself, even without a
+playable source or selected episode. Reopening retains its title context and stored
+metadata. Existing saved magnets remain available; known IMDb entries appear once.
+Quitar removes the title's favorites and Deshacer restores them, including saved
+releases. Older APIs keep legacy lists available and disable title saving until
+support is available. The installed TV app needs its own future update to see
+title-only favorites. No deployment happens as part of local development.
+
+During playback, waiting for data keeps the controls visible and shows a status.
+A playback failure offers Reintentar vídeo, which reloads the same stream at the
+current position while keeping its episode and subtitles. Errors distinguish a
+connection interruption, unsupported format and blocked autoplay. A different
+video URL starts at zero; retrying does not submit unfinished URL edits. Retrying
+cannot make an unsupported codec playable; choose another source or use VLC on a
+supported device when needed.
+
+Optional real-API browser check: `node frontend/favorites-check.cjs /path/to/puppeteer-core`
+from the repository root. It uses disposable loopback HTTP/SQLite services and
+blocks external requests; it does not use a production API or TorrServer.
 
 Select a media poster, choose a release, then use the existing
 list, copy-magnet or TorrServer download controls. The releases dialog supports

@@ -50,7 +50,7 @@ function note (row, key, minSeeds, switchable) {
     supply(row, minSeeds) === 2 ? '' : row.item.seeds < minSeeds ? 'pocas seeds' : 'pocas seeds para su tamaño'].filter(Boolean).join(' · ')
 }
 
-export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, busy, progress, files, server, onReleases, onPlay, onToggle, onSelect, onClose }) {
+export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, favorite, favoritesReady, favoriteStatus, onRetryFavorites, busy, progress, files, server, onReleases, onPlay, onToggle, onSelect, onClose }) {
   var [items, setItems] = useState([]), [status, setStatus] = useState(''), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0)
   var [meta, setMeta] = useState(null), [selected, setEpisode] = useState(item.episode || null)
   var [audio, setAudio] = useState(''), [picked, setPicked] = useState({ '4k': '4K', '1080p': '1080p', '720p': '720p' }[quality] || '')
@@ -91,7 +91,15 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
     return function () { active = false }
   }, [item.id, attempt])
 
-  var hashes = items.map(function (it) { return it.id.toLowerCase() }).concat(lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }).map(function (entry) { return entry.id.toLowerCase() }) : [])
+  var savedReleases = lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist).filter(function (entry) { return entry.imdb === item.id }) : []
+  var known = new Set(items.map(function (it) { return it.id.toLowerCase() }))
+  var available = items.concat(savedReleases.filter(function (entry) {
+    var hash = entry.id.toLowerCase()
+    if (known.has(hash)) return false
+    known.add(hash)
+    return true
+  }))
+  var hashes = available.map(function (it) { return it.id.toLowerCase() })
   var titleProgress = progress.filter(function (p) { return hashes.includes(p.id) })
   var videos = seriesEpisodes(meta && meta.type === 'series' ? meta.videos : [])
   var suggested = seriesStart(videos, titleProgress), episode = selected || suggested || videos[0] || null
@@ -104,7 +112,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   // Grouped like a streaming platform: one audio option per language, the app picks the torrent.
   // Sources this device cannot decode are left out: video always, audio unless the server's HLS converts it.
   var switches = switchesAudio(), switchable = converts || switches
-  var playable = items.filter(function (it) { return videoPlayable(it, canPlay) && (converts || audioPlayable(it, canPlay, switches)) }), unplayable = items.length - playable.length
+  var playable = available.filter(function (it) { return videoPlayable(it, canPlay) && (converts || audioPlayable(it, canPlay, switches)) }), unplayable = available.length - playable.length
   var rows = rankSources(playable, { lang: 'all', canPlay: switches && !converts ? canPlay : null, languages: languages, quality: '', minSeeds: minSeeds, type: item.type, files: files, season: episode && episode.season, episode: episode && episode.episode }).rows
   var options = audioOptions(rows), key = audio || lang
   var option = options.filter(function (o) { return o.key === key })[0]
@@ -122,7 +130,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
   }
   var listed = sortSources(rows, key, minSeeds, switchable)
   function saved (name) { return lists && lists[name].filter(function (entry) { return entry.imdb === item.id })[0] }
-  var favorite = saved('favorites'), seen = saved('downloaded')
+  var seen = saved('downloaded')
   var seasons = videos.map(function (v) { return v.season }).filter(function (s, i, all) { return all.indexOf(s) === i }).sort(function (a, b) { return a - b })
   var runtime = duration(meta && meta.runtime)
   var label = item.type === 'series' ? 'Serie' : 'Película'
@@ -154,7 +162,7 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
           <Button variant="primary" className="drawer-play" disabled={!best} onClick={function () { play(best.item) }}>
             <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.play}</svg>{action}{episode ? ' · ' + episodeLabel(episode) : ''}
           </Button>
-          <Button aria-pressed={!!favorite} disabled={!lists || busy || (!favorite && !best)} onClick={function () { toggle('favorites', favorite || best.item) }}>
+          <Button id="mfavorite" aria-pressed={!!favorite} disabled={!lists || busy || !favoritesReady} onClick={function () { toggle('favorites', detail) }}>
             {favorite ? '✓ En mi lista' : '+ Mi lista'}
           </Button>
           <Button aria-pressed={!!seen} disabled={!lists || busy || (!seen && !best)} onClick={function () { toggle('downloaded', seen || best.item) }}>
@@ -174,7 +182,8 @@ export function TitleDrawer ({ item, lang, languages, quality, minSeeds, lists, 
             {qualities.map(function (q) { return <option key={q} value={q}>{q}</option> })}
           </Select></label>
         </div>}
-        <p role="status" className="drawer-status">{message || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente elegida.' : '')}</p>
+        <p role="status" className="drawer-status">{message || favoriteStatus || (!lists ? 'Selecciona un usuario para guardar en tus listas.' : item.markingSeen ? 'Pulsa «Marcar como visto» para guardar la fuente elegida.' : '')}</p>
+        {favoriteStatus && lists && <Button disabled={busy} onClick={onRetryFavorites}>Reintentar Mi lista</Button>}
         {(detail.overview || (meta && meta.description)) && <p className="drawer-synopsis">{detail.overview || meta.description}</p>}
         <p className="drawer-meta">
           {item.rating > 0 && <strong>★ {item.rating.toFixed(1)}</strong>}

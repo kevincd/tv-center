@@ -78,3 +78,23 @@ test('exports a consistent app-only replacement snapshot that round trips into e
   assert.ok(!readFileSync(exported, 'utf8').includes('_cf_KV'))
   db.close()
 })
+
+test('title favorites and their timestamps survive export/import while older exports remain accepted', async function (t) {
+  var f = fixture(t)
+  await importDatabase(f.input, f.output)
+  var db = new DatabaseSync(f.output)
+  db.prepare('INSERT INTO title_favorites VALUES (?, ?, ?, ?)').run('p1', 'tt0133093', '{"id":"tt0133093","title":"Matrix"}', '2026-01-01T00:00:00Z')
+  db.close()
+  var exported = join(f.dir, 'new.sql'), restored = join(f.dir, 'restored.sqlite')
+  exportDatabase(f.output, exported)
+  assert.ok(readFileSync(exported, 'utf8').includes('INSERT INTO title_favorites'))
+  // App-only rollback SQL is applied to an already migrated schema.
+  var complete = join(f.dir, 'complete.sql')
+  var schema = f.schema + ['0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql'].map(function (file) { return readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8') }).join('\n')
+  writeFileSync(complete, schema + '\n' + readFileSync(exported, 'utf8'))
+  await importDatabase(complete, restored)
+  db = new DatabaseSync(restored)
+  assert.deepEqual({ ...db.prepare('SELECT * FROM title_favorites').get() }, { profile_id: 'p1', imdb: 'tt0133093', item_json: '{"id":"tt0133093","title":"Matrix"}', created_at: '2026-01-01T00:00:00Z' })
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  db.close()
+})

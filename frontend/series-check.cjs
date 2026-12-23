@@ -2,6 +2,7 @@
 // Every API, metadata and TorrServer request is intercepted; media events are simulated.
 const { launch } = require(process.argv[2] || 'puppeteer-core')
 const assert = require('node:assert/strict')
+const preview = process.argv[3] || 'http://127.0.0.1:8000'
 
 const title = { id: 'tt1234567', title: 'Serie de prueba', type: 'series', year: 2020, rating: 8, genres: ['Drama'], overview: 'Una serie para comprobar el inicio, la continuación y el cambio de temporada.' }
 const videos = [{ season: 1, episode: 1 }, { season: 1, episode: 2 }, { season: 2, episode: 1 }, { season: 2, episode: 2, released: '2999-01-01' }]
@@ -34,27 +35,39 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       page.on('pageerror', e => errors.push(e.message))
       await page.evaluateOnNewDocument(() => {
         localStorage.clear()
+        window.mediaTest = { loads: [], hold: false, pending: [], reject: '' }
         const proto = HTMLMediaElement.prototype
         Object.defineProperties(proto, {
           duration: { get() { return 600 } },
           currentTime: { get() { return this._position || 0 }, set(v) { this._position = v } },
           paused: { get() { return this._paused !== false } },
-          src: { get() { return this._src || '' }, set(v) { this._src = v; queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata'))) } }
+          error: { get() { return this._error || null } },
+          src: { get() { return this._src || '' }, set(v) {
+            this._src = v; this._position = 0; this._error = null; window.mediaTest.loads.push(v)
+            const ready = () => this.dispatchEvent(new Event('loadedmetadata'))
+            if (window.mediaTest.hold) window.mediaTest.pending.push(ready)
+            else queueMicrotask(ready)
+          } }
         })
         const getAttribute = Element.prototype.getAttribute
         proto.getAttribute = function (name) { return name === 'src' ? this._src || null : getAttribute.call(this, name) }
         proto.removeAttribute = function (name) { if (name === 'src') this._src = ''; else Element.prototype.removeAttribute.call(this, name) }
         proto.canPlayType = type => type.includes('mpegurl') ? '' : 'probably'
-        proto.play = function () { this._paused = false; this.dispatchEvent(new Event('play')); this.dispatchEvent(new Event('playing')); return Promise.resolve() }
+        proto.play = function () {
+          if (window.mediaTest.reject) return Promise.reject(Object.assign(new Error('Simulated playback failure'), { name: window.mediaTest.reject }))
+          this._paused = false; this.dispatchEvent(new Event('play')); this.dispatchEvent(new Event('playing')); return Promise.resolve()
+        }
         proto.pause = function () { this._paused = true; this.dispatchEvent(new Event('pause')) }
         proto.load = function () {}
       })
+      if (mode === 'hls') await page.evaluateOnNewDocument(() => { HTMLMediaElement.prototype.canPlayType = () => 'probably' })
       await page.setRequestInterception(true)
       page.on('request', request => {
         const url = new URL(request.url()), path = url.pathname
         const json = data => request.respond({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(data) })
         if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' } })
         if (path === '/api/profiles') return json({ profiles: [{ id: 'test', name: 'Pruebas' }, { id: 'second', name: 'Segundo' }] })
+        if (path.endsWith('/titles')) return json({ items: [] })
         if (path.endsWith('/lists')) return json({ lists: { favorites: path.includes('/second/') ? [] : saved, downloaded: [], wishlist: [] } })
         if (path.endsWith('/progress')) return json({ progress: path.includes('/second/') ? [] : home ? progress : mode === 'resume' || mode === 'alternate' || mode === 'finale' ? [{ id: sources[1].id, file: 7, path: 'Serie.S01E02.mp4', position: 120, duration: 600, finished: mode === 'finale' }] : [] })
         if (path.startsWith('/api/profiles/') && request.method() !== 'GET') { requests.push({ path, method: request.method(), data: request.postData() ? JSON.parse(request.postData()) : null }); return json({}) }
@@ -63,6 +76,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         if (path.startsWith('/api/media')) return json({ items: [title] })
         if (path.startsWith('/api/')) return json({ sources: [] })
         if (url.hostname === 'v3-cinemeta.strem.io') {
+          if (path.includes('/search=')) return json({ metas: [] })
           requests.push({ path, method: 'GET' })
           const meta = mode === 'home-overflow' ? { ...title, id: path.match(/tt\d+/)[0], name: title.title, videos: [{ season: 1, episode: 1 }] } : { ...title, name: title.title, videos }
           const respond = () => json({ meta: path.includes('/series/') && mode !== 'home-no-meta' ? meta : null })
@@ -81,11 +95,12 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
           const source = sources.find(s => s.id === url.searchParams.get('link'))
           return json({ hash: source.id, file_stats: [{ id: 7, path: mode === 'mismatch' ? 'Other.S09E09.mp4' : 'Serie.' + source.token + '.mp4', length: 1024 }] })
         }
+        if (path === '/torrent/gst/echo') return json({ gstreamer: { works: true } })
         if (path.startsWith('/torrent/subs/')) return json([])
-        if (url.host === '127.0.0.1:8000' && (path === '/' || path.startsWith('/assets/') || path.startsWith('/config/'))) return request.continue()
+        if (url.host === new URL(preview).host && (path === '/' || path.startsWith('/assets/') || path.startsWith('/config/'))) return request.continue()
         return request.abort()
       })
-      await page.goto('http://127.0.0.1:8000/' + (home ? '' : '?titulo=' + title.id))
+      await page.goto(preview + '/' + (home ? '' : '?titulo=' + title.id))
       if (home) {
         await page.waitForSelector('#grid .card')
         if (mode !== 'home-final' && mode !== 'home-overflow') await page.waitForSelector('#continue .card')
@@ -102,6 +117,11 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
     }
     async function end(page) {
       await page.$eval('#player', v => { v.currentTime = v.duration; v.dispatchEvent(new Event('ended')) })
+    }
+    async function closePlayer(page) {
+      if (await page.$('.player-fullscreen')) await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !document.querySelector('#vdlg'))
     }
     for (const width of [390, 768, 1366, 1920]) {
       const { page, requests, errors } = await open(width)
@@ -121,7 +141,51 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       assert.match(await page.$eval('.drawer-play', e => e.textContent), /T1 · E1/)
       await page.click('.drawer-play')
       await playing(page, 0)
+      assert(await page.$('.player-fullscreen'))
+      assert.equal(await page.$('#vurl'), null)
+      await page.keyboard.press('Escape')
+      assert.equal(await page.$('.player-fullscreen'), null)
+      assert(await page.$('#vdlg'))
+      assert.equal(await page.$('#vurl'), null)
       await page.click('#vfullscreen')
+      // Same-file recovery must retain progress identity and the next-episode context.
+      await page.$eval('#player', v => { v.currentTime = 180; v.dispatchEvent(new Event('waiting')) })
+      await page.waitForFunction(() => document.querySelector('#vstatus').textContent.includes('Esperando datos'))
+      await new Promise(resolve => setTimeout(resolve, 4200))
+      assert.equal(await page.$('.player-controls-hidden'), null)
+      await page.$eval('#player', v => v.dispatchEvent(new Event('playing')))
+      await page.waitForFunction(() => document.querySelector('#vstatus').textContent === '')
+      for (const [code, message] of [[2, 'conexión'], [3, 'formato'], [4, 'formato'], [0, 'cargar']]) {
+        if (width === 1920 && code === 2) await page.waitForSelector('.player-controls-hidden')
+        await page.$eval('#player', (v, code) => { v._error = { code }; v.dispatchEvent(new Event('error')) }, code)
+        await page.waitForFunction(() => document.activeElement.id === 'vretry')
+        assert.match(await page.$eval('#vstatus', e => e.textContent), new RegExp(message))
+        assert.equal(await page.$('.player-controls-hidden'), null)
+        if (code === 2) await page.screenshot({ path: '/tmp/tv-playback-error-' + width + '.png' })
+        const before = await page.evaluate(() => window.mediaTest.loads.length)
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(() => !document.querySelector('#vretry'))
+        assert.equal(await page.$eval('#player', v => v.currentTime), 180)
+        assert.equal(await page.evaluate(() => window.mediaTest.loads.length), before + 1)
+        assert.equal(await page.evaluate(() => new Set(window.mediaTest.loads).size), 1)
+      }
+      assert(requests.some(r => r.path.endsWith('/' + sources[0].id + '/7') && r.data.position === 180))
+      await page.evaluate(() => { window.mediaTest.reject = 'NotAllowedError' })
+      await page.$eval('#player', v => { v._error = { code: 2 }; v.dispatchEvent(new Event('error')) })
+      await page.waitForSelector('#vretry')
+      await page.click('#vretry')
+      await page.waitForFunction(() => document.querySelector('#vstatus').textContent.includes('automática está bloqueada'))
+      await page.evaluate(() => { window.mediaTest.reject = '' })
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => !document.querySelector('#vretry'))
+      assert.equal(await page.$eval('#player', v => v.currentTime), 180)
+      await page.$eval('#vpause', e => e.click())
+      await page.evaluate(() => { window.mediaTest.reject = 'AbortError' }) // what pausing while loading rejects with
+      await page.$eval('#vpause', e => e.click())
+      await new Promise(resolve => setTimeout(resolve, 100))
+      assert.equal(await page.$('#vretry'), null)
+      await page.evaluate(() => { window.mediaTest.reject = '' })
+      await page.$eval('#vpause', e => e.click())
       await end(page)
       await page.waitForSelector('#vnext')
       assert.equal(await page.$eval('#vnext', e => e === document.activeElement), true)
@@ -137,12 +201,49 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       assert.equal(await page.$('#vnext'), null)
       assert.equal(await page.$eval('#vform', e => e.scrollWidth <= e.clientWidth), true)
       assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,path,position'))
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(() => !document.querySelector('#vdlg'))
+      await closePlayer(page)
       assert.deepEqual(errors, [])
       await page.screenshot({ path: '/tmp/tv-series-' + width + '.png' })
       await page.close()
       console.log('PASS start, season switch, next episode, season finale, end of series and Back: ' + width)
+    }
+    {
+      const { page, requests, errors } = await open(1366, 'hls')
+      await page.click('.drawer-play')
+      await page.waitForFunction(() => document.querySelector('#player')?.src.includes('/gst/'))
+      await page.$eval('#player', v => { v.currentTime = 210; v._error = { code: 3 }; v.dispatchEvent(new Event('error')) })
+      await playing(page, 0)
+      await page.waitForFunction(() => document.querySelector('#player').src.includes('/stream?'))
+      assert.equal(await page.$eval('#player', v => v.currentTime), 210)
+      assert.equal(await page.$('#vretry'), null)
+      await page.$eval('#player', v => { v._error = { code: 2 }; v.dispatchEvent(new Event('error')) })
+      await page.waitForSelector('#vretry')
+      await page.click('#vretry')
+      await page.waitForFunction(() => !document.querySelector('#vretry'))
+      assert.equal(await page.$eval('#player', v => v.currentTime), 210)
+      assert.equal(await page.evaluate(() => window.mediaTest.loads.filter(url => url.includes('/gst/')).length), 1)
+      // A retry that fails before metadata must keep its pending resume position.
+      await page.evaluate(() => { window.mediaTest.hold = true })
+      for (let i = 0; i < 2; i++) {
+        await page.$eval('#player', v => { v._error = { code: 2 }; v.dispatchEvent(new Event('error')) })
+        await page.waitForSelector('#vretry')
+        await page.click('#vretry')
+        await page.waitForFunction(() => !document.querySelector('#vretry'))
+      }
+      assert.equal(await page.$eval('#player', v => v.currentTime), 0)
+      await page.evaluate(() => { window.mediaTest.pending.splice(0).forEach(ready => ready()) })
+      assert.equal(await page.$eval('#player', v => v.currentTime), 210)
+      assert(!requests.some(r => r.path.includes('/progress/') && r.data.position === 0))
+      await page.$eval('#player', v => { v._error = { code: 2 }; v.dispatchEvent(new Event('error')) })
+      await page.waitForSelector('#vretry')
+      await page.click('#vretry')
+      await page.waitForFunction(() => !document.querySelector('#vretry'))
+      await closePlayer(page)
+      await page.evaluate(() => { window.mediaTest.pending.splice(0).forEach(ready => ready()) })
+      assert.equal(await page.$('#vdlg'), null)
+      assert.deepEqual(errors, [])
+      await page.close()
+      console.log('PASS HLS fallback, same-file retry, pending resume and late metadata after close')
     }
     for (const mode of ['resume', 'alternate', 'finale', 'missing', 'mismatch', 'cancel']) {
       const { page, requests, errors, state } = await open(1366, mode)
@@ -170,7 +271,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         const held = new Promise(resolve => { state.held = resolve })
         await page.click('#vnext')
         await held
-        await page.keyboard.press('Escape')
+        await closePlayer(page)
         await state.release()
         await page.waitForNetworkIdle({ idleTime: 100 })
         assert.equal(await page.$('#vdlg'), null)
@@ -222,7 +323,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         } else {
           await playing(page, mode === 'home-next' ? 2 : 0)
           if (mode !== 'home-next') await page.waitForFunction(() => document.querySelector('#player').currentTime === 115)
-          if (mode === 'home-closed') await page.keyboard.press('Escape')
+          if (mode === 'home-closed') await closePlayer(page)
           if (mode === 'home-delayed' || mode === 'home-closed') {
             await Promise.all(state.metadata.map(respond => respond()))
             await page.waitForNetworkIdle({ idleTime: 100 })

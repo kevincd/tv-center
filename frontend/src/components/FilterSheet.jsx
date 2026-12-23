@@ -13,8 +13,9 @@ export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange,
     onClick={function (e) { if (e.target === e.currentTarget) onClose() }}>
     <div className="sheet">
       <h2 id="fsheet-title">Filtros</h2>
+      {imdb && <p id="sheet-scope" className="filter-scope">Género y orden se aplican a los títulos cargados.</p>}
       <Button variant="icon" className="dialog-close" aria-label="Cerrar filtros" onClick={onClose}>×</Button>
-      {Object.keys(genres).length > 0 && <div className="genres" role="group" aria-label="Géneros">
+      {Object.keys(genres).length > 0 && <div className="genres" role="group" aria-label="Géneros" aria-describedby={imdb ? 'sheet-scope' : undefined}>
         <Chip pressed={!draft.genre} onClick={function () { set({ genre: '' }) }}>Todos</Chip>
         {Object.keys(genres).map(function (key) {
           return <Chip key={key} pressed={draft.genre === key} onClick={function () { set({ genre: key }) }}>{genres[key]}</Chip>
@@ -28,7 +29,7 @@ export function FilterSheet ({ filters, genres, lang, languages, imdb, onChange,
       <label>Calidad <Select aria-label="Calidad" value={draft.quality} onChange={function (e) { set({ quality: e.target.value }) }}>
         <option value="">Todas</option><option value="4k">4K</option><option>1080p</option><option>720p</option>
       </Select></label>
-      <label>Orden <Select aria-label="Orden" value={draft.order} onChange={function (e) { set({ order: e.target.value }) }}>
+      <label>Orden <Select aria-label="Orden" aria-describedby={imdb ? 'sheet-scope' : undefined} value={draft.order} onChange={function (e) { set({ order: e.target.value }) }}>
         <option value="">{imdb ? 'Populares' : 'De la fuente'}</option>
         <option value="rating">Mejor valoradas</option><option value="year">Más recientes</option><option value="title">A–Z</option>
       </Select></label>

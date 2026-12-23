@@ -14,7 +14,7 @@ import { Button } from './components/Button.jsx'
 import { Select } from './components/Select.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, apiBase, listNames, rememberedProfile } from './api.js'
-import { catalogMatch, continueItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
+import { catalogMatch, continueItems, favoriteItems, libraryItem, progressItem, searchTorrents } from './catalog.js'
 import { canPlay, featuredPath, mediaPath, nextEpisode, seriesContext, switchesAudio } from './media.js'
 import { remember } from './cache.js'
 import { remoteKey, validateInputs } from './remote.js'
@@ -43,7 +43,7 @@ function App () {
   var [metadata, setMetadata] = useState(null)
   var [items, setItems] = useState([]), [searchStatus, setSearchStatus] = useState('Cargando…'), [retry, setRetry] = useState(0)
   var [next, setNext] = useState(null), [more, setMore] = useState('') // IMDb catalog: next page number; Cargar más status
-  var [featured, setFeatured] = useState([]), focusAt = useRef(-1), searchKey = useRef('') // first new card to focus; query a Cargar más answer belongs to
+  var [featured, setFeatured] = useState([]), focusAt = useRef(null), searchKey = useRef('') // new card IDs to focus; query a Cargar más answer belongs to
   searchKey.current = [source, searchType, searchLang, searchSeeds, query].join('|')
   var imdb = source === 'imdb', type = filters.type, query = filters.query
   var typeSupported = source === 'imdb' || source === 'rarbg' || source === 'ybt', searchType = typeSupported ? type : 'all'
@@ -66,6 +66,7 @@ function App () {
     setBadges(function (current) { return { ...current, [id]: summary } })
   }
   var [profiles, setProfiles] = useState(null), [profileId, setProfileId] = useState(''), [lists, setLists] = useState(null)
+  var [titles, setTitles] = useState(null), [favoriteStatus, setFavoriteStatus] = useState('')
   var [progressReady, setProgressReady] = useState(false)
   var [progress, setProgress] = useState([]) // newest first: { id, file, path, position, duration, finished, updatedAt }
   var [continueMetadata, setContinueMetadata] = useState({}), resumeReq = useRef(0)
@@ -124,12 +125,21 @@ function App () {
     if (history.state && history.state.drawer) history.back() // Back and ✕ leave the same history
     else changeUrl(titleUrl(''), null, true)
   }
-  function loadTitle (id, episode) {
+  function loadTitle (id, episode, fallback) {
     var loaded = items.filter(function (it) { return it.id === id && it.type })[0]
     if (loaded) { setMedia(Object.assign({}, loaded, episode ? { episode: episode } : {})); return }
     api('/api/media/' + enc(id)).then(function (data) {
       if (new URL(location.href).searchParams.get('titulo') === id || episode) setMedia(Object.assign({}, data.item, episode ? { episode: episode } : {}))
-    }).catch(function (error) { setAccountStatus(error.message) })
+    }).catch(function (error) {
+      if (new URL(location.href).searchParams.get('titulo') !== id) return
+      if (fallback) { changeUrl(titleUrl(''), null, true); setTorrent(fallback) }
+      else setAccountStatus(error.message)
+    })
+  }
+  function openFavorite (item) {
+    if (/^tt\d{5,12}$/.test(item.id)) { openMedia(item); return }
+    if (titles !== null && item.imdb) { changeUrl(titleUrl(item.imdb), { drawer: true }); loadTitle(item.imdb, null, item) }
+    else setTorrent(item)
   }
   function clearFilters () {
     setDraft('')
@@ -190,11 +200,15 @@ function App () {
     return function () { active = false }
   }, [imdb, searchType, query, view])
   useEffect(function () { // after the new cards render, keep the remote on them instead of the moved button
-    var card = focusAt.current >= 0 && document.querySelectorAll('#grid .card')[focusAt.current]
-    if (card) { focusAt.current = -1; card.focus() } // cards render from `metadata`, one update after `items`
+    if (!focusAt.current || (metadata && metadata.length < items.length)) return
+    var index = catalogPage(items, metadata, filters, imdb).items.findIndex(function (item) { return focusAt.current.includes(item.id) })
+    var card = document.querySelectorAll('#grid .card')[index]
+    focusAt.current = null
+    if (card) card.focus()
+    else if (!next) (document.querySelector('#grid .clear-filters') || document.querySelector('#q')).focus()
   }, [items, metadata])
   function loadMore () {
-    var key = searchKey.current, page = next, count = items.length
+    var key = searchKey.current, page = next
     if (more === 'Cargando…') return // the button stays enabled so it keeps the focus while loading
     setMore('Cargando…')
     remember(key + '|' + page, function () { return api(mediaPath(searchType, query, page)) }).then(function (data) {
@@ -202,7 +216,7 @@ function App () {
       var known = {}
       items.forEach(function (it) { known[it.id] = true })
       var added = data.items.filter(function (it) { return !known[it.id] })
-      if (document.activeElement && document.activeElement.id === 'more') focusAt.current = count // set before the render it waits for
+      if (document.activeElement && document.activeElement.id === 'more') focusAt.current = added.map(function (item) { return item.id })
       setItems(function (current) { return current.concat(added) })
       setNext(data.next)
       setMore('')
@@ -214,6 +228,8 @@ function App () {
     var version = ++profileReq.current
     setProfileId(id)
     setLists(null)
+    setTitles(null)
+    setFavoriteStatus('')
     setProgress([])
     setProgressReady(false)
     rememberedProfile(id)
@@ -228,6 +244,7 @@ function App () {
       if (version === profileReq.current) setProgressReady(true)
     })
     if (!id) { setAccountStatus('Crea un usuario para guardar tus listas.'); return Promise.resolve() }
+    loadTitles(id, version).catch(function () {})
     setAccountStatus('Cargando listas…')
     return api('/api/profiles/' + enc(id) + '/lists').then(function (data) {
       if (version !== profileReq.current) return
@@ -235,6 +252,16 @@ function App () {
       setAccountStatus('')
     }).catch(function (error) {
       if (version === profileReq.current) setAccountStatus(error.message)
+    })
+  }
+  function loadTitles (id, version) {
+    setFavoriteStatus('')
+    return api('/api/profiles/' + enc(id) + '/titles').then(function (data) {
+      if (!Array.isArray(data.items)) throw new Error('Mi lista por título no está disponible en este servidor.')
+      if (version === profileReq.current) setTitles(data.items)
+    }).catch(function (error) {
+      if (version === profileReq.current) setFavoriteStatus(error.status === 404 || error.status === 405 ? 'Mi lista por título no está disponible en este servidor.' : error.message)
+      throw error
     })
   }
   function loadProfiles (preferred) {
@@ -296,7 +323,51 @@ function App () {
     })
   }
 
-  latest.current = { toggleList: toggleList, saveProgress: saveProgress, view: view, server: server }
+  function restoreTitle (item, saved, releases, version) {
+    if (version !== profileReq.current || listLock.current) return
+    var id = profileId, error = ''
+    listLock.current = true
+    setListBusy(true)
+    var requests = releases.map(function (entry) {
+      return api('/api/profiles/' + enc(id) + '/lists/favorites/' + enc(entry.id), 'PUT', entry).then(function () {
+        if (version === profileReq.current) setLists(function (current) { return version === profileReq.current && current ? Object.assign({}, current, { favorites: [entry].concat(current.favorites.filter(function (it) { return it.id !== entry.id })) }) : current })
+      })
+    })
+    if (saved) requests.push(api('/api/profiles/' + enc(id) + '/titles/' + enc(item.id), 'PUT').then(function (data) {
+      if (!data.item || data.item.id !== item.id) throw new Error('No se pudo recuperar el título guardado.')
+      if (version === profileReq.current) setTitles(function (current) { return version === profileReq.current && current ? [data.item].concat(current.filter(function (it) { return it.id !== item.id })) : current })
+    }))
+    return Promise.all(requests.map(function (request) { return request.catch(function (failure) { error = failure.message }) })).then(function () {
+      listLock.current = false; setListBusy(false)
+      if (version !== profileReq.current) return
+      showToast(error || 'Restaurado en Mi lista', error ? function () { restoreTitle(item, saved, releases, version) } : null)
+    })
+  }
+  function toggleTitle (item) {
+    if (titles === null || !lists || listLock.current) return Promise.resolve('')
+    var id = profileId, version = profileReq.current
+    var saved = titles.find(function (it) { return it.id === item.id })
+    var releases = lists.favorites.filter(function (it) { return it.imdb === item.id }), removing = !!saved || releases.length > 0
+    listLock.current = true
+    setListBusy(true)
+    return api('/api/profiles/' + enc(id) + '/titles/' + enc(item.id), removing ? 'DELETE' : 'PUT').then(function (data) {
+      if (version !== profileReq.current) return ''
+      if (!removing && (!data.item || data.item.id !== item.id)) throw new Error('No se pudo recuperar el título guardado.')
+      setTitles(function (current) { return version === profileReq.current && current ? (removing ? [] : [data.item]).concat(current.filter(function (it) { return it.id !== item.id })) : current })
+      if (removing) setLists(function (current) { return version === profileReq.current && current ? Object.assign({}, current, { favorites: current.favorites.filter(function (it) { return it.imdb !== item.id }) }) : current })
+      var message = removing ? 'Quitado de Mi lista' : 'Añadido a Mi lista'
+      showToast(message, function () {
+        if (version !== profileReq.current) return
+        if (removing) restoreTitle(item, saved, releases, version)
+        else latest.current.toggleTitle(item).catch(function (error) { showToast(error.message) })
+      })
+      return message
+    }).catch(function (error) { if (version === profileReq.current) throw error; return '' }).then(function (message) {
+      listLock.current = false; setListBusy(false)
+      return message
+    }, function (error) { listLock.current = false; setListBusy(false); throw error })
+  }
+  latest.current = { toggleList: toggleList, toggleTitle: toggleTitle, saveProgress: saveProgress, view: view, server: server }
   var toastText = { favorites: ['Añadido a Mi lista', 'Quitado de Mi lista'], downloaded: ['Marcado como visto', 'Quitada la marca de visto'], wishlist: ['Añadido a la lista de deseos', 'Quitado de la lista de deseos'] }
   function showToast (message, undo) { setToast({ message: message, undo: undo }) }
   function toggleWithToast (name, item) {
@@ -427,7 +498,8 @@ function App () {
   var filtered = type !== 'all' || filters.genre || filters.lang || filters.quality || filters.order || query
   var pending = filters.genre && !metadata && items.length
   var unverified = view === 'catalog' && !imdb ? page.items.filter(function (item) { return evaluateSource(item, { lang: lang, files: inspectedFiles[item.id] }).state === 'unknown' }) : []
-  var visible = view === 'catalog' ? page.items.filter(function (item) { return imdb || evaluateSource(item, { lang: lang, files: inspectedFiles[item.id] }).state === 'candidate' }) : lists && lists[view] ? lists[view] : []
+  var displayLists = lists && Object.assign({}, lists, { favorites: favoriteItems(titles, lists.favorites) })
+  var visible = view === 'catalog' ? page.items.filter(function (item) { return imdb || evaluateSource(item, { lang: lang, files: inspectedFiles[item.id] }).state === 'candidate' }) : displayLists && displayLists[view] ? displayLists[view] : []
   var gridStatus = pending ? 'Cargando géneros…' : searchStatus
   if (view !== 'catalog') gridStatus = lists ? 'Esta lista está vacía' : 'Selecciona un usuario y espera a que se carguen sus listas.'
   var profile = (profiles || []).find(function (p) { return p.id === profileId })
@@ -449,7 +521,7 @@ function App () {
   function closePanel () { setPanel(''); setResume(null) }
   var continuing = view === 'catalog' && !query && profileId ? continueItems(progress, lists, continueMetadata) : []
   return <>
-    <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={lists}
+    <AppHeader view={view} type={searchType} typeSupported={typeSupported} lists={displayLists}
       onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       profile={profile} panel={panel} onPanel={setPanel} onPlay={function () { setPlayer({ url: '' }) }}>
       <Input id="q" type="search" placeholder={source === 'imdb' ? 'Buscar títulos…' : 'Buscar fuentes…'}
@@ -465,7 +537,7 @@ function App () {
       <label>Ver <Select id="view" aria-label="Catálogo o listas" value={view} onChange={function (e) { setView(e.target.value); closePanel() }}>
         <option value="catalog">Catálogo</option>
         <option value="downloads">Descargas</option>
-        {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (lists ? ' (' + lists[name].length + ')' : '')}</option> })}
+        {Object.keys(listNames).map(function (name) { return <option key={name} value={name} disabled={!lists}>{listNames[name] + (displayLists ? ' (' + displayLists[name].length + ')' : '')}</option> })}
       </Select></label>
       <label>Fuente <Select id="source" aria-label="Fuente de datos" value={source} onChange={function (e) { setSource(e.target.value) }}>
         <option value="imdb" disabled={!apiBase}>IMDb</option>
@@ -518,6 +590,7 @@ function App () {
       }} />}
     {view === 'catalog' && <FilterBar filters={filters} type={searchType} typeSupported={typeSupported}
       genres={page.genres} lang={lang} languages={languages} imdb={imdb} onChange={changeFilters} onSheet={function () { setSheet(true) }} />}
+    {view === 'catalog' && imdb && <p id="catalog-scope" className="container filter-scope">Género y orden se aplican a los títulos cargados.</p>}
     {sheet && view === 'catalog' && <FilterSheet filters={filters} genres={page.genres} lang={lang} languages={languages} imdb={imdb}
       onChange={changeFilters} onClose={function () { setSheet(false) }} />}
     <p className="container" id="account-status" role="status" aria-live="polite">{accountStatus}</p>
@@ -531,12 +604,12 @@ function App () {
       <p>{searchStatus}</p>
       <Button className="clear-filters" onClick={function () { setRetry(retry + 1) }}>Reintentar</Button>
     </div> : visible.length ? visible.map(function (item, index) {
-      var mediaItem = view === 'catalog' && imdb
+      var mediaItem = view === 'catalog' && imdb || view === 'favorites' && /^tt\d{5,12}$/.test(item.id)
       var saved = lists && lists.downloaded.find(function (entry) {
         return mediaItem ? entry.imdb === item.id : entry.id.toLowerCase() === item.id.toLowerCase()
       })
       return <TitleCard key={item.id} item={item} imdb={mediaItem} wiki={wikiOf(lang)} priority={index < 6}
-        onOpen={mediaItem ? function (it) { openMedia(it) } : setTorrent} progress={!mediaItem && progressOf(item.id)}
+        onOpen={view === 'favorites' ? openFavorite : mediaItem ? function (it) { openMedia(it) } : setTorrent} progress={!mediaItem && progressOf(item.id)}
         badges={mediaItem ? badges[item.id] || {} : releaseBadges([item])} seen={!!saved}
         onSeen={lists && function () {
           if (listLock.current) return
@@ -544,27 +617,30 @@ function App () {
           setAccountStatus('')
           toggleWithToast('downloaded', saved || item).catch(function (error) { setAccountStatus(error.message) })
         }} />
-    }).concat(view === 'catalog' && imdb && next ? [<div key="more" className="load-more">
-      <Button id="more" aria-busy={more === 'Cargando…'} onClick={loadMore}>{more === 'Cargando…' ? 'Cargando…' : 'Cargar más'}</Button>
-      {more && more !== 'Cargando…' && <p role="alert">{more}</p>}
-    </div>] : []) : gridStatus || <div className="empty-catalog">
+    }) : gridStatus || <div className="empty-catalog">
       <h2>{lang !== 'all' && !imdb ? 'No hay fuentes que acrediten el idioma seleccionado' : 'Sin resultados'}</h2>
       <p>Prueba con otro término o quita algún filtro.</p>
       <Button className="clear-filters" onClick={clearFilters}>Limpiar filtros</Button>
+    </div>}
+    {!loading && !failed && view === 'catalog' && imdb && next && <div className="load-more">
+      <Button id="more" aria-busy={more === 'Cargando…'} onClick={loadMore}>{more === 'Cargando…' ? 'Cargando…' : 'Cargar más'}</Button>
+      {more && more !== 'Cargando…' && <p role="alert">{more}</p>}
     </div>}</main>}
     {unverified.length > 0 && <details className="container"><summary>Revisar fuentes sin verificar ({unverified.length})</summary>{unverified.map(function (item) { return <Button key={item.id} onClick={function () { setTorrent(item) }}>{item.title}</Button> })}</details>}
     {loginOpen && <LoginDialog onClose={function () { setLoginOpen(false) }} />}
     {exitOpen && <ExitDialog onClose={function () { setExitOpen(false) }} />}
     <Toast toast={toast} onClose={function () { setToast(null) }} />
-    <BottomNav view={view} type={searchType} lists={lists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
+    <BottomNav view={view} type={searchType} lists={displayLists} onCatalog={function (value) { changeFilters({ type: value }) }} onList={setView}
       onPlay={function () { setPlayer({ url: '' }) }} />
     {view === 'catalog' && source === 'imdb' && <Credits />}
     {media && <TitleDrawer key={media.id + (media.episode ? ':' + media.episode.season + ':' + media.episode.episode : '')} item={media} onReleases={rememberBadges}
+      favorite={!!(titles && titles.some(function (it) { return it.id === media.id }) || lists && lists.favorites.some(function (it) { return it.imdb === media.id }))}
+      favoritesReady={titles !== null} favoriteStatus={favoriteStatus} onRetryFavorites={function () { loadTitles(profileId, profileReq.current).catch(function () {}) }}
       lang={lang} languages={languages} quality={filters.quality} minSeeds={minSeeds} lists={lists} busy={listBusy} progress={progress} files={inspectedFiles}
       server={server} onPlay={function (item, episode, key, series) {
         var release = parseReleaseName(item.title) // plays directly: the drawer already chose the source by language evidence
         return playSource(item, episode || (release.episode ? { season: release.season, episode: release.episode } : null), true, key, series)
-      }} onToggle={toggleWithToast} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
+      }} onToggle={function (name, entry) { return name === 'favorites' ? toggleTitle(entry) : toggleWithToast(name, entry) }} onSelect={function (item, episode) { setTorrent(Object.assign({}, item, { selectionEpisode: episode })) }} onClose={closeMedia} />}
     {torrent && <TorrentDialog key={torrent.id} item={torrent} server={server} lang={lang} episode={torrent.selectionEpisode} files={inspectedFiles[torrent.id]} lists={lists} busy={listBusy} onInspected={function (data) {
       setInspections(function (current) {
         if (current[data.hash] && current[data.hash].server === server && current[data.hash].files === data.files) return current
@@ -599,6 +675,7 @@ function App () {
     }} onClose={function () { setSourcesOpen(false) }} />}
     {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
       subtitleTitle={player.target && { imdb: player.target.item && player.target.item.imdb || player.series && player.series.item.id, path: player.target.path }}
+      direct={!!player.target}
       nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
       onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
   </>

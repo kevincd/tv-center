@@ -301,3 +301,104 @@ browser storage and intercept every service request; no production data changed.
 Publication scope: push both frontend blocks to `main` and verify GitHub Pages.
 Do not pull on the Pi, rebuild/install Tizen or update backend services: the user
 has not authorized interrupting their current use.
+
+## Local follow-up: playback entry and catalog scope
+
+Status: implemented and verified on `local/ux-player-catalog`, isolated from
+uncommitted subtitle integration in the main checkout. No deployment authorized.
+
+Context: normal file playback exposes URL editing and starts compact. Catalog
+genre/order filters operate on loaded pages, and an empty filtered page hides the
+only action that could load a matching title from the next page.
+
+Objective: tracked file playback starts fullscreen with playback controls; Back
+returns to a compact player without exposing URL editing, then closes it. Manual
+URL/magnet entry remains available at its existing entry point. IMDb filters
+explain their scope, and Cargar más remains reachable after an empty filtered page.
+
+Approach/budget (tier 1): `src/app.jsx`, `components/{PlayerDialog,FilterBar,
+FilterSheet}.jsx`, `src/styles.css`, `series-check.cjs`, a focused mocked browser
+check, `AGENTS.md`, this log, and rebuilt web assets. No dependency, API, schema,
+storage key or platform configuration changes. Existing subtitle changes are not
+part of this branch. Contract changes for title saving/cross-release progress
+require a proposed ADR before implementation.
+
+Verification: frontend tests and web build; browser checks at 390/768/1366/1920
+pixels (TV UA at 1920), fullscreen/compact Back, URL entry, remote focus, and paging
+after a genre produces no results. Intercept every service request; do not contact
+or change the Pi, TV, backend or public site.
+
+Results: 126 frontend tests and the web build passed. Browser checks at all four
+widths passed for tracked-file fullscreen entry, compact/fullscreen Back, omitted
+URL editing, manual URL playback, filter scope, empty-genre paging, paging failure
+and retry, focus on a newly visible match, and the complete series regression.
+Screenshots of phone catalog and TV player were inspected. The result is retained
+in a local branch commit only; no deployment or original-checkout changes.
+
+Next contract step (tier 4, proposal only): see backend/ADR.md, "Proposed:
+title-based Mi lista". Its budget is that ADR; no backend runtime or migration
+files are edited before approval. Cross-release progress, recovery at an approximate
+position and persistent playback preferences remain separate follow-ups. Preference
+work must be reconciled with the subtitle integration currently in progress.
+
+## Local implementation: title favorites
+
+Status: approved and implemented locally on `local/ux-player-catalog`. No deployment.
+
+Context/objective: save a catalog movie or series in Mi lista without requiring a
+torrent or episode, reopen its snapshot, and retain every legacy saved magnet.
+The contract decision is recorded in backend/ADR.md, "Proposed: title-based Mi lista".
+
+Budget: root/stack contracts and relevant README/ADR; backend data/Worker, media
+card export, migration 0007, SQLite batch adapter, catalog pruning, migration/export
+tools and tests; frontend API status, app list wiring, catalog merging, TitleDrawer,
+catalog tests, browser fixtures and rebuilt web assets. No dependency, service,
+platform configuration, installed package or original-checkout changes.
+
+Decisions: title snapshots come from stored server metadata, never client bodies
+or upstream lookups. Deleting a title and matching legacy favorites is atomic;
+Vistos/wishlist/progress and other profiles stay intact. Undo restores original
+release entries and is retryable after partial network failure. Older APIs keep
+legacy lists and disable title saving. New title-only entries need an updated client.
+Saved releases remain eligible in the drawer if the live index is unavailable.
+
+Verification: 51 backend tests and 127 frontend tests passed; the web build passed.
+Disposable real HTTP/SQLite browser checks passed at 390/768/1366/1920 pixels for
+save/reopen, source-less movies and episode-less series, detail snapshots, merging,
+removal, title-only/legacy-only/mixed Undo, partial Undo retry, old APIs and profile
+races. Unit/integration checks cover canonical validation, write freeze, atomic
+rollback, pruning and export/import parity/timestamps. External requests are
+blocked in browser tests. No production data was read or modified.
+The entry/paging and series playback browser regressions also passed at all four
+widths, including resume, next episode, Back and profile/request races.
+
+## Local follow-up: playback failure recovery
+
+Context: the player reports a generic failure and offers no reload action for a
+tracked file; controls may hide while the video is waiting for data or has failed.
+Objective: distinguish waiting, network/format failures and blocked autoplay;
+retry the same stream at its current position with remote-accessible controls.
+Closing during a retry must still discard pending callbacks.
+
+Approach/budget (tier 1): `components/PlayerDialog.jsx`, the existing entry/series
+browser checks, frontend contracts/README, this log and rebuilt web assets. Reuse
+the existing play/resume path and HLS-to-direct fallback. No new dependency,
+backend, API, schema, storage, automatic retry or alternative-source selection.
+Persistent language preferences remain deferred until subtitle work is reconciled;
+cross-release continuity still requires its own identity/compatibility ADR.
+
+Verification: simulate waiting/recovery, media errors, autoplay rejection, retry
+with position and pending resume, HLS fallback and close races; run frontend tests,
+build and four-width browser regressions with all services intercepted. Actual
+TV decoding and live services remain outside this local-only phase.
+
+Results: 127 frontend tests and the Chrome 55-targeted build passed. Entry and
+series browser checks passed at 390/768/1366/1920 pixels (TV UA at 1920), covering
+waiting status/visible controls, network/format/generic failures, blocked autoplay,
+remote retry focus/Enter, same-file position/progress/next-episode context, manual
+URL retry versus unsubmitted/new URL, HLS fallback only once, repeated failures
+before metadata and late metadata/play rejection after close. The manual URL
+test first exposed a lost position when its source reload reset currentTime;
+the shared seek path now restores it and clears it for a different URL.
+Phone and TV-browser screenshots were inspected. No backend code, production
+data, running service, installed TV package or original checkout was changed.
