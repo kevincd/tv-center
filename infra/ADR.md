@@ -203,3 +203,15 @@ user preferred the password), hosted web app (reverses the
 no-hosted-scripts decision; Tizen auth prompt and remote keys unverified), credentials in URLs (blocked by Chromium).
 
 Rollback: rebuild the WGT without `TV_CENTER_URL`; revert the `map` in `public.conf.template` and recreate `web`.
+
+## Login form and session cookie on the public entry (2026-12-24)
+
+Decided (user): an Android TV browser (WebView) got the 401 and never sent credentials, because it has no Basic-auth
+prompt. The 401 body is now a login form; `/login` checks the same `htpasswd` and sets an HttpOnly, Secure cookie that
+Nginx accepts instead of Basic auth. Browsers with a prompt, VLC and the packaged TV app keep using Basic auth.
+
+Accepted limit: the cookie is one shared secret, so removing a user from `htpasswd` does not log out browsers that used
+the form; rotate `PUBLIC_SESSION_SECRET` too. Discarded: serving the app without auth plus its LoginDialog (`<video>`
+cannot send the header), per-user sessions (need a backend).
+
+Rollback: revert `public.conf.template`, `compose.public.yaml` and `login.html`, then recreate `web`.

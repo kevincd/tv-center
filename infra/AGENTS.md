@@ -25,7 +25,7 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
   `-gst` binary checked by SHA-256; same flags and `/opt/ts` layout as the upstream image), internal port 8090 only,
   state in volume `torrserver` (`down -v` deletes it). GStreamer settings live in that volume (README → Audio for browsers).
 - `.env` (not committed; template `.env.example`): `PI_IP`, `MEDIA_DIR`, `TMDB_API_KEY`, `OMDB_API_KEY`, optional `TZ`; public access adds `COMPOSE_FILE`,
-  `PUBLIC_HOST`, `DUCKDNS_TOKEN`.
+  `PUBLIC_HOST`, `DUCKDNS_TOKEN`, `PUBLIC_SESSION_SECRET`.
 
 ## `compose.public.yaml` (optional public access)
 - Adds host port 443 (IPv4 and IPv6) to `web`, renders `public.conf.template` with `PUBLIC_HOST` (nginx image
@@ -33,6 +33,9 @@ Global rules are in the root `AGENTS.md`. Setup steps: `README.md`; decisions an
 - `public.conf.template`: TLS + basic auth on everything except CORS `OPTIONS` preflights (no credentials by spec;
   the packaged TV sends `Authorization`, allowed by the API and `torrent-cors.conf`), then proxies to `127.0.0.1:80`, so every LAN route
   and method limit applies unchanged. Add new routes to `nginx.conf` only.
+  The 401 body is `login.html` (self-contained, Spanish, remote keys). It calls `/login` with Basic auth, which sets the
+  `tvc_session` cookie (value `PUBLIC_SESSION_SECRET`, shared by all users, 1 year); that cookie replaces Basic auth
+  everywhere, `<video>` included, and is not forwarded upstream. Revoking a user needs `htpasswd` and a new secret.
 - `lego` (profile `tools`, run on demand): Let's Encrypt via DuckDNS DNS-01; no port 80 is opened.
 - `htpasswd` and `lego/` are git-ignored secrets.
 

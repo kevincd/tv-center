@@ -265,7 +265,7 @@ Port 8080 stays LAN-only; only 443 is opened. The page calls the profile API thr
 own `/api/` proxy, so it works from the LAN and from outside without extra configuration.
 
 1. Create a free subdomain at [duckdns.org](https://www.duckdns.org/) and copy its token.
-2. In `.env`, uncomment and fill `COMPOSE_FILE`, `PUBLIC_HOST` and `DUCKDNS_TOKEN` (no email: Let's Encrypt no longer sends expiry mail).
+2. In `.env`, uncomment and fill `COMPOSE_FILE`, `PUBLIC_HOST`, `DUCKDNS_TOKEN` and `PUBLIC_SESSION_SECRET` (`openssl rand -hex 16`; no email: Let's Encrypt no longer sends expiry mail).
 3. Point the name at your IP, create the password and get the certificate, from `infra/`:
 
    ```sh
@@ -284,6 +284,8 @@ own `/api/` proxy, so it works from the LAN and from outside without extra confi
    ```
 
 Check from mobile data (not the home Wi-Fi): the page asks for the password and then loads.
+Browsers that cannot show the password prompt (some Android TV ones) get a login form with the same users; it saves a
+cookie for a year. To revoke access, change `htpasswd` **and** `PUBLIC_SESSION_SECRET`, then recreate `web`.
 If the router's WAN IP differs from the one at [ifconfig.me](https://ifconfig.me), the ISP uses CG-NAT and
 inbound IPv4 cannot work: ask the ISP for a public IP (Digi usually provides it free on request).
 The cron also publishes the Pi's stable IPv6 (AAAA), which bypasses CG-NAT; the router's IPv6 firewall

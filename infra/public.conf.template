@@ -1,7 +1,14 @@
 # Public HTTPS entry (compose.public.yaml). Rendered by the nginx image's envsubst at container start.
+# Browsers without a Basic-auth prompt (Android TV WebView) use login.html, which trades the password for this cookie.
+map $cookie_tvc_session $public_session {
+    default 0;
+    "${PUBLIC_SESSION_SECRET}" 1;
+}
+
 # CORS preflights carry no credentials by spec; the packaged TV app sends Basic auth on the real request.
-map $request_method $public_auth {
-    OPTIONS off;
+map "$request_method $public_session" $public_auth {
+    "~^OPTIONS " off;
+    "~ 1$" off;
     default "TV Center";
 }
 
@@ -17,6 +24,24 @@ server {
 
     auth_basic $public_auth;
     auth_basic_user_file /etc/nginx/htpasswd;
+    error_page 401 /login.html;
+
+    location = /login.html {
+        internal;
+        auth_basic off;
+        root /etc/nginx/public;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Always checks the password. Not `return`: it would answer before auth_basic runs.
+    # 403 keeps browsers from opening their own prompt over the page.
+    location = /login {
+        auth_basic "TV Center";
+        error_page 401 =403 /login.html;
+        add_header Cache-Control "no-store";
+        add_header Set-Cookie "tvc_session=${PUBLIC_SESSION_SECRET}; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax";
+        empty_gif;
+    }
 
     # Reuse every LAN route and its method limits after authentication.
     location / {
@@ -24,6 +49,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
         proxy_buffering off;
         proxy_read_timeout 300s;
     }

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Center · Iniciar sesión</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0d0e11; color: #f2f3f5; font: 20px/1.4 system-ui, sans-serif; }
+form { width: 100%; max-width: 440px; }
+h1 { margin: 0 0 24px; font-size: 32px; }
+label { display: block; margin: 16px 0 6px; }
+input, button { width: 100%; min-height: 56px; padding: 0 16px; border: 2px solid #868e96; border-radius: 10px; background: #181a20; color: inherit; font: inherit; }
+button { margin-top: 24px; border-color: #f2f3f5; background: #f2f3f5; color: #0d0e11; font-weight: 600; }
+input:focus, button:focus { outline: 4px solid #8ab4ff; outline-offset: 2px; }
+#status { display: block; min-height: 28px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<form id="form">
+  <h1>TV Center</h1>
+  <label for="user">Usuario</label>
+  <input id="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
+  <label for="pass">Contraseña</label>
+  <input id="pass" type="password" autocomplete="current-password">
+  <button id="enter" type="submit">Entrar</button>
+  <span id="status" role="status" aria-live="polite"></span>
+</form>
+<script>
+var user = document.querySelector('#user'), pass = document.querySelector('#pass'), status_ = document.querySelector('#status')
+var fields = [user, pass, document.querySelector('#enter')], busy = false
+document.querySelector('#form').addEventListener('submit', function (event) {
+  event.preventDefault()
+  if (busy) return
+  if (!user.value.trim() || !pass.value) { status_.textContent = 'Escribe usuario y contraseña.'; return }
+  busy = true
+  status_.textContent = 'Comprobando…'
+  fetch('/login', { cache: 'no-store', credentials: 'same-origin', headers: { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(user.value.trim() + ':' + pass.value))) } }).then(function (response) {
+    if (response.ok) { location.reload(); return }
+    busy = false
+    status_.textContent = response.status === 403 ? 'Usuario o contraseña incorrectos.' : 'El servidor no responde bien. Inténtalo más tarde.'
+    pass.focus()
+  }).catch(function () {
+    busy = false
+    status_.textContent = 'No se pudo conectar. Comprueba la conexión.'
+  })
+})
+document.addEventListener('keydown', function (event) {
+  var step = event.keyCode === 40 ? 1 : event.keyCode === 38 ? -1 : 0
+  if (!step) return
+  event.preventDefault()
+  var index = fields.indexOf(document.activeElement)
+  fields[index < 0 ? 0 : Math.max(0, Math.min(fields.length - 1, index + step))].focus()
+})
+</script>
+</body>
+</html>

@@ -5,7 +5,9 @@ services:
       - "443:443"
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env}
+      PUBLIC_SESSION_SECRET: ${PUBLIC_SESSION_SECRET:?Set PUBLIC_SESSION_SECRET in .env (openssl rand -hex 16)}
     volumes:
+      - ./login.html:/etc/nginx/public/login.html:ro
       - ./public.conf.template:/etc/nginx/templates/public.conf.template:ro
       - ./htpasswd:/etc/nginx/htpasswd:ro
       - ./lego/certificates:/etc/nginx/certs:ro
