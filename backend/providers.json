@@ -62,5 +62,5 @@
     "context": 10,
     "jobs": 2
   },
-  "catalog": { "maxBytes": 314572800, "maxAgeDays": 180 }
+  "catalog": { "maxBytes": 629145600, "maxAgeDays": 180 }
 }

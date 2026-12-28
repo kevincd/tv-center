@@ -198,7 +198,7 @@ Jobs: `tmdb-initial` (top 50k movies + 25k series from yesterday's TMDB export, 
 the 2,500 oldest rows and featured ranks), `russian-titles` (Russian/Soviet titles with a Kinopoisk id on
 Wikidata that are not in the catalog, added only when RarBg has torrents for their IMDb id; 1,000 candidates per run,
 ~1.6 s each, resumable; the list is rebuilt every 30 days), `imdb-ratings`,
-`prune` (TMDB rows older than 180 days, then least popular rows over 300 MB; never titles
+`prune` (TMDB rows older than 180 days, then least popular rows over 600 MB; never titles
 saved in a list). Each prints one JSON line and records `sync_state`; a failed job exits 1
 without stopping the others. The TMDB export is ranked keeping only the top N (trimmed every 4×N
 entries) and IMDb ratings commit every 5,000 rows; with the heap flags peak RSS is ~107 MB (230 MB

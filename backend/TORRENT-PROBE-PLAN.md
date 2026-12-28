@@ -113,6 +113,22 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   2026-12-22 09:15 CET: snapshot `torrent-probes-20261222T081457Z.sqlite` (integrity ok, sha256 checked on both sides),
   verified backup `backups/api-20261222T081457Z-before-probe-merge.sqlite`, `merge` → 0 torrents, 9,017 probes; Pi now
   163,778 torrents, 12,940 ok (3,360 no_peers, 1,872 error, 51 no_video), quick_check ok, `/api/profiles` 0.04 s.
+- Third run 2026-12-24 (user: recent years first, 2026 back to 2020): the previous run stopped 2026-12-23 15:18 with 2025
+  catalogued but 1,350 of its 1,991 title×language slots unprobed (2026: 585). `infra/data/run-20261224.sh` probes one
+  year at a time (2025, 2026, then 2024 → 2020) in `torrent-probes-y<year>.sqlite`, merged into `torrent-probes.sqlite`
+  after each year, while RarBg cataloguing of 2024 → 2020 runs alongside. `--concurrency 12`: ~12 probes/min in the first
+  4 min (45 of 46 ok) vs ~9/min with 8. Older years stay queued in the main DB. Rerun the script to resume. 2026 was
+  catalogued 2026-12-18 and is not rescanned.
+  Finished 2026-12-25 03:18: 7,309 new ok probes (local DB 23,625 ok, 325,751 torrents, quick_check ok). Resolved
+  title×language slots: 2026 2,468/2,583, 2025 1,860/1,991, 2024 1,527/1,657, 2023 1,282/1,427, 2022 1,181/1,374,
+  2021 1,040/1,210, 2020 902/1,058; the rest are almost all no_peers/error waiting for their retry date.
+  RarBg answered 429 to 6,240 `catalog` attempts (the runner retried every 5 s; cataloguing 2020 took 11 h instead of ~1).
+  No title was skipped (the cursor only advances on success). The runner now waits 5 min after a failed or finished batch.
+  Merged into the Pi 2026-12-27 09:29 CET: snapshot `torrent-probes-20261227T082608Z.sqlite` (integrity ok, sha256 checked on
+  both sides), verified backup `backups/api-20261227T082608Z-before-probe-merge.sqlite`, `merge` (67 s) → 162,458 torrents,
+  13,202 probes; Pi now 326,236 torrents, 23,710 ok (4,751 no_peers, 2,912 error, 52 no_video), 10,746 titles with a verified
+  torrent, quick_check ok, `/api/profiles` 0.01 s. DB 239 MB of the then 300 MB cap (`providers.json` `maxBytes`, raised to 600 MB 2026-12-28): over it,
+  `prune` deletes the least popular `media` rows, not torrents.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.

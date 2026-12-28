@@ -56,7 +56,7 @@ commit only working states; push/deploy only when nothing breaks and after a ver
   TTL 30 days (7 if released < 90 days ago); any error keeps stored data and stops OMDb until next UTC day.
 - Featured: first 3 pages (60) of `/trending/{movie,tv}/week`, `featured_rank` = trending order; keep
   previous ranks when trending fails.
-- Size: ~85 MB for 75k titles; cap 300 MB; pruning touches only `media` rows not saved in any list.
+- Size: ~85 MB for 75k titles; cap 600 MB (300 until 2026-12-28; the file also holds the torrent probes, 239 MB in all); pruning touches only `media` rows not saved in any list.
 - Attribution: TMDB logo + notice and OMDb credit in the UI (phase 5).
 - Data stays private to the family (Pi behind LAN/Basic auth); Pages never receives it.
 
@@ -106,7 +106,7 @@ Decisions taken while implementing (replace or refine the phase-1 entries above)
   after `reloadDays` = 7: titles not yet stored (new entrants, ~8k without IMDb id) are requested again then,
   not daily. An empty export is refused.
 - Rolling refresh covers every TMDB row, so titles leaving the top N are refreshed, not expired; growth is
-  bounded by the 300 MB cap (least popular unsaved rows first, legacy NULL-popularity rows before them).
+  bounded by the 600 MB cap (least popular unsaved rows first, legacy NULL-popularity rows before them).
   The 180-day expiry only removes rows whose refresh keeps failing. Replaces "remain until the 6-month limit".
 - A TMDB 404, adult/softcore flag or lost IMDb id deletes that TMDB row unless saved; a changed IMDb id moves
   the data to the new id and drops the old row unless saved. Legacy IMDb-only rows are never refreshed or
