@@ -129,6 +129,15 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   13,202 probes; Pi now 326,236 torrents, 23,710 ok (4,751 no_peers, 2,912 error, 52 no_video), 10,746 titles with a verified
   torrent, quick_check ok, `/api/profiles` 0.01 s. DB 239 MB of the then 300 MB cap (`providers.json` `maxBytes`, raised to 600 MB 2026-12-28): over it,
   `prune` deletes the least popular `media` rows, not torrents.
+- Fourth run 2026-12-28 23:48 (user: next ten years, 2019 back to 2010): `infra/data/run-20261228.sh`, same scheme.
+  Intermediate merge into the Pi 2026-12-29 07:35 CET (user request; 2019 and 2018 finished, 2017 catalogued): snapshot
+  `torrent-probes-20261229T063256Z.sqlite` (integrity ok, sha256 checked on both sides), verified backup
+  `backups/api-20261229T063256Z-before-probe-merge.sqlite`, `merge` (77 s) → 104,556 torrents, 2,679 probes; Pi now
+  430,792 torrents, 25,518 ok (5,376 no_peers, 3,158 error, 52 no_video), 12,261 titles with a verified torrent,
+  quick_check ok, `/api/profiles` 0.05 s. DB 271 MB; the Pi still runs the 300 MiB cap (315 MB): deploy the 600 MB cap
+  (`81929fc`) to `sync` before the final merge, or `prune` will delete titles.
+  RarBg also caps requests per day (429 `scope: day`, `x-ratelimit-limit-day: 10000`, reset 00:00 UTC): the run hit it
+  2026-12-29 ~12:45 CET at 630 titles of 2013 and resumes by itself after the reset. Plan ~5 catalogue years per day.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
