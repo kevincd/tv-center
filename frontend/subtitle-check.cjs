@@ -56,7 +56,7 @@ const assert = require('node:assert/strict')
         }
         if (mode === 'capped') return route.fulfill({ json: { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n', pending: 2, total: 2, error: 'Límite diario de traducción alcanzado.' } })
         if (mode === 'slow') await new Promise(resolve => setTimeout(resolve, 200))
-        return route.fulfill({ json: url.searchParams.has('track') ? { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHola\n' } : { tracks: [{ id: 'abc/file1', name: 'Show.S02E03.WEB.srt', lang: url.searchParams.get('lang') }] } })
+        return route.fulfill({ json: url.searchParams.has('track') ? { text: 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHola\n\n00:00:01.500 --> 00:00:04.000\nQué tal\n\n00:00:07.000 --> 00:00:09.000\nAdiós\n' } : { tracks: [{ id: 'abc/file1', name: 'Show.S02E03.WEB.srt', lang: url.searchParams.get('lang') }] } })
       })
       await page.goto('http://127.0.0.1:' + server.address().port)
       await page.locator('#subtitle-search').waitFor()
@@ -77,6 +77,20 @@ const assert = require('node:assert/strict')
       }
       await page.waitForFunction(() => document.querySelectorAll('#player track').length === 1)
       assert.equal(calls.length, 2)
+      assert.equal(await page.locator('#player').getAttribute('src'), original)
+      const times = () => page.evaluate(() => Array.from(document.querySelector('#player track').track.cues || []).map(cue => [cue.startTime, cue.endTime]))
+      const press = async (name, count) => {
+        await page.getByRole('button', { name }).focus()
+        for (let i = 0; i < count; i++) await page.keyboard.press('Enter')
+      }
+      await page.waitForFunction(() => document.querySelector('#player track').track.cues.length === 3)
+      await press('Retrasar subtítulos', 6)
+      await page.getByText('Sincronización: +3,0 s', { exact: true }).waitFor()
+      assert.deepEqual(await times(), [[4, 6], [4.5, 7], [10, 12]])
+      await page.screenshot({ path: '/tmp/tv-subtitles-sync-' + width + '.png' })
+      await press('Adelantar subtítulos', 7)
+      await page.getByText('Sincronización: -0,5 s', { exact: true }).waitFor()
+      assert.deepEqual(await times(), [[0.5, 2.5], [1, 3.5], [6.5, 8.5]])
       assert.equal(await page.locator('#player').getAttribute('src'), original)
       const box = await page.locator('#subtitle-controls').boundingBox()
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1)
@@ -109,9 +123,15 @@ const assert = require('node:assert/strict')
       await choose('#subtitles', 'ArrowDown')
       assert.match(await page.locator('#subtitles').textContent(), /Castellano \(traducido del ruso\) · SubDL · Show/)
       await page.getByText('Traduciendo al castellano… 0 %', { exact: false }).waitFor()
+      assert.equal(await page.evaluate(() => { // one round trip: the 50 % message below is brief
+        const row = document.querySelector('#subtitle-sync'), before = row.textContent
+        row.querySelector('button:last-of-type').click()
+        return before
+      }), 'Adelantar 0,5 sRetrasar 0,5 sSincronización: 0,0 s') // another subtitle starts unadjusted
       await page.getByText('Traduciendo al castellano… 50 %', { exact: false }).waitFor()
       await page.waitForFunction(() => document.querySelector('#substatus').textContent === '')
       assert.equal(await page.evaluate(() => document.querySelector('#player track').track.cues[0].text), 'Hola 0')
+      assert.deepEqual(await times(), [[1.5, 3.5]]) // the adjustment survives translation updates
       assert.equal(await page.locator('#player track').count(), 1)
       assert.equal(polls[0].searchParams.get('translated'), 'ru')
       assert.equal(polls[0].searchParams.get('lang'), 'es')
@@ -122,9 +142,16 @@ const assert = require('node:assert/strict')
       await choose('#subtitles', 'ArrowUp')
       await page.waitForFunction(() => document.querySelectorAll('#player track').length === 0)
       mode = 'capped'
+      await page.evaluate(() => new MutationObserver((_, observer) => { // adjusted before the cues load
+        if (!document.querySelector('#player track')) return
+        observer.disconnect()
+        document.querySelector('#subtitle-sync button:last-of-type').click()
+      }).observe(document.querySelector('#player'), { childList: true }))
       await choose('#subtitles', 'ArrowDown')
       await page.getByText('Límite diario de traducción alcanzado.', { exact: true }).waitFor()
       assert.equal(await page.locator('#player track').count(), 1)
+      await page.getByText('Sincronización: +0,5 s', { exact: true }).waitFor()
+      assert.deepEqual(await times(), [[1.5, 3.5]])
       const before = calls.length
       await page.waitForTimeout(1200)
       assert.ok(calls.length - before <= 2) // a persistent error stops after three attempts

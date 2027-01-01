@@ -312,6 +312,8 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Results with `translated: true` are listed as `Castellano (traducido del inglés|ruso)`. Selecting one shows the
   text at once (the original where still untranslated), polls every 10 s with the current position (`at`) and swaps the track
   when the text changes; progress and the daily-cap message go to `#substatus`. Failures retry after 30 s, three in a row stop. Closing or changing selection stops polling.
+  With a subtitle selected, `#subtitle-sync` moves it in 0.5 s steps (Retrasar = shown later) by shifting the loaded cues;
+  the adjustment survives translation updates, resets with the selection and is not persisted.
   Optional mocked browser check: `node subtitle-check.cjs /path/to/playwright-core`.
 - Subtitles default to Desactivados. The selected UTF-8 WebVTT is attached as a Blob-backed `<track>` so
   cross-origin subtitle fetching uses CORS independently of the video's own request. Selection/off never

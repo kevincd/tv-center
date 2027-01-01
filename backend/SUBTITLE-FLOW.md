@@ -56,7 +56,7 @@ The three keys (`SUBDL_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`) are set in the
                           |                           Player polls every 10 s and swaps the text;
                           |                           after a failure every 30 s, 3 in a row stop it
                           v                                         v
-                        Shown; the timing against the video is never checked, the viewer is told to
+                        Shown; the timing is never checked; the viewer adjusts it in 0.5 s steps
 ```
 
 Per chunk: Gemma, Gemma again, then Mistral. A retry asks only for missing cues and their neighbours, or for overlong lines

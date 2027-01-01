@@ -6,11 +6,29 @@ import { torrRequest } from '../torrserver.js'
 import { api, apiBase } from '../api.js'
 import { spanishSubtitle } from '../releases.js'
 
+// Moves the loaded cues to `seconds` from the file's own timing. Copied first: changing a cue reorders the live list.
+function shiftCues (element, seconds) {
+  var delta = seconds - (element.shifted || 0)
+  if (!delta || element.readyState !== 2) return // not loaded yet: onload applies it
+  Array.from(element.track.cues).forEach(function (cue) {
+    cue.startTime += delta
+    cue.endTime += delta
+  })
+  element.shifted = seconds
+}
+
 export function SubtitleControls ({ source, title, videoRef }) {
   var [tracks, setTracks] = useState(null), [selected, setSelected] = useState('')
   var [status, setStatus] = useState('Buscando subtítulos…'), [refresh, setRefresh] = useState(0)
   var [language, setLanguage] = useState('es'), [external, setExternal] = useState([]), [searching, setSearching] = useState(false)
   var [searchStatus, setSearchStatus] = useState(''), searchRequest = useRef(0), [failed, setFailed] = useState(false)
+  var [offset, setOffset] = useState(0), offsetRef = useRef(0) // seconds; positive shows the subtitle later
+  function sync (seconds) {
+    offsetRef.current = seconds
+    setOffset(seconds)
+    var element = videoRef.current.querySelector('track')
+    if (element) shiftCues(element, seconds)
+  }
   // Spanish inside the torrent is made for this video: nothing else is searched, downloaded or translated unless it fails to load.
   var own = language === 'es' && !failed && (tracks || []).some(spanishSubtitle)
   var imdb = title && title.imdb, file = title && title.path
@@ -54,6 +72,7 @@ export function SubtitleControls ({ source, title, videoRef }) {
     return function () { active = false }
   }, [source.base, source.hash, source.file, refresh])
   useEffect(function () {
+    sync(0) // another file has its own timing; a translation update keeps the adjustment
     if (!selected) return
     var active = true, video = videoRef.current, track, url, shown, timer, failures = 0, message = ''
     setStatus('Cargando subtítulos…')
@@ -100,7 +119,7 @@ export function SubtitleControls ({ source, title, videoRef }) {
       track.kind = 'subtitles'
       track.label = info.name
       track.srclang = info.lang
-      track.onload = function () { if (active) { track.track.mode = 'showing'; setStatus(message) } }
+      track.onload = function () { if (active) { shiftCues(track, offsetRef.current); track.track.mode = 'showing'; setStatus(message) } }
       track.onerror = function () { if (active) setStatus('No se pudo mostrar el subtítulo. Prueba con otro.') }
       track.src = url
       video.appendChild(track)
@@ -126,6 +145,11 @@ export function SubtitleControls ({ source, title, videoRef }) {
       </Select></label>
       <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
     </div>
+    {selected && <div className="row" id="subtitle-sync">
+      <Button aria-label="Adelantar subtítulos 0,5 segundos" onClick={function () { sync(offset - 0.5) }}>Adelantar 0,5 s</Button>
+      <Button aria-label="Retrasar subtítulos 0,5 segundos" onClick={function () { sync(offset + 0.5) }}>Retrasar 0,5 s</Button>
+      <span role="status" aria-live="polite">{'Sincronización: ' + (offset > 0 ? '+' : '') + offset.toFixed(1).replace('.', ',') + ' s'}</span>
+    </div>}
     <span id="substatus" role="status" aria-live="polite">{status}</span>
     {apiBase && imdb && file && <>
       <div className="row">
