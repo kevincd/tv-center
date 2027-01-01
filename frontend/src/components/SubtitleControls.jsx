@@ -146,8 +146,10 @@ export function SubtitleControls ({ source, title, videoRef }) {
       <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
     </div>
     {selected && <div className="row" id="subtitle-sync">
-      <Button aria-label="Adelantar subtítulos 0,5 segundos" onClick={function () { sync(offset - 0.5) }}>Adelantar 0,5 s</Button>
-      <Button aria-label="Retrasar subtítulos 0,5 segundos" onClick={function () { sync(offset + 0.5) }}>Retrasar 0,5 s</Button>
+      {[-5, -0.5, 0.5, 5].map(function (step) {
+        var seconds = String(Math.abs(step)).replace('.', ','), label = (step < 0 ? 'Adelantar' : 'Retrasar') + ' subtítulos ' + seconds + ' segundos'
+        return <Button key={step} aria-label={label} title={label} onClick={function () { sync(offset + step) }}>{(step < 0 ? '−' : '+') + seconds + ' s'}</Button>
+      })}
       <span role="status" aria-live="polite">{'Sincronización: ' + (offset > 0 ? '+' : '') + offset.toFixed(1).replace('.', ',') + ' s'}</span>
     </div>}
     <span id="substatus" role="status" aria-live="polite">{status}</span>

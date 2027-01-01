@@ -84,11 +84,14 @@ const assert = require('node:assert/strict')
         for (let i = 0; i < count; i++) await page.keyboard.press('Enter')
       }
       await page.waitForFunction(() => document.querySelector('#player track').track.cues.length === 3)
-      await press('Retrasar subtítulos', 6)
+      await press('Retrasar subtítulos 0,5', 6)
       await page.getByText('Sincronización: +3,0 s', { exact: true }).waitFor()
       assert.deepEqual(await times(), [[4, 6], [4.5, 7], [10, 12]])
       await page.screenshot({ path: '/tmp/tv-subtitles-sync-' + width + '.png' })
-      await press('Adelantar subtítulos', 7)
+      await press('Retrasar subtítulos 5', 1)
+      assert.deepEqual(await times(), [[9, 11], [9.5, 12], [15, 17]])
+      await press('Adelantar subtítulos 5', 1)
+      await press('Adelantar subtítulos 0,5', 7)
       await page.getByText('Sincronización: -0,5 s', { exact: true }).waitFor()
       assert.deepEqual(await times(), [[0.5, 2.5], [1, 3.5], [6.5, 8.5]])
       assert.equal(await page.locator('#player').getAttribute('src'), original)
@@ -125,9 +128,9 @@ const assert = require('node:assert/strict')
       await page.getByText('Traduciendo al castellano… 0 %', { exact: false }).waitFor()
       assert.equal(await page.evaluate(() => { // one round trip: the 50 % message below is brief
         const row = document.querySelector('#subtitle-sync'), before = row.textContent
-        row.querySelector('button:last-of-type').click()
+        row.querySelector('button:nth-of-type(3)').click()
         return before
-      }), 'Adelantar 0,5 sRetrasar 0,5 sSincronización: 0,0 s') // another subtitle starts unadjusted
+      }), '−5 s−0,5 s+0,5 s+5 sSincronización: 0,0 s') // another subtitle starts unadjusted
       await page.getByText('Traduciendo al castellano… 50 %', { exact: false }).waitFor()
       await page.waitForFunction(() => document.querySelector('#substatus').textContent === '')
       assert.equal(await page.evaluate(() => document.querySelector('#player track').track.cues[0].text), 'Hola 0')
@@ -145,7 +148,7 @@ const assert = require('node:assert/strict')
       await page.evaluate(() => new MutationObserver((_, observer) => { // adjusted before the cues load
         if (!document.querySelector('#player track')) return
         observer.disconnect()
-        document.querySelector('#subtitle-sync button:last-of-type').click()
+        document.querySelector('#subtitle-sync button:nth-of-type(3)').click()
       }).observe(document.querySelector('#player'), { childList: true }))
       await choose('#subtitles', 'ArrowDown')
       await page.getByText('Límite diario de traducción alcanzado.', { exact: true }).waitFor()

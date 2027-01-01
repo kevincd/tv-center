@@ -89,7 +89,7 @@ transcoding. See [the server guide](../infra/README.md) for setup and limits.
 When playing a file from **Descargas**, the player lists the companion subtitle files found in that
 torrent. Use **Subtítulos** to select a language/file or **Desactivados**. Switching subtitles preserves
 the video position. **Actualizar subtítulos** retries discovery after missing metadata or a connection error.
-If the text does not match the audio, **Adelantar 0,5 s** / **Retrasar 0,5 s** adjust it until another subtitle is chosen.
+If the text does not match the audio, **−5 s / −0,5 s** (earlier) and **+0,5 s / +5 s** (later) adjust it until another subtitle is chosen.
 Errors and empty subtitle lists do not prevent watching the video.
 
 This requires a TorrServer version with `GET /subs/{hash}/{id}` (verified on the Pi's MatriX.152),
