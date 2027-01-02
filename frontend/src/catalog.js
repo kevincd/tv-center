@@ -236,8 +236,9 @@ function searchTorrents (options) {
 function progressItem (p, lists) {
   var saved = lists ? [].concat(lists.favorites, lists.downloaded, lists.wishlist) : []
   var file = p.path.split('/').pop()
-  return saved.filter(function (it) { return it.id.toLowerCase() === p.id })[0] ||
+  var item = saved.filter(function (it) { return it.id.toLowerCase() === p.id })[0] ||
     { id: p.id, title: file, description: '', magnet: magnetFor(p.id, file), seeds: 0 }
+  return p.imdb && !item.imdb ? Object.assign({}, item, { imdb: p.imdb }) : item // SubDL subtitles and the next episode need it
 }
 function favoriteItems (titles, releases) {
   if (titles === null) return releases

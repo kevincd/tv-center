@@ -461,6 +461,11 @@ test('continueItems keeps the 6 newest unfinished entries and labels episodes fr
   assert.equal(items[0].item, saved)
   assert.match(items[1].item.magnet, new RegExp('^magnet:\\?xt=urn:btih:' + other + '&dn=Interstellar'))
   assert.equal(continueItems(progress, null)[0].item.title, 'Show.S02E05.1080p.mkv')
+  const known = progress.map(p => ({ ...p, imdb: 'tt0073179' }))
+  assert.equal(continueItems(known, null)[0].item.imdb, 'tt0073179') // in no list: the title comes from the progress
+  const identified = continueItems(known, { favorites: [saved], downloaded: [], wishlist: [] })[0].item
+  assert.deepEqual(identified, { ...saved, imdb: 'tt0073179' })
+  assert.equal(saved.imdb, undefined)
   const next = continueItems([{ id: hash, file: 3, path: 'Show/Show.S02E06.mkv', position: 1900, duration: 2000, finished: true },
     { id: hash, file: 2, path: 'Show/Show.S02E05.mkv', position: 1900, duration: 2000, finished: true },
     { id: other, file: 1, path: 'Movie.2014.mkv', position: 5900, duration: 6000, finished: true }], null)

@@ -54,9 +54,10 @@ Human guides (setup steps) are each folder's `README.md`; decisions and rollback
 - **Media item** (IMDb id) from `GET /api/media`, `/api/media/featured`, `/api/media/:imdb`: legacy fields
   `{ id, title, originalTitle, type, year, rating, votes, poster }` never change (installed TV app); optional `titleEs`,
   `overview`, `genres`, `backdrop`, detail-only `omdb`; `page` adds `next`. Backend `media-service.mjs`, frontend `media.js`.
-- **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt }` per profile, torrent and
+- **Watch progress** `{ id: infohash, file, path, position, duration, finished, updatedAt, imdb? }` per profile, torrent and
   TorrServer file id: `PUT/GET/DELETE /api/profiles/:id/progress` (API), `progress` table, `saveProgress` /
   `progressOf` in `app.jsx`, `PlayerDialog` `onProgress`. `finished` = position ≥ 90 % of duration (server-side).
+  Optional `imdb` (0008) lets Continuar viendo offer SubDL subtitles and the next episode for titles in no list; a PUT without it keeps the stored one.
 - **List names** `favorites`, `downloaded`, `wishlist`: `frontend/src/api.js` (`listNames`),
   the Worker route regex and the `list_items.list` CHECK constraint.
 - **Title favorites**: `GET /api/profiles/:id/titles` → `{ items: [Media item + savedAt] }`;

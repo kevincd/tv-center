@@ -62,7 +62,8 @@ function progressInput(value) {
   if (!text(value.path, 500)) fail(400, 'Archivo no válido')
   if (![value.position, value.duration].every(function (n) { return typeof n === 'number' && n >= 0 && n <= MAX_SECONDS })) fail(400, 'Tiempo no válido')
   if (value.duration === 0 || value.position > value.duration) fail(400, 'Tiempo no válido')
-  return { path: value.path, position: value.position, duration: value.duration, finished: value.position >= value.duration * 0.9 }
+  if (value.imdb != null && !/^tt\d{5,12}$/.test(value.imdb)) fail(400, 'IMDb no válido')
+  return { path: value.path, position: value.position, duration: value.duration, finished: value.position >= value.duration * 0.9, imdb: value.imdb || null }
 }
 
 var FIELD = /^[\w.-]{1,100}$/

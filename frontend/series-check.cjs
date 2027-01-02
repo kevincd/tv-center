@@ -19,12 +19,13 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       const page = await browser.newPage(), requests = [], errors = []
       const state = { release: null, held: null, metadata: [] }
       const home = mode.startsWith('home-'), delayed = mode === 'home-delayed' || mode === 'home-closed'
-      const resumed = ['home-resume', 'home-delayed', 'home-closed'].includes(mode)
+      const resumed = ['home-resume', 'home-unlisted', 'home-delayed', 'home-closed'].includes(mode)
       const index = resumed ? 0 : mode === 'home-final' ? 2 : 1
       const progress = home ? [{ id: sources[index].id, file: 7, path: 'Serie.' + sources[index].token + '.mp4', position: 120, duration: 600, finished: !resumed }] : []
       if (mode === 'home-remove') progress.push({ ...progress[0], file: 6, path: 'Serie.S01E01.mp4' })
       if (mode === 'home-superseded') progress.push({ id: sources[0].id, file: 7, path: 'Serie.S01E01.mp4', position: 120, duration: 600, finished: false })
       var saved = home ? [sources[index], ...(mode === 'home-superseded' ? [sources[0]] : [])].map(s => ({ ...s, imdb: mode === 'home-legacy' ? undefined : title.id, name: title.title, lang: 'Spanish' })) : []
+      if (mode === 'home-unlisted') { saved = []; progress[0].imdb = title.id } // in no list: only the progress knows the title
       if (mode === 'home-overflow') {
         progress.splice(0, progress.length, ...Array.from({ length: 7 }, (_, i) => ({ id: (i + 4).toString(16).repeat(40), file: 7, path: 'Serie.S01E01.mp4', position: 600, duration: 600, finished: true })))
         saved = progress.map((p, i) => ({ ...sources[0], id: p.id, magnet: 'magnet:?xt=urn:btih:' + p.id, imdb: 'tt123450' + i, name: 'Serie ' + i }))
@@ -84,7 +85,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
           return respond()
         }
         if (path === '/torrent/torrents') {
-          const data = JSON.parse(request.postData()), source = sources.find(s => s.magnet === data.link)
+          const data = JSON.parse(request.postData()), source = sources.find(s => data.link.includes(s.id))
           requests.push({ path, data })
           const respond = () => json({ hash: source.id, title: source.title })
           if (mode === 'cancel' && source === sources[1]) { state.release = respond; state.held(); return }
@@ -200,7 +201,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       await end(page)
       assert.equal(await page.$('#vnext'), null)
       assert.equal(await page.$eval('#vform', e => e.scrollWidth <= e.clientWidth), true)
-      assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,path,position'))
+      assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,imdb,path,position' && r.data.imdb === title.id))
       await closePlayer(page)
       assert.deepEqual(errors, [])
       await page.screenshot({ path: '/tmp/tv-series-' + width + '.png' })
@@ -281,7 +282,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       await page.close()
       console.log('PASS ' + mode)
     }
-    for (const mode of ['home-resume', 'home-next', 'home-final', 'home-overflow', 'home-no-meta', 'home-legacy', 'home-delayed', 'home-closed', 'home-profile', 'home-superseded', 'home-remove', 'home-missing']) {
+    for (const mode of ['home-resume', 'home-unlisted', 'home-next', 'home-final', 'home-overflow', 'home-no-meta', 'home-legacy', 'home-delayed', 'home-closed', 'home-profile', 'home-superseded', 'home-remove', 'home-missing']) {
       const { page, requests, errors, state } = await open(1920, mode)
       if (mode === 'home-final' || mode === 'home-overflow') {
         await page.waitForFunction(() => !document.querySelector('#continue .card'))
@@ -323,6 +324,10 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
         } else {
           await playing(page, mode === 'home-next' ? 2 : 0)
           if (mode !== 'home-next') await page.waitForFunction(() => document.querySelector('#player').currentTime === 115)
+          if (mode === 'home-unlisted') {
+            await page.click('#vtracks')
+            await page.waitForSelector('#subtitle-search', { visible: true }) // SubDL needs the title's IMDb id
+          }
           if (mode === 'home-closed') await closePlayer(page)
           if (mode === 'home-delayed' || mode === 'home-closed') {
             await Promise.all(state.metadata.map(respond => respond()))
@@ -333,6 +338,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
             await end(page)
             if (mode === 'home-next') assert.equal(await page.$('#vnext'), null)
             else await page.waitForSelector('#vnext')
+            if (mode === 'home-unlisted') assert(requests.some(r => r.path.includes('/progress/') && r.data.imdb === title.id))
           }
         }
       }

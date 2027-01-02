@@ -386,15 +386,17 @@ function App () {
     id = String(id).toLowerCase()
     return progress.filter(function (p) { return p.id === id && (file === undefined || p.file === file) })[0]
   }
+  function playerImdb () { return player.target && (player.target.item && player.target.item.imdb || player.series && player.series.item.id) }
   function saveProgress (target, position, duration) {
-    var id = profileId, version = profileReq.current
+    var id = profileId, version = profileReq.current, imdb = playerImdb()
     if (!id) return
-    var entry = { id: target.hash, file: target.file, path: target.path, position: position, duration: duration, finished: position >= duration * 0.9, updatedAt: new Date().toISOString() }
+    if (!/^tt\d{5,12}$/.test(imdb || '')) imdb = (progressOf(target.hash, target.file) || {}).imdb || undefined // the API rejects other values
+    var entry = { id: target.hash, file: target.file, path: target.path, position: position, duration: duration, finished: position >= duration * 0.9, updatedAt: new Date().toISOString(), imdb: imdb }
     setProgress(function (list) {
       if (version !== profileReq.current) return list
       return [entry].concat(list.filter(function (p) { return p.id !== entry.id || p.file !== entry.file }))
     })
-    api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration }).catch(function () {})
+    api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration, imdb: imdb }).catch(function () {})
     var seen = lists && lists.downloaded.some(function (it) { return it.id.toLowerCase() === entry.id })
     var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
     if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
@@ -674,7 +676,7 @@ function App () {
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
     {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
-      subtitleTitle={player.target && { imdb: player.target.item && player.target.item.imdb || player.series && player.series.item.id, path: player.target.path }}
+      subtitleTitle={player.target && { imdb: playerImdb(), path: player.target.path }}
       direct={!!player.target}
       nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
       onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}

@@ -289,3 +289,16 @@ ADR; approximate positions cannot guarantee equal timelines across cuts. Source
 recovery and remembered track preferences are separate changes. No social/addon
 features, server-wide transcoding, new authentication or new dependencies are
 required for this proposal.
+
+## IMDb id in watch progress (2027-01-02)
+
+Resuming from Continuar viendo a title saved in no list lost its identity: progress stored only hash, file and path,
+so the player could not offer SubDL subtitles (found with a Russian film started on a phone and resumed on the TV).
+
+Decision: additive nullable column `progress.imdb` (`0008_progress_imdb.sql`), optional in the PUT and returned by the GET.
+A PUT without it keeps the stored value, so older clients never erase it. Existing rows stay null until the title is played
+once from its details page. Discarded: resolving it from `torrents` by hash (Rutor releases are not there), matching by title
+(Cinemeta has no Russian names) and browser storage (not shared between devices).
+
+Rollback: revert the code and keep the column; older code names its columns and ignores it. An export made afterwards
+needs `0008` applied in the target D1 schema. Remembering the chosen subtitle and its timing is a separate change.
