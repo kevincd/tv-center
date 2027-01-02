@@ -144,6 +144,14 @@ Living plan and decision log (approved 2026-12-18). Same process rules as `CATAL
   `backups/api-20261230T065537Z-before-probe-merge.sqlite`, `merge` (97 s) → 69,618 torrents, 7,147 probes; Pi now
   500,410 torrents, 30,728 ok (6,555 no_peers, 3,915 error, 53 no_video), 16,507 titles with a verified torrent,
   quick_check ok, `/api/profiles` 0.03 s, DB 302 MB. Next window: 2009 → 2000.
+- Fifth run 2026-12-30 22:02 → 2026-12-31 10:31 CET (user: 2009 back to 2000): `infra/data/run-20261230.sh`, 10,833 titles.
+  4,257 new ok probes (2009 531, 2008 512, 2007 475, 2006 482, 2005 441, 2004 376, 2003 391, 2002 371, 2001 345, 2000 333),
+  634 no_peers, 507 error, 2 no_video. Merged into the Pi right after: snapshot `torrent-probes-20261231T093126Z.sqlite`
+  (integrity ok, sha256 checked on both sides), verified backup `backups/api-20261231T093126Z-before-probe-merge.sqlite`,
+  `merge` (106 s) → 56,853 torrents, 5,394 probes; Pi now 557,263 torrents, 34,985 ok (7,186 no_peers, 4,419 error,
+  55 no_video), 19,860 titles with a verified torrent, quick_check ok, `/api/profiles` 0.03 s, DB 327 MB. Next: 1999 → 1990.
+- Sixth run launched 2027-01-02 (user: 1999 back to 1990): `infra/data/run-20270102.sh`, 6,744 titles, same scheme. Pending:
+  record results and merge into the Pi when it finishes.
 - Workstation: full `scan`, `probe` in rounds; tune `--concurrency`. Then copy `torrent-probes.sqlite` to the Pi's
   `infra/data/`, take a verified backup, rebuild `api` (applies 0006), run `merge` there.
 Verification: counts before/after merge, finished probes unchanged, `/api/profiles` latency, backup valid.
