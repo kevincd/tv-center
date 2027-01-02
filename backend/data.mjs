@@ -41,13 +41,13 @@ export function repository(db) {
       await db.prepare('DELETE FROM list_items WHERE profile_id = ? AND list = ? AND item_id = ?').bind(profile, list, id).run()
     },
     async progress(profile) {
-      var result = await db.prepare('SELECT item_id, file_id, path, position, duration, finished, updated_at, imdb FROM progress WHERE profile_id = ? ORDER BY updated_at DESC, item_id, file_id').bind(profile).all()
+      var result = await db.prepare('SELECT item_id, file_id, path, position, duration, finished, updated_at, imdb, settings_json FROM progress WHERE profile_id = ? ORDER BY updated_at DESC, item_id, file_id').bind(profile).all()
       return result.results.map(function (row) {
-        return { id: row.item_id, file: row.file_id, path: row.path, position: row.position, duration: row.duration, finished: !!row.finished, updatedAt: row.updated_at, imdb: row.imdb }
+        return { id: row.item_id, file: row.file_id, path: row.path, position: row.position, duration: row.duration, finished: !!row.finished, updatedAt: row.updated_at, imdb: row.imdb, settings: row.settings_json ? JSON.parse(row.settings_json) : null }
       })
     },
     async saveProgress(profile, id, file, entry) {
-      await db.prepare("INSERT INTO progress (profile_id, item_id, file_id, path, position, duration, finished, imdb) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, item_id, file_id) DO UPDATE SET path = excluded.path, position = excluded.position, duration = excluded.duration, finished = excluded.finished, imdb = coalesce(excluded.imdb, progress.imdb), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(profile, id, file, entry.path, entry.position, entry.duration, entry.finished ? 1 : 0, entry.imdb).run()
+      await db.prepare("INSERT INTO progress (profile_id, item_id, file_id, path, position, duration, finished, imdb, settings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, item_id, file_id) DO UPDATE SET path = excluded.path, position = excluded.position, duration = excluded.duration, finished = excluded.finished, imdb = coalesce(excluded.imdb, progress.imdb), settings_json = coalesce(excluded.settings_json, progress.settings_json), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(profile, id, file, entry.path, entry.position, entry.duration, entry.finished ? 1 : 0, entry.imdb, entry.settings && JSON.stringify(entry.settings)).run()
     },
     async removeProgress(profile, id, file) {
       await db.prepare('DELETE FROM progress WHERE profile_id = ? AND item_id = ? AND file_id = ?').bind(profile, id, file).run()

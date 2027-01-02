@@ -91,7 +91,7 @@ test('title favorites and their timestamps survive export/import while older exp
   assert.ok(readFileSync(exported, 'utf8').includes('INSERT INTO title_favorites'))
   // App-only rollback SQL is applied to an already migrated schema.
   var complete = join(f.dir, 'complete.sql')
-  var schema = f.schema + ['0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql', '0008_progress_imdb.sql'].map(function (file) { return readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8') }).join('\n')
+  var schema = f.schema + ['0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql', '0008_progress_imdb.sql', '0009_progress_settings.sql'].map(function (file) { return readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8') }).join('\n')
   writeFileSync(complete, schema + '\n' + readFileSync(exported, 'utf8'))
   await importDatabase(complete, restored)
   db = new DatabaseSync(restored)

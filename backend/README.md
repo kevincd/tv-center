@@ -57,7 +57,7 @@ node scripts/migrate-pi.mjs export /tmp/tv-center-new.sqlite /tmp/tv-center-roll
 
 The output replaces the application tables in an already migrated D1 database,
 including `title_favorites` when present. Apply the source schema migrations
-(including `0007` for title favorites and `0008` for the progress IMDb id) before a future authorized import; a synced catalog
+(including `0007` for title favorites and `0008`/`0009` for the progress IMDb id and settings) before a future authorized import; a synced catalog
 of ~67k titles exceeds D1 Free's 100k daily writes, so trim `media` before a rollback import. Freeze both writers, retain backups, inspect the SQL and check Free
 write quota before an authorized remote import. Counts alone do not prove parity.
 Do not switch to stale D1 after local writes. No tool automatically deploys,

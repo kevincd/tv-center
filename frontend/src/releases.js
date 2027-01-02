@@ -216,6 +216,12 @@ export function deviceTrack (list, probed, index, canPlay) {
   return -1
 }
 
+// Position of a remembered audio choice: the same device position when its language still matches, else the first in its language.
+export function savedTrack (list, audio, canPlay) {
+  var same = list[audio.device]
+  return same && (codes[same.language] || same.language || '') === (codes[audio.lang] || audio.lang || '') ? audio.device : deviceTrack(list, [audio], 0, canPlay)
+}
+
 // A probed audio track proves the language (as first or secondary track).
 export function verifiedLanguage (evaluation, key) {
   return key === 'vose' ? languageTier(evaluation, key) === 3 : evaluation.tracks.some(matcher(key))

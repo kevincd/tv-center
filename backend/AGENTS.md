@@ -82,14 +82,15 @@ decisions and rollback: `ADR.md`.
   No automatic conversion/deletion of legacy entries. New title-only saves require a newer frontend.
 
 ## Progress (watch time)
-- `GET /api/profiles/:uuid/progress` → `{ progress: [{ id, file, path, position, duration, finished, updatedAt, imdb }] }`,
+- `GET /api/profiles/:uuid/progress` → `{ progress: [{ id, file, path, position, duration, finished, updatedAt, imdb, settings }] }`,
   newest first.
 - `PUT /api/profiles/:uuid/progress/:hash/:file` (`:hash` 40-hex, stored lowercase; `:file` TorrServer file id ≥ 1)
-  with `{ path, position, duration, imdb? }` → `{ ok: true }`; upsert per (profile, torrent, file), refreshes `updated_at`.
+  with `{ path, position, duration, imdb?, settings? }` → `{ ok: true }`; upsert per (profile, torrent, file), refreshes `updated_at`.
   `DELETE` same path → `{ ok: true }`, idempotent (Continuar viendo → Quitar). Other methods 405. Profile must exist (404).
 - `progressInput`: `path` 1-500 chars; `position`/`duration` numbers in seconds, 0 < duration ≤ 360000,
   0 ≤ position ≤ duration. `finished` is computed here: position ≥ 90 % of duration.
   `imdb` is optional (`tt` + 5-12 digits, else 400; column added by `0008_progress_imdb.sql`, null in older rows); omitting it keeps the stored value.
+  `settings` (`settingsInput`, column `settings_json` from `0009_progress_settings.sql`) follows the same rule; unknown keys are dropped, invalid values are 400.
 - Business rules: progress belongs to the profile, not to a list, so it survives removing the title from a list
   and also exists for titles in no list. One entry per file, so each episode keeps its own position.
 

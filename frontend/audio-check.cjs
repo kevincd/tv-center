@@ -16,11 +16,11 @@ const path = require('node:path')
     if (window.testTv) document.documentElement.classList.add('tv')
     var root = createRoot(document.getElementById('app'))
     document.addEventListener('keydown', function (e) { remoteKey(e, function () { root.unmount() }) })
-    var hls = location.search === '?hls', auto = /auto/.test(location.search)
-    root.render(<PlayerDialog initialUrl="/direct.mp4" start={120} audio={1}
+    var hls = location.search === '?hls', auto = /auto/.test(location.search), saved = /saved/.test(location.search)
+    root.render(<PlayerDialog initialUrl="/direct.mp4" start={120} audio={saved ? 0 : 1} settings={saved ? { subtitle:'4', offset:1, audio:{ device:1, lang:'en' } } : null}
       audioTracks={auto ? [{lang:'spa'}, {lang:'eng'}] : hls ? [{lang:'spa',title:'Castellano'}, {lang:'eng',title:'English'}, {lang:'spa',title:'Latino'}] : null}
       subtitles={hls ? {base:'/torrent',hash:'a'.repeat(40),file:1} : null}
-      onProgress={function (position) { window.reports.push(position) }} onClose={function () { root.unmount() }} />)
+      onProgress={function (position, duration, settings) { window.reports.push(position); window.settings = settings }} onClose={function () { root.unmount() }} />)
   `, resolveDir: __dirname, loader: 'jsx' }, bundle: true, write: false })
   const server = createServer((req, res) => {
     if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(result.outputFiles[0].contents) }
@@ -31,7 +31,7 @@ const path = require('node:path')
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   try {
     for (const width of [390, 1366, 1920]) {
-      for (const mode of ['native', 'hls', 'unsupported', 'auto', 'auto-unsupported']) {
+      for (const mode of ['native', 'hls', 'unsupported', 'auto', 'auto-unsupported', 'saved']) {
         const tv = width === 1920 && mode !== 'hls'
         const page = await browser.newPage({ viewport: { width, height: 1080 }, ...(tv ? { userAgent: 'SMART-TV Tizen' } : {}) })
         page.setDefaultTimeout(5000)
@@ -72,6 +72,18 @@ const path = require('node:path')
         await page.goto(`http://127.0.0.1:${server.address().port}/${mode === 'native' || mode === 'unsupported' ? '' : '?' + mode}`)
         await page.waitForFunction(() => document.querySelector('#player').currentTime === 120)
         const select = page.locator('#vaudio')
+        if (mode === 'saved') { // no probe: the remembered track comes back and a new choice is reported with the other settings
+          await page.waitForFunction(() => !tracks[0].enabled && tracks[1].enabled)
+          await page.locator('#vtracks').click()
+          if (tv) { await select.click(); await page.locator('#selectdlg [role=option]').nth(0).click() }
+          else await select.selectOption('0')
+          await page.locator('#vclose').click()
+          assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(settings))), { subtitle: '4', offset: 1, audio: { device: 0, lang: 'spa' } })
+          assert.deepEqual(errors, [])
+          await page.close()
+          console.log(`${width}px ${mode}: passed`)
+          continue
+        }
         if (mode.startsWith('auto')) { // starts on the probed track of the chosen language, or says it could not
           if (mode === 'auto') {
             await page.waitForFunction(() => !tracks[0].enabled && tracks[1].enabled)
@@ -145,6 +157,7 @@ const path = require('node:path')
         await page.locator('#vclose').click()
         assert.equal(await page.locator('#vdlg').count(), 0)
         assert.equal(await page.evaluate(() => lastVideo.getAttribute('src')), null)
+        if (mode === 'hls') assert.deepEqual(await page.evaluate(() => settings.audio), { index: 0, lang: 'spa' })
         if (mode === 'hls') assert((await page.evaluate(() => reports)).every(position => position >= 120))
         assert.deepEqual(errors, [])
         await page.close()

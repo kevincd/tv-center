@@ -14,7 +14,8 @@ const assert = require('node:assert/strict')
     if (window.testTv) document.documentElement.classList.add('tv')
     var root = createRoot(document.getElementById('app'))
     document.addEventListener('keydown', function (e) { remoteKey(e, function () { root.unmount() }) })
-    root.render(<PlayerDialog initialUrl="/direct.mp4" start={120}
+    var saved = new URLSearchParams(location.search).get('saved')
+    root.render(<PlayerDialog initialUrl="/direct.mp4" start={120} settings={saved && JSON.parse(saved)}
       subtitles={{ base:'/torrent', hash:'a'.repeat(40), file:1 }}
       subtitleTitle={{ imdb:'tt1234567', path:'Show.S02E03.mkv' }}
       onClose={function () { root.unmount() }} />)
@@ -187,6 +188,29 @@ const assert = require('node:assert/strict')
       await page.waitForFunction(() => !document.querySelector('#vdlg'))
       await page.waitForTimeout(300)
       assert.equal(await page.locator('#player track').count(), 0)
+      // The last playback's subtitle and timing come back without touching anything.
+      mode = ''
+      const reopen = async saved => {
+        calls.length = polls.length = 0
+        await page.goto('http://127.0.0.1:' + server.address().port + '/?saved=' + encodeURIComponent(JSON.stringify(saved)))
+      }
+      companions = []
+      await reopen({ subtitle: 'subdl:abc/file1', subtitleLang: 'en', offset: 2.5 })
+      await page.waitForFunction(() => { const track = document.querySelector('#player track'); return track && track.track.cues && track.track.cues.length === 3 })
+      assert.deepEqual(await times(), [[3.5, 5.5], [4, 6.5], [9.5, 11.5]])
+      assert.deepEqual(calls.map(url => url.searchParams.get('lang')), ['en', 'en'])
+      assert.equal(await page.locator('#subtitles').isVisible(), false)
+      mode = 'translate'
+      await reopen({ subtitle: 'subdl:abc/file2', subtitleLang: 'es' })
+      await page.waitForFunction(() => document.querySelector('#player track'))
+      assert.equal(polls[0].searchParams.get('at'), '120') // translates from the resume position, not the beginning
+      mode = ''
+      await reopen({ subtitle: 'subdl:abc/gone', subtitleLang: 'es', offset: 5 })
+      await page.waitForFunction(() => /SubDL · Coincidencias/.test(document.querySelector('#subtitle-controls').textContent))
+      assert.equal(await page.locator('#player track').count(), 0)
+      await reopen({ subtitle: '', subtitleLang: 'es', offset: 0 })
+      await page.waitForFunction(() => /No hay subtítulos externos/.test(document.querySelector('#subtitle-controls').textContent))
+      assert.equal(calls.length, 0) // subtitles left off search nothing
       assert.deepEqual(errors, [])
       console.log(width + 'px: lazy search, selection, language, track cleanup and remote/Back passed')
       await page.close()

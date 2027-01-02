@@ -279,6 +279,10 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Play/Pause retain their actions. Open selectors prevent hiding; focus returns to Pause on reveal.
   TV uses app playback buttons, initially focusing `#vpause`; native video controls remain on desktop
   only in compact view.
+- Remembered choices: `settings` (progress entry, every device of the profile) restores the file's last subtitle, timing and audio track
+  on resume, silently and only if the viewer has not chosen first. SubDL choices repeat the search; one that is gone leaves subtitles off.
+  `choose` only updates a ref: the next progress report (≤ 15 s, pause, close) saves it. A probed source opened from the drawer
+  uses the drawer's audio; `savedTrack` applies without a probe. Another episode or release starts with its own settings.
 - Audio conversion (outside the TV): a TorrServer file (`subtitles` prop present) plays the server's GStreamer HLS
   (`hlsStream(base, hash, file, audio)` → `<base>/gst/<hash>/master.m3u8?index=<file>[&audio=<n>]`, video copied, audio as AAC)
   when `convertsAudio(base)` is true: not `html.tv`, `canPlayType('application/vnd.apple.mpegurl')` and `gstReady(base)`
@@ -295,7 +299,7 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   Direct playback starts on the drawer's probed track (`probed` + `selected`) once the device lists its tracks (`deviceTrack`:
   same position when the counts match, all or only the decodable ones, else first of its language; the Q70A drops undecodable
   tracks and reports `es` for `spa`); failing that it says another track plays. Continuar viendo has no
-  probe, so it starts on the default track. The selector remains available in fullscreen and follows its control visibility. No preference is persisted.
+  probe, so it starts on the default track. The selector remains available in fullscreen and follows its control visibility. The choice is remembered per file.
   Optional browser check: `node audio-check.cjs /path/to/playwright-core` (mock tracks/streams, no audio decoding).
 - Direct playback: the browser must support the container and codecs. On Android (not TV) `#vvlc` "Abrir en VLC" pauses and
   opens the same stream through an `intent:` URL (`vlcIntent` in `src/media.js`): phone/tablet browsers play Dolby/DTS audio silent.
@@ -318,12 +322,12 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   text at once (the original where still untranslated), polls every 10 s with the current position (`at`) and swaps the track
   when the text changes; progress and the daily-cap message go to `#substatus`. Failures retry after 30 s, three in a row stop. Closing or changing selection stops polling.
   With a subtitle selected, `#subtitle-sync` moves it in 0.5 s and 5 s steps (+ = shown later) by shifting the loaded cues;
-  the adjustment survives translation updates, resets with the selection and is not persisted.
+  the adjustment survives translation updates, resets with the selection.
   Optional mocked browser check: `node subtitle-check.cjs /path/to/playwright-core`.
 - Subtitles default to Desactivados. The selected UTF-8 WebVTT is attached as a Blob-backed `<track>` so
   cross-origin subtitle fetching uses CORS independently of the video's own request. Selection/off never
   changes the video source or position. Late responses are ignored; tracks and object URLs are removed on
-  deselection, refresh, close or changing the typed video URL. No subtitle preferences are persisted.
+  deselection, refresh, close or changing the typed video URL. The choice is remembered per file.
 - Phase 1 handles companion SRT/ASS/SSA/VTT files converted by TorrServer, not embedded MKV tracks or
   embedded audio discovery on devices without `audioTracks`. Nginx must expose the scoped subtitle route (`infra/AGENTS.md`); static hosting still works
   with an HTTPS/CORS TorrServer. Rollout and later audio gates are recorded in `infra/ADR.md`.

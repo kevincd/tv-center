@@ -58,12 +58,34 @@ function itemInput(value, id) {
 }
 
 var MAX_SECONDS = 360000 // 100 h
+// Player choices restored with the position: subtitle ('' = off), its language and shift, and the audio track.
+function settingsInput(value) {
+  if (typeof value !== 'object' || Array.isArray(value)) fail(400, 'Ajustes no válidos')
+  var out = {}, audio = value.audio
+  function keep(target, source, key, valid) {
+    if (source[key] == null) return
+    if (!valid(source[key])) fail(400, 'Ajustes no válidos')
+    target[key] = source[key]
+  }
+  function track(n) { return Number.isInteger(n) && n >= 0 && n < 1000 }
+  keep(out, value, 'subtitle', function (v) { return typeof v === 'string' && /^(|\d{1,5}|subdl:[\w-]{1,100}\/[\w-]{1,100})$/.test(v) })
+  keep(out, value, 'subtitleLang', function (v) { return typeof v === 'string' && /^[a-z]{2}$/.test(v) })
+  keep(out, value, 'offset', function (v) { return typeof v === 'number' && Math.abs(v) <= MAX_SECONDS })
+  if (audio == null) return out
+  if (typeof audio !== 'object') fail(400, 'Ajustes no válidos')
+  out.audio = {}
+  keep(out.audio, audio, 'index', track)
+  keep(out.audio, audio, 'device', track)
+  keep(out.audio, audio, 'lang', function (v) { return typeof v === 'string' && v.length <= 40 })
+  return out
+}
 function progressInput(value) {
   if (!text(value.path, 500)) fail(400, 'Archivo no válido')
   if (![value.position, value.duration].every(function (n) { return typeof n === 'number' && n >= 0 && n <= MAX_SECONDS })) fail(400, 'Tiempo no válido')
   if (value.duration === 0 || value.position > value.duration) fail(400, 'Tiempo no válido')
   if (value.imdb != null && !/^tt\d{5,12}$/.test(value.imdb)) fail(400, 'IMDb no válido')
-  return { path: value.path, position: value.position, duration: value.duration, finished: value.position >= value.duration * 0.9, imdb: value.imdb || null }
+  return { path: value.path, position: value.position, duration: value.duration, finished: value.position >= value.duration * 0.9, imdb: value.imdb || null,
+    settings: value.settings == null ? null : settingsInput(value.settings) }
 }
 
 var FIELD = /^[\w.-]{1,100}$/

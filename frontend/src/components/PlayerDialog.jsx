@@ -8,10 +8,11 @@ import { mediaUrl, vlcIntent } from '../media.js'
 import { SubtitleControls } from './SubtitleControls.jsx'
 import { AudioControls } from './AudioControls.jsx'
 
-// start: seconds to resume initialUrl from; onProgress(position, duration): only for initialUrl (another URL is not tracked).
+// start: seconds to resume initialUrl from; onProgress(position, duration, settings): only for initialUrl (another URL is not tracked).
+// settings: { subtitle, subtitleLang, offset, audio } of the last playback of this file; restored here and returned by onProgress.
 // audio: 0-based audio track to start on: through TorrServer's HLS outside the TV when the server supports it, else switched
 // by AudioControls once the video lists its tracks (audioTracks: the probed ones).
-export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, subtitleTitle, audio, audioTracks, direct, nextEpisode, onNext, onProgress, onClose }) {
+export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles, subtitleTitle, settings, audio, audioTracks, direct, nextEpisode, onNext, onProgress, onClose }) {
   var [value, setValue] = useState(initialUrl)
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(!!direct)
@@ -21,17 +22,22 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var tv = document.documentElement.classList.contains('tv')
   var android = !tv && /Android/.test(navigator.userAgent) // mobile browsers lack Dolby/DTS decoders; VLC has them
   var [playingUrl, setPlayingUrl] = useState(initialUrl)
-  var [usingHls, setUsingHls] = useState(false), [selectedAudio, setSelectedAudio] = useState(audio || 0)
+  var [usingHls, setUsingHls] = useState(false), [selectedAudio, setSelectedAudio] = useState(audioTracks ? audio || 0 : settings && settings.audio && settings.audio.index || 0)
   var [status, setStatus] = useState(''), [adding, setAdding] = useState(false)
   var [failed, setFailed] = useState(false), [waiting, setWaiting] = useState(false)
   var [ended, setEnded] = useState(false), [nextBusy, setNextBusy] = useState(false)
   var videoRef = useRef(null), request = useRef(0), tracked = useRef(false), lastReport = useRef(0), hls = useRef('')
-  function report () {
-    var video = videoRef.current
+  var choices = useRef(null)
+  if (!choices.current) choices.current = Object.assign({}, settings, audioTracks && audioTracks[selectedAudio] ? { audio: { index: selectedAudio, lang: audioTracks[selectedAudio].lang || '' } } : null)
+  function choose (change) { Object.assign(choices.current, change) } // saved with the next progress report
+  function report (video) {
+    video = video || videoRef.current
     if (resumePosition.current > 0 || !onProgress || !tracked.current || !video || !(video.duration > 0) || !isFinite(video.duration)) return
     lastReport.current = Date.now()
-    onProgress(Math.min(video.currentTime, video.duration), video.duration)
+    onProgress(Math.min(video.currentTime, video.duration), video.duration, Object.assign({}, choices.current))
   }
+  var latestReport = useRef(null)
+  latestReport.current = report
   useEffect(function () {
     if (!ended || playingUrl !== initialUrl || !nextEpisode || nextBusy) return
     clearTimeout(controlsTimer.current)
@@ -158,12 +164,12 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
       setStatus('Cargando vídeo…')
       convertsAudio(subtitles.base).then(function (ok) {
         if (version !== request.current) return
-        try { if (ok) hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, audio), location.href) } catch (_) {}
+        try { if (ok) hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, selectedAudio), location.href) } catch (_) {}
         play(initialUrl)
       })
     } else if (initialUrl) play(initialUrl)
     return function () {
-      report()
+      latestReport.current(video) // on unmount React has already cleared videoRef, and the first render's lists are stale
       request.current++
       video.pause()
       video.removeAttribute('src')
@@ -217,13 +223,14 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
             <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{fullscreen ? icons.shrink : icons.expand}</svg>
           </Button>
         </div>
-        {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
+        {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} saved={playingUrl === initialUrl && !usingHls && settings ? settings.audio : null} onChoose={function (track) { choose({ audio: track }) }} onSelect={function (index) {
           if (index === selectedAudio || !subtitles || !hls.current) return
           hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, index), location.href)
           setSelectedAudio(index)
+          choose({ audio: { index: index, lang: audioTracks[index].lang || '' } })
           play(initialUrl, true)
         }} />}
-        {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} title={subtitleTitle} videoRef={videoRef} />}
+        {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} title={subtitleTitle} videoRef={videoRef} saved={settings} start={start} onChoose={choose} />}
       </div>
     </form>
   </section>

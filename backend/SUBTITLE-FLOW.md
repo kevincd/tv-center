@@ -28,7 +28,7 @@ The three keys (`SUBDL_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`) are set in the
 
 ## Current flow
 ```
- Player opens: lists the torrent's companion subtitle files, Spanish first (nothing is selected)
+ Player opens: lists the torrent's companion subtitle files, Spanish first (the file's last choice is restored)
                         |
         Spanish companion? (read from its name, not forced)
                | yes                                | no, or it failed to load
@@ -84,7 +84,6 @@ on one chunk).
 - **Spanish companions with no language in their name** are not recognised (TorrServer reports `und`), so the search stays available.
 - **Release matching is by words of the name**, never by timing. It orders the list; it does not certify a file.
 - Spanish files in ASS or SUB format on SubDL are ignored.
-- A track picked before the resume seek sends position 0, so the first chunk translates the beginning.
 - Closing the player does not stop the job: it finishes and stays cached.
 - A file picked by hand in Descargas has no IMDb id, so there is no SubDL search and no explanation.
 - `S01 E02` and `S01.E02` are not recognised by the subtitle route; series fail with a clear message.

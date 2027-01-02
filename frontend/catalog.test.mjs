@@ -838,6 +838,15 @@ test('a probed track is found among the ones the device lists', async () => {
   assert.equal(deviceTrack(list('eng', 'fr'), probed, 3, canPlay), -1)
 })
 
+test('a remembered audio track returns by device position when its language matches, else by language', async () => {
+  const { savedTrack } = await import('./src/releases.js')
+  const list = (...codes) => codes.map(language => ({ language })), canPlay = () => 'probably'
+  assert.equal(savedTrack(list('es', 'es', 'eng'), { device: 1, lang: 'spa' }, canPlay), 1) // Castellano and Latino
+  assert.equal(savedTrack(list('eng', 'es'), { device: 0, lang: 'spa' }, canPlay), 1) // another device lists them differently
+  assert.equal(savedTrack(list('eng', 'es'), { index: 3, lang: 'spa' }, canPlay), 1)
+  assert.equal(savedTrack(list('eng', 'fr'), { device: 1, lang: 'spa' }, canPlay), -1)
+})
+
 test('a player that switches tracks only counts the ones it decodes', async () => {
   const { audioTrack, audioPlayable } = await import('./src/releases.js')
   const canPlay = type => /dtsc|mlpa/.test(type) ? '' : 'probably'

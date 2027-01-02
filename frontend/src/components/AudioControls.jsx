@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { canPlay } from '../media.js'
-import { deviceTrack } from '../releases.js'
+import { deviceTrack, savedTrack } from '../releases.js'
 import { Select } from './Select.jsx'
 
 // Enables the new track first so a rejected switch leaves the current audio playing.
@@ -14,17 +14,19 @@ function enable (list, index) {
 }
 
 // probed: the file's probed tracks; direct playback starts on `selected` of them (HLS already does through its URL).
-export function AudioControls ({ videoRef, hlsTracks, probed, selected, onSelect }) {
+// saved: the track remembered from the last playback, used when there is no probe; onChoose(audio) remembers a native choice.
+export function AudioControls ({ videoRef, hlsTracks, probed, selected, saved, onSelect, onChoose }) {
   var [tracks, setTracks] = useState([]), [nativeSelected, setNativeSelected] = useState('')
   var [status, setStatus] = useState('')
   var latest = useRef(null), settled = useRef(false), warning = useRef('')
-  latest.current = { hls: !!hlsTracks, probed: probed, selected: selected }
+  latest.current = { hls: !!hlsTracks, probed: probed, selected: selected, saved: saved }
   useEffect(function () {
     var video = videoRef.current, list = video.audioTracks
     function start () { // once per video, when its tracks are known; a user's choice also settles it
       var want = latest.current
-      if (settled.current || want.hls || !(want.selected > 0) || !want.probed || !want.probed[want.selected] || !(video.readyState > 0)) return
-      var index = list && list.length ? deviceTrack(list, want.probed, want.selected, canPlay) : -1
+      var known = want.probed ? want.selected > 0 && want.probed[want.selected] : want.saved && (want.saved.index > 0 || want.saved.device > 0)
+      if (settled.current || want.hls || !known || !(video.readyState > 0)) return
+      var index = !list || !list.length ? -1 : want.probed ? deviceTrack(list, want.probed, want.selected, canPlay) : savedTrack(list, want.saved, canPlay)
       warning.current = 'No se pudo iniciar en el audio elegido: suena otra pista.'
       if (index < 0) return // the device may still add tracks
       settled.current = true
@@ -63,6 +65,7 @@ export function AudioControls ({ videoRef, hlsTracks, probed, selected, onSelect
     if (enable(list, index)) {
       setNativeSelected(String(index))
       setStatus('')
+      onChoose({ index: probed && probed.length === list.length ? index : undefined, device: index, lang: list[index].language || '' })
     } else setStatus('No se pudo cambiar la pista de audio en este dispositivo.')
   }
   return <div className="row" id="audio-controls">

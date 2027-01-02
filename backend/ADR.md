@@ -302,3 +302,11 @@ once from its details page. Discarded: resolving it from `torrents` by hash (Rut
 
 Rollback: revert the code and keep the column; older code names its columns and ignores it. An export made afterwards
 needs `0008` applied in the target D1 schema. Remembering the chosen subtitle and its timing is a separate change.
+
+## Player choices in watch progress (2027-01-02)
+
+The viewer had to search, pick and re-time the same subtitle on every playback. Decision: additive nullable JSON column
+`progress.settings_json` (`0009_progress_settings.sql`), sent with the existing progress PUT, so it follows the profile across
+devices and needs no extra route. Per file, because subtitle ids and timing only fit one release. Discarded: browser storage
+(phone and TV would differ) and one global preference (a timing shift is wrong for any other file).
+Rollback: as for `0008`; older code ignores the column.

@@ -201,7 +201,7 @@ const alternate = { ...sources[1], id: '4'.repeat(40), magnet: 'magnet:?xt=urn:b
       await end(page)
       assert.equal(await page.$('#vnext'), null)
       assert.equal(await page.$eval('#vform', e => e.scrollWidth <= e.clientWidth), true)
-      assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,imdb,path,position' && r.data.imdb === title.id))
+      assert(requests.filter(r => r.path.includes('/progress/')).every(r => Object.keys(r.data).sort().join() === 'duration,imdb,path,position,settings' && r.data.imdb === title.id))
       await closePlayer(page)
       assert.deepEqual(errors, [])
       await page.screenshot({ path: '/tmp/tv-series-' + width + '.png' })

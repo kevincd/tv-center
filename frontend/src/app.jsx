@@ -387,16 +387,16 @@ function App () {
     return progress.filter(function (p) { return p.id === id && (file === undefined || p.file === file) })[0]
   }
   function playerImdb () { return player.target && (player.target.item && player.target.item.imdb || player.series && player.series.item.id) }
-  function saveProgress (target, position, duration) {
+  function saveProgress (target, position, duration, settings) {
     var id = profileId, version = profileReq.current, imdb = playerImdb()
     if (!id) return
     if (!/^tt\d{5,12}$/.test(imdb || '')) imdb = (progressOf(target.hash, target.file) || {}).imdb || undefined // the API rejects other values
-    var entry = { id: target.hash, file: target.file, path: target.path, position: position, duration: duration, finished: position >= duration * 0.9, updatedAt: new Date().toISOString(), imdb: imdb }
+    var entry = { id: target.hash, file: target.file, path: target.path, position: position, duration: duration, finished: position >= duration * 0.9, updatedAt: new Date().toISOString(), imdb: imdb, settings: settings }
     setProgress(function (list) {
       if (version !== profileReq.current) return list
       return [entry].concat(list.filter(function (p) { return p.id !== entry.id || p.file !== entry.file }))
     })
-    api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration, imdb: imdb }).catch(function () {})
+    api('/api/profiles/' + enc(id) + '/progress/' + target.hash + '/' + target.file, 'PUT', { path: target.path, position: position, duration: duration, imdb: imdb, settings: settings }).catch(function () {})
     var seen = lists && lists.downloaded.some(function (it) { return it.id.toLowerCase() === entry.id })
     var episode = parseReleaseName(entry.path).episode // a finished episode leads to the next one, not to Visto for the whole torrent
     if (entry.finished && lists && !seen && !episode) toggleList('downloaded', target.item || progressItem(entry, lists)).catch(function () {}) // over 90 % marks it Visto
@@ -443,7 +443,7 @@ function App () {
     var prepare = entry.next ? playEpisode(series, entry.next, active) : torrRequest(server, 'add', entry.item).then(function (result) {
       if (!active()) return
       if (p.finished) { setDownload(result); return }
-      var playing = { url: torrentStream(server, p.id, p.file), start: Math.max(0, p.position - 5), target: { hash: p.id, file: p.file, path: p.path, item: entry.item }, subtitles: { base: server, hash: p.id, file: p.file }, series: series }
+      var playing = { url: torrentStream(server, p.id, p.file), start: Math.max(0, p.position - 5), target: { hash: p.id, file: p.file, path: p.path, item: entry.item }, subtitles: { base: server, hash: p.id, file: p.file }, series: series, settings: p.settings }
       setPlayer(playing)
       if (!series && entry.item.imdb) catalogMatch({ id: entry.item.imdb, title: entry.title, type: 'series' }, true).then(function (meta) {
         var context = seriesContext(entry.item, p, meta)
@@ -658,7 +658,7 @@ function App () {
       var hash = download.hash.toLowerCase(), saved = progressOf(hash, file.id)
       var series = download.autoplay && download.autoplay.series
       if (series && !pickVideo([file], series.episode, true)) series = null // a manually chosen different file must not offer the requested episode's successor
-      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id }, audio: download.autoplay && download.autoplay.audio, series: series })
+      setPlayer({ url: url, start: saved && !saved.finished ? Math.max(0, saved.position - 5) : 0, target: { hash: hash, file: file.id, path: file.path, item: download.autoplay && download.autoplay.item }, subtitles: { base: server, hash: hash, file: file.id }, audio: download.autoplay && download.autoplay.audio, series: series, settings: saved && saved.settings })
       if (download.autoplay) setDownload(null) // autoplay found the file: the picker is not needed behind the player
     }} onRemove={function () {
       setDownload(null)
@@ -675,11 +675,11 @@ function App () {
         if (source === id) setSource('rarbg')
       })
     }} onClose={function () { setSourcesOpen(false) }} />}
-    {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
+    {player && <PlayerDialog key={player.url} server={server} onDownload={openDownload} initialUrl={player.url} start={player.start} subtitles={player.subtitles} settings={player.settings} audio={player.audio || 0} audioTracks={player.target && player.target.item && player.target.item.probe && player.target.item.probe.audio}
       subtitleTitle={player.target && { imdb: playerImdb(), path: player.target.path }}
       direct={!!player.target}
       nextEpisode={player.series && nextEpisode(player.series.videos, player.series.episode)} onNext={playNext}
-      onProgress={player.target && function (position, duration) { saveProgress(player.target, position, duration) }} onClose={function () { setPlayer(null) }} />}
+      onProgress={player.target && function (position, duration, settings) { saveProgress(player.target, position, duration, settings) }} onClose={function () { setPlayer(null) }} />}
   </>
 }
 

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import worker from './worker.mjs'
 
-var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql', '0008_progress_imdb.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
+var migration = ['0001_profiles.sql', '0002_sources.sql', '0003_progress.sql', '0004_media.sql', '0005_catalog_sync.sql', '0006_torrents.sql', '0007_title_favorites.sql', '0008_progress_imdb.sql', '0009_progress_settings.sql'].map(function (f) { return readFileSync(new URL('./migrations/' + f, import.meta.url), 'utf8') }).join('\n')
 var origin = 'https://kevincd.github.io'
 var hash = 'a'.repeat(40)
 var item = { id: hash, title: 'Example 2025 Castellano', magnet: 'magnet:?xt=urn:btih:' + hash, seeds: 12, description: '1 GB · 12 seeds' }
@@ -350,6 +350,13 @@ test('progress is saved per profile, torrent and file, updated in place and mark
   assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'S01E02.mkv', position: 600, duration: 1800, imdb: 'tt0073179' })).status, 200)
   assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'S01E02.mkv', position: 700, duration: 1800 })).status, 200)
   assert.equal((await f.request(path)).data.progress[0].imdb, 'tt0073179') // a player that does not know the title keeps it
+  var settings = { subtitle: 'subdl:Emv13QlMO6/wPChWMWM6T', subtitleLang: 'es', offset: -3.5, audio: { index: 1, lang: 'spa' } }
+  assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'S01E02.mkv', position: 700, duration: 1800, settings: { ...settings, other: 1 } })).status, 200)
+  assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'S01E02.mkv', position: 710, duration: 1800 })).status, 200)
+  assert.deepEqual((await f.request(path)).data.progress[0].settings, settings) // an older client keeps them
+  for (var wrong of ['x', [], { subtitle: '../x' }, { subtitle: 4 }, { subtitleLang: 'es&x' }, { offset: '1' }, { audio: 1 }, { audio: { index: -1 } }, { audio: { lang: 5 } }]) {
+    assert.equal((await f.request(path + '/' + hash + '/2', 'PUT', { path: 'x', position: 1, duration: 10, settings: wrong })).status, 400)
+  }
   assert.equal((await f.request('/profiles/' + b + '/progress')).data.progress.length, 0)
   for (var bad of [{ path: 'x', position: 10, duration: 0 }, { path: 'x', position: 20, duration: 10 }, { path: '', position: 1, duration: 10 }, { path: 'x', position: -1, duration: 10 }, { path: 'x', position: '1', duration: 10 }, { path: 'x', position: 1, duration: 10, imdb: 'nm1234567' }]) {
     assert.equal((await f.request(path + '/' + hash + '/1', 'PUT', bad)).status, 400)

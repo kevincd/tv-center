@@ -17,12 +17,15 @@ function shiftCues (element, seconds) {
   element.shifted = seconds
 }
 
-export function SubtitleControls ({ source, title, videoRef }) {
+// saved: { subtitle, subtitleLang, offset } of the last playback, selected again once its list is loaded; onChoose(change) remembers a choice.
+// start: resume position, for translations asked before the video has seeked to it.
+export function SubtitleControls ({ source, title, videoRef, saved, start, onChoose }) {
   var [tracks, setTracks] = useState(null), [selected, setSelected] = useState('')
   var [status, setStatus] = useState('Buscando subtítulos…'), [refresh, setRefresh] = useState(0)
-  var [language, setLanguage] = useState('es'), [external, setExternal] = useState([]), [searching, setSearching] = useState(false)
+  var [language, setLanguage] = useState(saved && saved.subtitleLang || 'es'), [external, setExternal] = useState([]), [searching, setSearching] = useState(false)
   var [searchStatus, setSearchStatus] = useState(''), searchRequest = useRef(0), [failed, setFailed] = useState(false)
   var [offset, setOffset] = useState(0), offsetRef = useRef(0) // seconds; positive shows the subtitle later
+  var restore = useRef(saved && saved.subtitle ? saved : null), startOffset = useRef(0)
   function sync (seconds) {
     offsetRef.current = seconds
     setOffset(seconds)
@@ -41,6 +44,18 @@ export function SubtitleControls ({ source, title, videoRef }) {
     if (selected.indexOf('subdl:') === 0) { setSelected(''); setStatus('') }
     return function () { searchRequest.current++ }
   }, [imdb, file, language])
+  function select (list, id) { // the remembered subtitle, unless the viewer already chose another
+    var want = restore.current
+    restore.current = null
+    if (!want || !list.some(function (track) { return id(track) === want.subtitle })) return
+    startOffset.current = want.offset || 0
+    setSelected(want.subtitle)
+  }
+  useEffect(function () {
+    if (!tracks || !restore.current) return
+    if (restore.current.subtitle.indexOf('subdl:')) select(tracks, function (track) { return String(track.index) })
+    else if (apiBase && imdb && file) search()
+  }, [tracks, imdb, file])
   function search () {
     var version = ++searchRequest.current
     setSearching(true)
@@ -53,6 +68,7 @@ export function SubtitleControls ({ source, title, videoRef }) {
       setExternal(list)
       setSelected(function (current) { return current.indexOf('subdl:') === 0 && !list.some(function (track) { return 'subdl:' + track.id === current }) ? '' : current })
       setSearchStatus(list.length && list[0].translated ? 'SubDL no tiene subtítulos en español. Elige uno en ' + (list[0].from === 'ru' ? 'ruso' : 'inglés') + ' para traducirlo; comprueba la sincronización.' : list.length ? 'SubDL · Coincidencias por título y versión; comprueba la sincronización.' : 'No hay subtítulos SRT o VTT disponibles en este idioma.')
+      select(list, function (track) { return 'subdl:' + track.id })
     }).catch(function (error) { if (version === searchRequest.current) setSearchStatus(error.message) })
       .then(function () { if (version === searchRequest.current) setSearching(false) })
   }
@@ -72,7 +88,8 @@ export function SubtitleControls ({ source, title, videoRef }) {
     return function () { active = false }
   }, [source.base, source.hash, source.file, refresh])
   useEffect(function () {
-    sync(0) // another file has its own timing; a translation update keeps the adjustment
+    sync(startOffset.current) // another file has its own timing; a translation update keeps the adjustment
+    startOffset.current = 0
     if (!selected) return
     var active = true, video = videoRef.current, track, url, shown, timer, failures = 0, message = ''
     setStatus('Cargando subtítulos…')
@@ -95,7 +112,7 @@ export function SubtitleControls ({ source, title, videoRef }) {
       }, delay)
     }
     function translate () {
-      return api(query + '&track=' + encodeURIComponent(info.id) + '&translated=' + (info.from === 'ru' ? 'ru' : '1') + '&at=' + Math.floor(video.currentTime || 0)).then(function (data) {
+      return api(query + '&track=' + encodeURIComponent(info.id) + '&translated=' + (info.from === 'ru' ? 'ru' : '1') + '&at=' + Math.floor(video.currentTime || start || 0)).then(function (data) {
         if (!active) return data.text
         failures = data.error ? failures + 1 : 0
         if (data.pending && failures < 3) again(data.error ? 30000 : 10000)
@@ -138,7 +155,12 @@ export function SubtitleControls ({ source, title, videoRef }) {
   }, [source.base, source.hash, source.file, selected])
   return <div id="subtitle-controls">
     <div className="row">
-      <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!(tracks && tracks.length) && !external.length} onChange={function (e) { setSelected(e.target.value); setStatus('') }}>
+      <label>Subtítulos <Select id="subtitles" aria-label="Subtítulos" value={selected} disabled={!(tracks && tracks.length) && !external.length} onChange={function (e) {
+        restore.current = null
+        setSelected(e.target.value)
+        setStatus('')
+        onChoose({ subtitle: e.target.value, subtitleLang: language, offset: 0 })
+      }}>
         <option value="">Desactivados</option>
         {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : spanishSubtitle(track) ? 'es · ' : '') + track.name}</option> })}
         {external.map(function (track) { return <option key={track.id} value={'subdl:' + track.id}>{(track.translated ? 'Castellano (traducido del ' + (track.from === 'ru' ? 'ruso' : 'inglés') + ')' : track.lang) + ' · SubDL · ' + track.name}</option> })}
@@ -154,7 +176,10 @@ export function SubtitleControls ({ source, title, videoRef }) {
     {selected && <div className="row" id="subtitle-sync">
       {[-5, -0.5, 0.5, 5].map(function (step) {
         var seconds = String(Math.abs(step)).replace('.', ','), label = (step < 0 ? 'Adelantar' : 'Retrasar') + ' subtítulos ' + seconds + ' segundos'
-        return <Button key={step} aria-label={label} title={label} onClick={function () { sync(offset + step) }}>{(step < 0 ? '−' : '+') + seconds + ' s'}</Button>
+        return <Button key={step} aria-label={label} title={label} onClick={function () {
+          sync(offset + step)
+          onChoose({ subtitle: selected, subtitleLang: language, offset: offset + step })
+        }}>{(step < 0 ? '−' : '+') + seconds + ' s'}</Button>
       })}
       <span role="status" aria-live="polite">{'Sincronización: ' + (offset > 0 ? '+' : '') + offset.toFixed(1).replace('.', ',') + ' s'}</span>
     </div>}
