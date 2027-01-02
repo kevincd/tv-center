@@ -5,6 +5,10 @@ export var icons = {
   play: <path d="m9 5 11 7-11 7z" />,
   pause: <><path d="M8 5v14M16 5v14" /></>,
   refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1" /></>,
+  restart: <path d="M6 5v14M19 5 9 12l10 7z" />,
+  expand: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  shrink: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
+  tracks: <path d="M3 5h18v14H3zM7 11h4M14 11h3M7 15h7" />,
   link: <><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M13 18a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1" /></>,
   home: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></>,
   list: <path d="M6 3h12v18l-6-4-6 4z" />

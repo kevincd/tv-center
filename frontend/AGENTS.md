@@ -265,6 +265,11 @@ Files: `src/media.js` (`mediaUrl`), `components/PlayerDialog.jsx` (`#vdlg`),
   a different URL starts at zero and remains untracked. Network/format/autoplay errors have distinct
   messages. Late metadata/play rejections after close are ignored. No automatic retry or source switch.
   `entry-check.cjs` and `series-check.cjs` simulate these flows, including HLS-to-direct fallback.
+- Layout: video, then `#vcontrols` = `#vstatus`, one bar `#vbar` (pause, ±10 s, restart, contextual Reintentar/Siguiente | VLC,
+  `#vtracks`, `#vfullscreen`) and the audio/subtitle options, closed until `#vtracks` "Audio y subtítulos" (`aria-expanded`) opens them.
+  Closed means `.tracks-closed` CSS only: both components stay mounted, and warnings or progress of a chosen track stay visible;
+  informative notes use `.track-note` and hide with the panel. New occasional options go in the panel, not in the bar.
+  Spacing uses margins (the TV's Chromium has no flex gap). `#vclose` is the form's top-right button.
 - `#vfullscreen` expands the player to the app viewport with controls/subtitles overlaid; Back first
   restores the compact view (an open subtitle selector keeps priority). No native Fullscreen API required.
   `#vrestart` seeks to zero, cancels any pending resume seek, reports progress and resumes playback;

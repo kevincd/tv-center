@@ -71,6 +71,6 @@ export function AudioControls ({ videoRef, hlsTracks, probed, selected, onSelect
       {!!options.length && !hlsTracks && nativeSelected === '' && <option value="" disabled>Elegir pista</option>}
       {options.map(function (track, index) { return <option key={index} value={index}>{'Pista ' + (index + 1) + (track.lang ? ' · ' + track.lang : '') + (track.title ? ' · ' + track.title : '')}</option> })}
     </Select></label>
-    <span role="status" aria-live="polite">{status || (!options.length ? 'No hay pistas de audio seleccionables para este vídeo en este dispositivo.' : '')}</span>
+    <span role="status" aria-live="polite" className={status ? '' : 'track-note'}>{status || (!options.length ? 'No hay pistas de audio seleccionables para este vídeo en este dispositivo.' : '')}</span>
   </div>
 }

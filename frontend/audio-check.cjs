@@ -78,12 +78,14 @@ const path = require('node:path')
             assert.equal(await page.locator('#audio-controls [role=status]').innerText(), '')
             await page.evaluate(() => { tracks[0].enabled = true; tracks[1].enabled = false; tracks.dispatchEvent(new Event('change')) })
             assert.deepEqual(await page.evaluate(() => [tracks[0].enabled, tracks[1].enabled]), [true, false]) // only once
-          } else await page.waitForFunction(() => /suena otra pista/.test(document.querySelector('#audio-controls').textContent))
+          } else await page.getByText('suena otra pista', { exact: false }).waitFor() // visible with the panel closed
           assert.deepEqual(errors, [])
           await page.close()
           console.log(`${width}px ${mode}: passed`)
           continue
         }
+        assert(!await select.isVisible()) // the tracks panel starts closed
+        await page.locator('#vtracks').click()
         if (mode === 'unsupported') {
           assert(await select.isDisabled())
           assert.match(await page.locator('#audio-controls').innerText(), /No hay pistas/)

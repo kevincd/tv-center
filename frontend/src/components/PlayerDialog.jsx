@@ -16,6 +16,7 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   var [paused, setPaused] = useState(true)
   var [fullscreen, setFullscreen] = useState(!!direct)
   var [controlsHidden, setControlsHidden] = useState(false)
+  var [tracksOpen, setTracksOpen] = useState(false) // closed: only hidden by CSS, so the chosen tracks and their warnings stay
   var controlsTimer = useRef(null), wasHidden = useRef(false), resumePosition = useRef(start)
   var tv = document.documentElement.classList.contains('tv')
   var android = !tv && /Android/.test(navigator.userAgent) // mobile browsers lack Dolby/DTS decoders; VLC has them
@@ -172,32 +173,15 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
   return <section id="vdlg" className={'open' + (fullscreen ? ' player-fullscreen' : '') + (fullscreen && controlsHidden ? ' player-controls-hidden' : '')} onKeyDownCapture={wakeControls} onMouseMove={showControls} onClickCapture={wakeControls} role="dialog" aria-modal="true" aria-labelledby="vheading">
     <form id="vform" onSubmit={submit}>
       <strong id="vheading">Reproducir vídeo</strong>
+      <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
       {!direct && <>
       <label htmlFor="vurl">URL de vídeo, stream o magnet</label>
-      <Input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
+      <div className="row">
+        <Input id="vurl" required autoComplete="off" readOnly={adding} placeholder="https://…, /media/pelicula.mp4 o magnet:?xt=…" value={value} onChange={function (e) { setValue(e.target.value) }} />
+        <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>
+      </div>
       {/^magnet:/i.test(value.trim()) && <span>La fuente se guardará en TorrServer para que elijas un archivo de vídeo.</span>}
       </>}
-      <div className="row">
-        {!direct && <button className="video-submit" type="submit" disabled={adding}>Reproducir</button>}
-        <Button id="vpause" variant="icon" disabled={!playingUrl || adding} aria-label={paused ? 'Continuar reproducción' : 'Pausar reproducción'} title={paused ? 'Continuar' : 'Pausar'} onClick={togglePlayback}>
-          <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{paused ? icons.play : icons.pause}</svg>
-        </Button>
-        <Button disabled={!playingUrl || adding} aria-label="Retroceder 10 segundos" onClick={function () { seek(-10) }}><span aria-hidden="true">↶</span> 10 s</Button>
-        <Button disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
-        <Button id="vrestart" disabled={!playingUrl || adding} onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Reiniciar</Button>
-        {failed && <Button id="vretry" variant="primary" onClick={retryPlayback}>Reintentar vídeo</Button>}
-        <Button id="vfullscreen" disabled={!playingUrl || adding} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>{fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}</Button>
-        {ended && playingUrl === initialUrl && nextEpisode && <Button id="vnext" variant="primary" disabled={nextBusy} onClick={function () {
-          setNextBusy(true)
-          setStatus('Buscando el siguiente episodio…')
-          onNext().catch(function (error) { setNextBusy(false); setStatus(error.message) })
-        }}>{nextBusy ? 'Preparando…' : 'Siguiente · T' + nextEpisode.season + ' · E' + nextEpisode.episode}</Button>}
-        {android && <Button id="vvlc" disabled={!playingUrl || adding} onClick={function () {
-          videoRef.current.pause()
-          location.href = vlcIntent(mediaUrl(playingUrl, location.href))
-        }}>Abrir en VLC</Button>}
-        <Button id="vclose" variant="icon" className="dialog-close" aria-label="Cerrar reproductor" onClick={onClose}>×</Button>
-      </div>
       <video id="player" ref={videoRef} controls={!tv && !fullscreen} playsInline preload="metadata" tabIndex={0} aria-label="Reproductor de vídeo"
         onPlay={function () { setPaused(false); setEnded(false) }} onPlaying={function () { setStatus(''); setFailed(false); setWaiting(false) }}
         onWaiting={function () { if (!failed) { setStatus('Esperando datos del vídeo… La reproducción continuará cuando estén disponibles.'); setWaiting(true) } }}
@@ -206,14 +190,41 @@ export function PlayerDialog ({ server, onDownload, initialUrl, start, subtitles
           if (hls.current && videoRef.current.src === hls.current) { hls.current = ''; play(initialUrl, true); return } // HLS refused (e.g. AVI): direct stream
           if (videoRef.current.getAttribute('src')) failPlayback()
         }} />
-      {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
-        if (index === selectedAudio || !subtitles || !hls.current) return
-        hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, index), location.href)
-        setSelectedAudio(index)
-        play(initialUrl, true)
-      }} />}
-      <span id="vstatus" role="status" aria-live="polite">{status}</span>
-      {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} title={subtitleTitle} videoRef={videoRef} />}
+      <div id="vcontrols" className={tracksOpen ? '' : 'tracks-closed'}>
+        <span id="vstatus" role="status" aria-live="polite">{status}</span>
+        <div className="row" id="vbar">
+          <Button id="vpause" variant="icon" disabled={!playingUrl || adding} aria-label={paused ? 'Continuar reproducción' : 'Pausar reproducción'} title={paused ? 'Continuar' : 'Pausar'} onClick={togglePlayback}>
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{paused ? icons.play : icons.pause}</svg>
+          </Button>
+          <Button variant="ghost" disabled={!playingUrl || adding} aria-label="Retroceder 10 segundos" onClick={function () { seek(-10) }}><span aria-hidden="true">↶</span> 10 s</Button>
+          <Button variant="ghost" disabled={!playingUrl || adding} aria-label="Avanzar 10 segundos" onClick={function () { seek(10) }}><span aria-hidden="true">↷</span> 10 s</Button>
+          <Button id="vrestart" variant="icon" disabled={!playingUrl || adding} aria-label="Reiniciar" title="Reiniciar" onClick={restart}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.restart}</svg></Button>
+          {failed && <Button id="vretry" variant="primary" onClick={retryPlayback}>Reintentar vídeo</Button>}
+          {ended && playingUrl === initialUrl && nextEpisode && <Button id="vnext" variant="primary" disabled={nextBusy} onClick={function () {
+            setNextBusy(true)
+            setStatus('Buscando el siguiente episodio…')
+            onNext().catch(function (error) { setNextBusy(false); setStatus(error.message) })
+          }}>{nextBusy ? 'Preparando…' : 'Siguiente · T' + nextEpisode.season + ' · E' + nextEpisode.episode}</Button>}
+          <span className="player-gap" />
+          {android && <Button id="vvlc" disabled={!playingUrl || adding} onClick={function () {
+            videoRef.current.pause()
+            location.href = vlcIntent(mediaUrl(playingUrl, location.href))
+          }}>Abrir en VLC</Button>}
+          <Button id="vtracks" variant="ghost" disabled={!playingUrl || adding} aria-label="Audio y subtítulos" aria-expanded={tracksOpen} onClick={function () { setTracksOpen(!tracksOpen) }}>
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.tracks}</svg><span>Audio y subtítulos</span>
+          </Button>
+          <Button id="vfullscreen" variant="icon" disabled={!playingUrl || adding} aria-label="Pantalla completa" title={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={fullscreen} onClick={function () { setControlsHidden(false); setFullscreen(!fullscreen) }}>
+            <svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{fullscreen ? icons.shrink : icons.expand}</svg>
+          </Button>
+        </div>
+        {playingUrl && <AudioControls key={playingUrl} videoRef={videoRef} hlsTracks={usingHls && audioTracks && audioTracks.length ? audioTracks : null} probed={playingUrl === initialUrl ? audioTracks : null} selected={selectedAudio} onSelect={function (index) {
+          if (index === selectedAudio || !subtitles || !hls.current) return
+          hls.current = mediaUrl(hlsStream(subtitles.base, subtitles.hash, subtitles.file, index), location.href)
+          setSelectedAudio(index)
+          play(initialUrl, true)
+        }} />}
+        {subtitles && playingUrl === initialUrl && <SubtitleControls key={subtitles.base + '|' + subtitles.hash + '|' + subtitles.file} source={subtitles} title={subtitleTitle} videoRef={videoRef} />}
+      </div>
     </form>
   </section>
 }

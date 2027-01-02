@@ -143,7 +143,13 @@ export function SubtitleControls ({ source, title, videoRef }) {
         {(tracks || []).map(function (track) { return <option key={track.index} value={track.index}>{(track.lang !== 'und' ? track.lang + ' · ' : spanishSubtitle(track) ? 'es · ' : '') + track.name}</option> })}
         {external.map(function (track) { return <option key={track.id} value={'subdl:' + track.id}>{(track.translated ? 'Castellano (traducido del ' + (track.from === 'ru' ? 'ruso' : 'inglés') + ')' : track.lang) + ' · SubDL · ' + track.name}</option> })}
       </Select></label>
-      <Button disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg>Actualizar subtítulos</Button>
+      <Button variant="icon" aria-label="Actualizar subtítulos" title="Actualizar subtítulos" disabled={!tracks} onClick={function () { setRefresh(function (n) { return n + 1 }) }}><svg className="control-icon" viewBox="0 0 24 24" aria-hidden="true">{icons.refresh}</svg></Button>
+      {apiBase && imdb && file && <>
+        <label>Idioma <Select id="subtitle-language" aria-label="Idioma de subtítulos" value={language} onChange={function (e) { setLanguage(e.target.value) }}>
+          <option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option>
+        </Select></label>
+        {!own && <Button id="subtitle-search" disabled={searching || !tracks} onClick={search}>Buscar en SubDL</Button>}
+      </>}
     </div>
     {selected && <div className="row" id="subtitle-sync">
       {[-5, -0.5, 0.5, 5].map(function (step) {
@@ -152,15 +158,7 @@ export function SubtitleControls ({ source, title, videoRef }) {
       })}
       <span role="status" aria-live="polite">{'Sincronización: ' + (offset > 0 ? '+' : '') + offset.toFixed(1).replace('.', ',') + ' s'}</span>
     </div>}
-    <span id="substatus" role="status" aria-live="polite">{status}</span>
-    {apiBase && imdb && file && <>
-      <div className="row">
-        <label>Idioma <Select id="subtitle-language" aria-label="Idioma de subtítulos" value={language} onChange={function (e) { setLanguage(e.target.value) }}>
-          <option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option>
-        </Select></label>
-        {!own && <Button id="subtitle-search" disabled={searching || !tracks} onClick={search}>Buscar en SubDL</Button>}
-      </div>
-      <span role="status" aria-live="polite">{own ? 'El torrent ya trae subtítulos en español: están los primeros de la lista.' : searchStatus}</span>
-    </>}
+    <span id="substatus" className={selected ? '' : 'track-note'} role="status" aria-live="polite">{status}</span>
+    {apiBase && imdb && file && <span role="status" aria-live="polite" className="track-note">{own ? 'El torrent ya trae subtítulos en español: están los primeros de la lista.' : searchStatus}</span>}
   </div>
 }
